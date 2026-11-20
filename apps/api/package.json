@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
+    "@wikirace/game-core": "workspace:*",
     "@wikirace/protocol": "workspace:*",
     "@wikirace/wikipedia": "workspace:*"
   },

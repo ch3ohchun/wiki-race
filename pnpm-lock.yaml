@@ -23,6 +23,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@wikirace/game-core':
+        specifier: workspace:*
+        version: link:../../packages/game-core
       '@wikirace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
