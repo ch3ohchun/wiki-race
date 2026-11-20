@@ -2,6 +2,7 @@ import { WikipediaClient } from "@wikirace/wikipedia";
 import { handleArticle, retryingFetch } from "./article-proxy";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
+import { getDailyChallenge } from "./daily";
 import type { Env } from "./env";
 import { getPuzzle } from "./puzzles";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
@@ -141,6 +142,16 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/session") {
       return handleSession(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/daily") {
+      const language = url.searchParams.get("lang") ?? "en";
+      const utcDate = new Date().toISOString().slice(0, 10);
+      const challenge = await getDailyChallenge(env, utcDate, language);
+      if (challenge === null) {
+        return Response.json({ available: false, date: utcDate, language });
+      }
+      return Response.json({ available: true, date: utcDate, ...challenge });
     }
 
     if (request.method === "POST" && url.pathname === "/api/rooms") {

@@ -137,7 +137,7 @@
 
 - [x] **T2.1 每日題目管理**：`challenges` + `challenge_localizations` 建立流程；Cron Trigger 於 UTC 換日發布；發布前自動檢查各語言起終點文章存在性與連結可用性，缺失語言標記停用（不得替換為不等價文章）。
   驗收：測試：正常發布、某語言缺文章→該語言 disabled、重複發布冪等。
-- [ ] **T2.2 每日挑戰流程**：以 UTC 日期取題；首次正式提交才進榜（`daily_results` 唯一約束：玩家×語言×挑戰一筆）；重玩為練習不覆蓋；未完成不入榜。
+- [x] **T2.2 每日挑戰流程**：以 UTC 日期取題；首次正式提交才進榜（`daily_results` 唯一約束：玩家×語言×挑戰一筆）；重玩為練習不覆蓋；未完成不入榜。
   驗收：測試：首次提交入榜、二次提交被拒為練習、未完成不出現在榜上。
 - [ ] **T2.3 每日排行榜**：按語言獨立；排序＝步數↑、耗時↑、伺服器完成時間↑；挑戰結束前 API 不回任何玩家完整路徑，結束後開放路徑比較。
   驗收：測試：排序規則、語言隔離、路徑揭露時機。
@@ -147,6 +147,8 @@
   驗收：測試：OG meta 正確渲染；無 Web Share API 環境 fallback 可用。
 - [ ] **T2.6 成長事件**：實作 §5.3 全部 8 個事件的上報與儲存；分享點擊≠分享成功。
   驗收：測試：每事件可寫入且 referral 鏈（opened→started→completed）可串接。
+- [ ] **T2.7 真實維基導航引擎（lazy link snapshot）**：目前引擎用 server-owned puzzles 的預建 link 快照（friend/solo/quick 可玩）；daily/politics/public 需任意起終點。RoomDO handleNavigate 驗證前，若當前頁連結未載入，經 wikipedia 套件（env.CACHE 快取、retry）抓取該頁合法連結併入 match snapshot。需解決 title↔pageId（建議 NAVIGATE 改帶 title，或 article proxy 回 {title,pageId} 對照、伺服器解析被點目標）。此為跨 daily(T2.2)/politics(T3.5)/public(T3.2) 真實對局的前置。
+  驗收：整合測試（mock wiki）：daily 起點沿實際連結走到終點可完成、非法跳頁被拒；既有 puzzle 對局不回歸。
 
 ## Phase 3 — 公開配對與 Ghost Race
 
@@ -215,3 +217,4 @@
 - 2026-11-21 | T1.10 | 單人模式：重用 RoomDO（強一致），HTTP 驅動（POST /api/solo 建局即開始、POST /api/solo/:roomId/navigate 伺服器驗證）；到終點→settle 寫 D1（solo matches room_id=null/mode=solo、match_players、navigation_events 全路徑）。修 solo 的 matches.room_id FK（無 rooms row→null） | 驗收全過：typecheck/lint 綠、api test 37/37（新增 3：e2e 起點→2 步→終點 win+路徑[1→2,2→4] 入庫、非法拒絕、需 session）
 - 2026-11-21 | PHASE-1-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（119 tests：game-core 26/protocol 32/wikipedia 14/web 10/api 37）、步數/冪等/勝負規則確實斷言非 stub、persist-before-ACK、結算雙層冪等、invite/session 僅存 hash、solo 路徑[[1,2],[2,4]]入庫、無 skip/弱化測試、correctness-before-speed 無犧牲。零 issue
 - 2026-11-21 | T2.1 | 每日題目管理：publishDailyChallenge（challenges + challenge_localizations），發布前逐語言驗證（start 存在且有連結、target 存在）→缺者 status=disabled（不替換）；challenge_date 唯一→冪等；scheduled() cron（UTC 00:00，wrangler [triggers]）發布當日題目（內容由 ops 編排，schedule 目前空） | 驗收全過：typecheck/lint 綠、deploy --dry-run 綠、api test 41/41（新增 4：active/缺文章 disabled/冪等/cron no-op）
+- 2026-11-21 | T2.2 | 每日挑戰流程：getDailyChallenge（UTC 日期×語言取 active localization）、GET /api/daily?lang、submitDailyResult（finished 才處理；daily_results 唯一(challenge,lang,user) INSERT OR IGNORE→首次 ranked、重玩 already_submitted 不覆蓋、未完成 not_finished）。發現真實 daily/politics/public 對局需 lazy link 引擎→新增追蹤任務 T2.7 | 驗收全過：typecheck/lint 綠、api test 46/46（新增 5：active/disabled 取題、首次入榜、重玩練習不覆蓋、未完成不入榜）
