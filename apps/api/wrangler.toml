@@ -3,9 +3,36 @@ main = "src/index.ts"
 compatibility_date = "2025-09-01"
 account_id = "10b5913fbf9e029a3062e117f506af34"
 
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+# SQLite-backed Durable Objects are available on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
+
 # Staging and production must use separate resources (D1/KV/R2/DO) — wired in T0.8.
+# NOTE: named environments do not inherit top-level bindings in Wrangler, so the
+# ROOM binding + migrations are duplicated per env when those are provisioned.
 [env.staging]
 name = "wikirace-api-staging"
 
+[[env.staging.durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
+
 [env.production]
 name = "wikirace-api-production"
+
+[[env.production.durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]

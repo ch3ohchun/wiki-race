@@ -13,6 +13,10 @@ importers:
         version: 5.9.3
 
   apps/api:
+    dependencies:
+      '@wikirace/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.8.5
