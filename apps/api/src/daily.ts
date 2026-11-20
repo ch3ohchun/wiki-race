@@ -92,3 +92,89 @@ export async function submitDailyResult(
   const inserted = (result.meta.changes ?? 0) > 0;
   return inserted ? { ranked: true, reason: "ranked" } : { ranked: false, reason: "already_submitted" };
 }
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  steps: number;
+  elapsedMs: number;
+  submittedAt: number;
+}
+
+/**
+ * Per-language leaderboard for a challenge, sorted by steps↑, elapsed↑, then
+ * server submit time↑ (PRD §3.1). Never includes navigation paths.
+ */
+export async function getDailyLeaderboard(
+  env: Env,
+  challengeId: string,
+  wikiLanguage: string,
+  limit = 100,
+): Promise<LeaderboardEntry[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT dr.user_id, u.display_name, dr.steps, dr.elapsed_ms, dr.submitted_at
+       FROM daily_results dr
+       JOIN users u ON u.id = dr.user_id
+      WHERE dr.challenge_id = ? AND dr.wiki_language = ? AND dr.rank_eligible = 1
+      ORDER BY dr.steps ASC, dr.elapsed_ms ASC, dr.submitted_at ASC
+      LIMIT ?`,
+  )
+    .bind(challengeId, wikiLanguage, limit)
+    .all<{
+      user_id: string;
+      display_name: string;
+      steps: number;
+      elapsed_ms: number;
+      submitted_at: number;
+    }>();
+
+  return results.map((r, i) => ({
+    rank: i + 1,
+    userId: r.user_id,
+    displayName: r.display_name,
+    steps: r.steps,
+    elapsedMs: r.elapsed_ms,
+    submittedAt: r.submitted_at,
+  }));
+}
+
+/** A daily challenge for date D ends at the end of UTC day D. */
+export function isChallengeEnded(challengeDate: string, now: number): boolean {
+  const currentUtcDate = new Date(now).toISOString().slice(0, 10);
+  return currentUtcDate > challengeDate; // lexical compare is valid for YYYY-MM-DD
+}
+
+/**
+ * A player's navigation path for a daily result — only revealed AFTER the
+ * challenge has ended (PRD §3.1). Returns null if hidden or not found.
+ */
+export async function getDailyPath(
+  env: Env,
+  challengeId: string,
+  wikiLanguage: string,
+  userId: string,
+  now: number,
+): Promise<Array<{ fromPageId: number; toPageId: number }> | null> {
+  const challenge = await env.DB.prepare("SELECT challenge_date FROM challenges WHERE id = ?")
+    .bind(challengeId)
+    .first<{ challenge_date: string }>();
+  if (challenge === null || !isChallengeEnded(challenge.challenge_date, now)) {
+    return null;
+  }
+
+  const entry = await env.DB.prepare(
+    "SELECT match_id FROM daily_results WHERE challenge_id = ? AND wiki_language = ? AND user_id = ?",
+  )
+    .bind(challengeId, wikiLanguage, userId)
+    .first<{ match_id: string }>();
+  if (entry === null) return null;
+
+  const { results } = await env.DB.prepare(
+    "SELECT from_page_id, to_page_id FROM navigation_events WHERE match_id = ? AND user_id = ? ORDER BY sequence_number",
+  )
+    .bind(entry.match_id, userId)
+    .all<{ from_page_id: number; to_page_id: number }>();
+
+  return results.map((r) => ({ fromPageId: r.from_page_id, toPageId: r.to_page_id }));
+}

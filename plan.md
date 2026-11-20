@@ -139,7 +139,7 @@
   驗收：測試：正常發布、某語言缺文章→該語言 disabled、重複發布冪等。
 - [x] **T2.2 每日挑戰流程**：以 UTC 日期取題；首次正式提交才進榜（`daily_results` 唯一約束：玩家×語言×挑戰一筆）；重玩為練習不覆蓋；未完成不入榜。
   驗收：測試：首次提交入榜、二次提交被拒為練習、未完成不出現在榜上。
-- [ ] **T2.3 每日排行榜**：按語言獨立；排序＝步數↑、耗時↑、伺服器完成時間↑；挑戰結束前 API 不回任何玩家完整路徑，結束後開放路徑比較。
+- [x] **T2.3 每日排行榜**：按語言獨立；排序＝步數↑、耗時↑、伺服器完成時間↑；挑戰結束前 API 不回任何玩家完整路徑，結束後開放路徑比較。
   驗收：測試：排序規則、語言隔離、路徑揭露時機。
 - [ ] **T2.4 成績圖卡**：Queue worker 產生 1080×1080／1080×1350／1080×1920 三種 PNG（品牌、挑戰編號、起終點、暱稱可隱藏、步數、耗時、百分位、挑戰網址/QR），存 R2，`share_cards` 記錄；失敗重試，產圖不影響對戰房間。
   驗收：測試：三種尺寸皆生成且欄位齊全；當日結束前卡面不含完整路徑。
@@ -218,3 +218,4 @@
 - 2026-11-21 | PHASE-1-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（119 tests：game-core 26/protocol 32/wikipedia 14/web 10/api 37）、步數/冪等/勝負規則確實斷言非 stub、persist-before-ACK、結算雙層冪等、invite/session 僅存 hash、solo 路徑[[1,2],[2,4]]入庫、無 skip/弱化測試、correctness-before-speed 無犧牲。零 issue
 - 2026-11-21 | T2.1 | 每日題目管理：publishDailyChallenge（challenges + challenge_localizations），發布前逐語言驗證（start 存在且有連結、target 存在）→缺者 status=disabled（不替換）；challenge_date 唯一→冪等；scheduled() cron（UTC 00:00，wrangler [triggers]）發布當日題目（內容由 ops 編排，schedule 目前空） | 驗收全過：typecheck/lint 綠、deploy --dry-run 綠、api test 41/41（新增 4：active/缺文章 disabled/冪等/cron no-op）
 - 2026-11-21 | T2.2 | 每日挑戰流程：getDailyChallenge（UTC 日期×語言取 active localization）、GET /api/daily?lang、submitDailyResult（finished 才處理；daily_results 唯一(challenge,lang,user) INSERT OR IGNORE→首次 ranked、重玩 already_submitted 不覆蓋、未完成 not_finished）。發現真實 daily/politics/public 對局需 lazy link 引擎→新增追蹤任務 T2.7 | 驗收全過：typecheck/lint 綠、api test 46/46（新增 5：active/disabled 取題、首次入榜、重玩練習不覆蓋、未完成不入榜）
+- 2026-11-21 | T2.3 | 每日排行榜：getDailyLeaderboard（rank_eligible，ORDER BY steps,elapsed_ms,submitted_at；不含路徑）、語言隔離（wiki_language 過濾）；isChallengeEnded（UTC 日期 > challenge_date）；getDailyPath（挑戰結束前回 null、結束後回 navigation_events 路徑）；GET /api/daily/leaderboard、/api/daily/path（結束前 403） | 驗收全過：typecheck/lint 綠、api test 50/50（新增 4：排序 B/C/A、語言隔離、路徑結束前隱藏、結束後揭露）

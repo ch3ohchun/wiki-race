@@ -2,7 +2,12 @@ import { WikipediaClient } from "@wikirace/wikipedia";
 import { handleArticle, retryingFetch } from "./article-proxy";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
-import { getDailyChallenge } from "./daily";
+import {
+  getDailyChallenge,
+  getDailyLeaderboard,
+  getDailyPath,
+  isChallengeEnded,
+} from "./daily";
 import type { Env } from "./env";
 import { getPuzzle } from "./puzzles";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
@@ -63,6 +68,56 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   );
 
   return Response.json({ roomId: room.roomId, inviteCode: room.inviteCode });
+}
+
+async function challengeByDate(
+  env: Env,
+  date: string,
+): Promise<{ id: string; challengeDate: string } | null> {
+  const row = await env.DB.prepare(
+    "SELECT id, challenge_date FROM challenges WHERE challenge_date = ? AND status = 'published'",
+  )
+    .bind(date)
+    .first<{ id: string; challenge_date: string }>();
+  return row === null ? null : { id: row.id, challengeDate: row.challenge_date };
+}
+
+/** GET /api/daily/leaderboard — per-language ranking (no paths). */
+async function handleDailyLeaderboard(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+  const language = url.searchParams.get("lang") ?? "en";
+  const challenge = await challengeByDate(env, date);
+  if (challenge === null) {
+    return Response.json({ date, language, ended: false, entries: [] });
+  }
+  const entries = await getDailyLeaderboard(env, challenge.id, language);
+  return Response.json({
+    date,
+    language,
+    ended: isChallengeEnded(challenge.challengeDate, Date.now()),
+    entries,
+  });
+}
+
+/** GET /api/daily/path — a player's path, only after the challenge ends. */
+async function handleDailyPath(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+  const language = url.searchParams.get("lang") ?? "en";
+  const userId = url.searchParams.get("userId");
+  if (userId === null) {
+    return Response.json({ error: "missing_user" }, { status: 400 });
+  }
+  const challenge = await challengeByDate(env, date);
+  if (challenge === null) {
+    return Response.json({ available: false }, { status: 404 });
+  }
+  const path = await getDailyPath(env, challenge.id, language, userId, Date.now());
+  if (path === null) {
+    return Response.json({ available: false }, { status: 403 });
+  }
+  return Response.json({ available: true, path });
 }
 
 /** POST /api/solo — start a single-player match (no WebSocket opponent). */
@@ -152,6 +207,14 @@ export default {
         return Response.json({ available: false, date: utcDate, language });
       }
       return Response.json({ available: true, date: utcDate, ...challenge });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/daily/leaderboard") {
+      return handleDailyLeaderboard(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/daily/path") {
+      return handleDailyPath(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/rooms") {
