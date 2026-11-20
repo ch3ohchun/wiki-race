@@ -16,6 +16,7 @@ import { WikipediaClient } from "@wikirace/wikipedia";
 import { retryingFetch } from "./article-proxy";
 import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
+import { recordGhost } from "./ghost";
 import { hashInviteCode } from "./rooms";
 
 /** Countdown before an agreed match officially begins. */
@@ -470,6 +471,26 @@ export class RoomDO {
             finished: true,
           });
         }
+      }
+    }
+
+    // Record a ghost from each finisher's path + relative timestamps (PRD §3.5).
+    for (const record of Object.values(players)) {
+      const p = progressMap[record.playerId];
+      if (p !== undefined && p.finishedAt !== null) {
+        const path = navEvents
+          .filter((e) => e.playerId === record.playerId)
+          .sort((a, b) => a.sequenceNumber - b.sequenceNumber)
+          .map((e) => ({ toPageId: e.toPageId, relativeMs: e.serverTimestamp - match.startedAt }));
+        await recordGhost(this.env, {
+          sourceMatchId: match.matchId,
+          wikiLanguage: match.wikiLanguage,
+          startPageId: match.startPageId,
+          targetPageId: match.targetPageId,
+          rulesetVersion: match.rulesetVersion,
+          path,
+          visibility: "public",
+        });
       }
     }
 
