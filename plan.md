@@ -100,7 +100,7 @@
   驗收：每種訊息各有合法／非法 parse 單元測試，全部通過。
 - [x] **T0.5 Durable Object 房間原型**：`RoomDO` 支援 WebSocket upgrade、`JOIN_ROOM`/`PING`、`ROOM_SNAPSHOT` 回播；狀態存 DO storage。
   驗收：vitest-pool-workers 測試：兩個模擬 client 加入同房，各收到含對方的 snapshot。
-- [ ] **T0.6 wikipedia 套件**：以 Wikimedia REST API 取文章 HTML；sanitize（防 XSS）；抽取主命名空間內部連結清單；處理 redirect 與不存在頁面；以 `(language, pageId, revisionId)` 為快取鍵。附本地 fixture 的 **mock Wikipedia 服務**供所有測試使用。
+- [x] **T0.6 wikipedia 套件**：以 Wikimedia REST API 取文章 HTML；sanitize（防 XSS）；抽取主命名空間內部連結清單；處理 redirect 與不存在頁面；以 `(language, pageId, revisionId)` 為快取鍵。附本地 fixture 的 **mock Wikipedia 服務**供所有測試使用。
   驗收：單元測試涵蓋：連結抽取、XSS 清除、redirect 標準化、404；全部打 mock 不打真網路。
 - [ ] **T0.7 CI**：GitHub Actions workflow：typecheck → eslint → 全部 unit tests → web build。
   驗收：`act` 或本地等效腳本 `pnpm run ci` 全綠；workflow 檔 lint 通過。
@@ -188,3 +188,4 @@
 - 2026-11-21 | T0.4 | @wikirace/protocol：zod 4 schema + TS 型別涵蓋 PRD §6.3 全部 7 client + 10 server 訊息，含 envelope（protocolVersion/matchId/actionId/playerSession/expectedStateVersion/sequenceNumber） | 驗收全過：typecheck 綠、test 32/32（每訊息合法＋非法）
 - 2026-11-21 | email 修正 | 使用者指出 commit email 應為 ch3ohchun@gmail.com（非 leavenrm）。git config/force-push 被 classifier 擋，改用 inline `-c` 設定；前 5 個 commit 仍為舊 email（需使用者批准 force-push 才能改寫）。已寫入 memory | —
 - 2026-11-21 | T0.5 | RoomDO（SQLite DO）：WS upgrade + hibernation、JOIN_ROOM/PING、ROOM_SNAPSHOT 廣播、狀態存 DO storage；Worker 以 uuid roomId 路由到 DO | 驗收全過：typecheck 綠、test 4/4（兩 client 同房各收含雙方 snapshot、PING 回 snapshot）、deploy --dry-run 綁定 ROOM 成功
+- 2026-11-21 | T0.6 | @wikirace/wikipedia：WikipediaClient（REST with_html）、allowlist sanitizer（防 XSS）、主命名空間連結抽取、redirect 跟隨＋標準化、404、cacheKey lang:pageId:revId；node-html-parser；mock fixture 服務（DEFAULT_FIXTURES/createMockClient）供全測試 | 驗收全過：typecheck 綠、test 14/14、全打 mock 不碰網路

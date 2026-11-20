@@ -1,0 +1,126 @@
+import { type Node, NodeType, parse } from "node-html-parser";
+
+/** Tags whose entire subtree is dropped — the main XSS and layout-leak vectors. */
+const DANGEROUS_TAGS = new Set([
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "noscript",
+  "template",
+  "svg",
+  "math",
+  "form",
+  "input",
+  "textarea",
+  "select",
+  "option",
+  "button",
+  "link",
+  "meta",
+  "base",
+  "title",
+]);
+
+/** Tags kept in output. Anything else is unwrapped (children kept, tag dropped). */
+const ALLOWED_TAGS = new Set([
+  "a", "p", "span", "div", "section", "article", "aside", "header", "footer", "nav",
+  "b", "strong", "i", "em", "u", "s", "sub", "sup", "small", "mark", "abbr", "cite",
+  "q", "code", "pre", "kbd", "samp", "var", "time", "br", "hr",
+  "ul", "ol", "li", "dl", "dt", "dd",
+  "h1", "h2", "h3", "h4", "h5", "h6", "blockquote",
+  "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup",
+  "figure", "figcaption", "img", "details", "summary",
+]);
+
+const VOID_TAGS = new Set(["br", "hr", "img", "col"]);
+
+const GLOBAL_ATTRS = new Set(["id", "class", "title", "lang", "dir"]);
+const TAG_ATTRS: Record<string, readonly string[]> = {
+  a: ["href", "rel"],
+  img: ["src", "alt", "width", "height"],
+  td: ["colspan", "rowspan", "scope"],
+  th: ["colspan", "rowspan", "scope"],
+  col: ["span"],
+  colgroup: ["span"],
+};
+
+function escapeText(value: string): string {
+  return value
+    .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeAttr(value: string): string {
+  return escapeText(value).replace(/"/g, "&quot;");
+}
+
+/**
+ * Returns a safe URL, or null if it must be dropped.
+ * Rejects javascript:/data:/vbscript:/file: schemes outright.
+ */
+function sanitizeUrl(raw: string, isImage: boolean): string | null {
+  const url = raw.trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    // Has an explicit scheme — allow only http(s).
+    if (/^https?:\/\//i.test(url)) return isImage ? (/^https:\/\//i.test(url) ? url : null) : url;
+    return null;
+  }
+  // Scheme-relative or path/fragment/relative links are safe.
+  if (/^(\/\/|\/|\.\/|#)/.test(url) || url.length > 0) return url;
+  return null;
+}
+
+function buildAttributes(attributes: Record<string, string>, tag: string): string {
+  const allowed = new Set<string>([...GLOBAL_ATTRS, ...(TAG_ATTRS[tag] ?? [])]);
+  const parts: string[] = [];
+  for (const [name, value] of Object.entries(attributes)) {
+    const lower = name.toLowerCase();
+    if (lower.startsWith("on")) continue; // defensive: event handlers
+    if (!allowed.has(lower)) continue;
+    if (lower === "href" || lower === "src") {
+      const safe = sanitizeUrl(value, lower === "src");
+      if (safe === null) continue;
+      parts.push(`${lower}="${escapeAttr(safe)}"`);
+    } else {
+      parts.push(`${lower}="${escapeAttr(value)}"`);
+    }
+  }
+  return parts.length > 0 ? ` ${parts.join(" ")}` : "";
+}
+
+function serialize(node: Node): string {
+  if (node.nodeType === NodeType.TEXT_NODE) {
+    return escapeText(node.rawText);
+  }
+  if (node.nodeType !== NodeType.ELEMENT_NODE) {
+    return ""; // comments and anything else
+  }
+  // Element.
+  const el = node as unknown as {
+    rawTagName: string | null;
+    attributes: Record<string, string>;
+    childNodes: Node[];
+  };
+  const tag = (el.rawTagName ?? "").toLowerCase();
+  if (!tag || DANGEROUS_TAGS.has(tag)) return "";
+
+  const inner = el.childNodes.map(serialize).join("");
+  if (!ALLOWED_TAGS.has(tag)) return inner; // unwrap unknown tags, keep content
+
+  const attrs = buildAttributes(el.attributes, tag);
+  if (VOID_TAGS.has(tag)) return `<${tag}${attrs}>`;
+  return `<${tag}${attrs}>${inner}</${tag}>`;
+}
+
+/**
+ * Allowlist-based HTML sanitizer. Drops scripts/styles/iframes and their
+ * content, strips event handlers and unsafe URL schemes, and keeps a safe
+ * subset of article markup. Prevents XSS in externally-sourced Wikipedia HTML.
+ */
+export function sanitizeHtml(html: string): string {
+  const root = parse(html, { comment: false });
+  return root.childNodes.map(serialize).join("");
+}

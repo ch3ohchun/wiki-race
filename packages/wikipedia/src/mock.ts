@@ -1,0 +1,128 @@
+import {
+  type FetchLike,
+  type RestPageResponse,
+  type WikiHttpResponse,
+  WikipediaClient,
+  normalizeTitle,
+} from "./client";
+
+export interface MockPage {
+  id: number;
+  revisionId: number;
+  title: string;
+  html?: string;
+  /** If set, this page is a redirect to the given canonical title. */
+  redirectTo?: string;
+}
+
+/**
+ * A small offline Wikipedia fixture graph used by ALL tests and load tooling.
+ * Never hits the network (PRD §10.4). Mutate/extend per test as needed.
+ */
+export const DEFAULT_FIXTURES: MockPage[] = [
+  {
+    id: 100,
+    revisionId: 1001,
+    title: "Philosophy",
+    html: `<section>
+      <p><a href="./Science" rel="mw:WikiLink">Science</a> and
+         <a href="/wiki/Logic">Logic</a> are fields of study.</p>
+      <p>See also <a href="https://example.com/ext" rel="mw:ExtLink">an external site</a>
+         and <a href="./Category:Thought">a category</a>.</p>
+      <p>Jump to <a href="#history">history</a>, or read
+         <a href="./Science">Science</a> again.</p>
+    </section>`,
+  },
+  {
+    id: 200,
+    revisionId: 2002,
+    title: "Science",
+    html: `<p>The study of the natural world. Rooted in
+      <a href="./Philosophy">Philosophy</a>.</p>`,
+  },
+  {
+    id: 300,
+    revisionId: 3003,
+    title: "Logic",
+    html: `<p>The study of valid reasoning.</p>`,
+  },
+  {
+    id: 210,
+    revisionId: 2100,
+    title: "Old Science",
+    redirectTo: "Science",
+  },
+  {
+    id: 900,
+    revisionId: 9009,
+    title: "Xss Test",
+    html: `<div>
+      <script>alert('xss')</script>
+      <p onclick="steal()">Hello <a href="javascript:evil()">bad link</a></p>
+      <iframe src="https://evil.example"></iframe>
+      <img src="x" onerror="hack()">
+      <a href="./Science">safe link</a>
+      <style>body{display:none}</style>
+    </div>`,
+  },
+];
+
+function lookupKey(title: string): string {
+  return normalizeTitle(title).toLowerCase();
+}
+
+function parseTitleFromUrl(url: string): string {
+  const match = url.match(/\/page\/([^/]+)\/with_html/);
+  if (!match) return "";
+  const raw = match[1]!;
+  try {
+    return normalizeTitle(decodeURIComponent(raw));
+  } catch {
+    return normalizeTitle(raw);
+  }
+}
+
+function httpResponse(status: number, data: unknown): WikiHttpResponse {
+  const body = JSON.stringify(data);
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    json: async () => data,
+    text: async () => body,
+  };
+}
+
+/** Build a `FetchLike` backed by in-memory fixtures. */
+export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike {
+  const byTitle = new Map<string, MockPage>();
+  for (const page of pages) byTitle.set(lookupKey(page.title), page);
+
+  return async (url: string): Promise<WikiHttpResponse> => {
+    const page = byTitle.get(lookupKey(parseTitleFromUrl(url)));
+    if (!page) return httpResponse(404, { message: "Page not found" });
+
+    const payload: RestPageResponse = page.redirectTo
+      ? {
+          id: page.id,
+          title: page.title,
+          latest: { id: page.revisionId },
+          html: "",
+          redirect_target: page.redirectTo,
+        }
+      : {
+          id: page.id,
+          title: page.title,
+          latest: { id: page.revisionId },
+          html: page.html ?? "",
+        };
+    return httpResponse(200, payload);
+  };
+}
+
+/** Convenience: a `WikipediaClient` wired to the fixture graph. */
+export function createMockClient(
+  language = "en",
+  pages: MockPage[] = DEFAULT_FIXTURES,
+): WikipediaClient {
+  return new WikipediaClient({ language, fetch: createMockFetch(pages) });
+}
