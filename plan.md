@@ -23,9 +23,31 @@
 
 ---
 
+## 執行模式：全自動（2026-11-20 使用者指示）
+
+- **連續跑到底**：依序處理所有未完成任務，不為 checkpoint 或人工 review 停下。
+- **FAIL 自動補救**：任何驗收失敗，就地診斷→修正→重跑，直到通過；不停下詢問。
+- **BLOCKED 才跳過**：只有「真正缺外部資源」（free plan 無法開通的 Queues/R2/Browser Rendering live、尚未取得的 CI token 等）才標 `⏸ BLOCKED(原因)`、記入「待使用者處理」、跳下一個。凡能用本地 miniflare/mock 完成的都照做，不算 blocked。
+- **原子提交**：每完成一個任務就 commit + push，保持可追溯。
+- **跨回合續跑**：單回合做不完時用 ScheduleWakeup(60s) 純續跑，不發通知、不算停止。
+- **完成才通知**：所有任務都 `[x]` 或 `⏸` 時，才 PushNotification 通知一次，並 ScheduleWakeup `stop:true` 結束。
+
+### Cloudflare 供裝決定（free plan）
+
+| 資源 | 處理 |
+|---|---|
+| D1 / KV / Durable Objects（SQLite） | ✅ free tier 可 live 供裝＋部署 staging |
+| Queues | ⏸ 需 Workers Paid → live BLOCKED；本地 miniflare 模擬、程式與測試照做 |
+| R2 | ⏸ 需開通（可能要付款方式）→ live BLOCKED；本地模擬 |
+| Browser Rendering | 不採用；分享圖卡改用 satori + resvg-wasm（純 Worker，無 plan 依賴） |
+| 部署 URL | `*.workers.dev`（staging live；production 走 CI） |
+| CI token | 使用者建立中；取得後 `gh secret set CLOUDFLARE_API_TOKEN`，在此之前 T4.6 live 步驟 BLOCKED |
+
+---
+
 ## 每輪迭代流程（Loop Protocol）
 
-每一輪迭代，嚴格依序執行：
+每個任務依序執行：
 
 1. 讀取本檔「進度日誌」與任務清單，找到**第一個** `[ ]`（未完成且未被標記 ⏸ 的）任務。
 2. 若該任務依賴的前置任務尚未完成，先完成前置任務。
@@ -38,8 +60,8 @@
 
 硬性規則（違反即視為任務失敗）：
 
-- 每輪只允許動一個任務；不可一次勾選多個。
-- 任何測試失敗不得勾選任務。
+- 任務仍逐一完成並逐一 commit；但不因此停下等待 review（全自動模式）。
+- 任何測試失敗不得勾選任務（改為自動補救到綠再勾）。
 - 不得為通過驗收而刪除或弱化既有測試。
 - 伺服器權威、冪等、可重連是底線（PRD §6.4、§9），相關程式碼必附單元測試。
 - 負載／整合測試一律打本地 mock Wikipedia 服務，不得壓測 Wikimedia 上游（PRD §10.4）。
@@ -72,7 +94,7 @@
   驗收：`pnpm install` 成功；`node -v`（經 fnm）為 v20.x 且全域仍為 18；`git log` 有 initial commit；`gh repo view` 顯示私有 repo。
 - [x] **T0.2 API Worker 骨架**：`apps/api` 用 wrangler 建 Cloudflare Worker（TypeScript），`GET /health` 回 `{ok:true}`；vitest + `@cloudflare/vitest-pool-workers` 設定完成。
   驗收：`pnpm --filter api test` 通過（含 /health 測試）；`wrangler dev --dry-run` 或 build 成功。
-- [ ] **T0.3 前端骨架**：`apps/web` 用 Vite + React + TS + Tailwind + React Router；首頁顯示模式選單（每日挑戰／好友對戰／快速配對／單人）佔位。
+- [x] **T0.3 前端骨架**：`apps/web` 用 Vite + React + TS + Tailwind + React Router；首頁顯示模式選單（每日挑戰／好友對戰／快速配對／單人）佔位。
   驗收：`pnpm --filter web build` 成功；`pnpm --filter web test` 通過（至少 1 個渲染測試）。
 - [ ] **T0.4 protocol 套件**：依 PRD §6.3 定義全部 Client/Server 訊息的 TypeScript 型別與 zod schema（含 `protocolVersion`、`matchId`、`actionId`、`playerSession`、`expectedStateVersion`、`payload`、伺服器事件遞增序號）。
   驗收：每種訊息各有合法／非法 parse 單元測試，全部通過。
@@ -161,3 +183,5 @@
 - 2026-11-20 | 協定變更 | 依使用者要求，新增「Phase 邊界驗證」：每個 Phase 收尾啟動獨立 verification subagent，裁決記入本日誌；FAIL 不得進下一 Phase | —
 - 2026-11-20 | 環境變更 | Node 20→22（wrangler ≥4.165 需 Node ≥22.12）；全域 18 仍不動。vitest 工具鏈改用維護中的 @cloudflare/vitest-plugin（取代已更名的 vitest-pool-workers） | —
 - 2026-11-20 | T0.2 | apps/api Cloudflare Worker 骨架：GET /health→{ok:true}、@cloudflare/vitest-plugin + vitest 4 設定、wrangler.toml（staging/prod 分離） | 驗收全過：test 2/2、typecheck 綠、deploy --dry-run 成功
+- 2026-11-20 | 模式變更 | 使用者改為全自動：不為 checkpoint/FAIL 停；FAIL 自動補救；缺外部資源才 BLOCKED；完成才 PushNotification。並決定 free plan（Queues/R2 live BLOCKED、本地模擬）、staging live 部署、workers.dev、CI token 待建 | —
+- 2026-11-21 | T0.3 | apps/web：Vite 8 + React 19 + TS + Tailwind v4 + React Router 7；首頁四模式選單；vitest+jsdom+testing-library 測試（修 globals:false 的 cleanup、jest-dom 降 v6 對齊 vitest 4） | 驗收全過：build 成功、test 2/2、typecheck 綠
