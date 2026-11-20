@@ -145,7 +145,7 @@
   驗收：測試：三種尺寸皆生成且欄位齊全；當日結束前卡面不含完整路徑。
 - [x] **T2.5 分享與 OG 頁**：PNG 下載、Web Share API（不支援時 fallback 複製連結＋文案）、公開挑戰頁含 Open Graph meta、匿名化 referral 參數。
   驗收：測試：OG meta 正確渲染；無 Web Share API 環境 fallback 可用。
-- [ ] **T2.6 成長事件**：實作 §5.3 全部 8 個事件的上報與儲存；分享點擊≠分享成功。
+- [x] **T2.6 成長事件**：實作 §5.3 全部 8 個事件的上報與儲存；分享點擊≠分享成功。
   驗收：測試：每事件可寫入且 referral 鏈（opened→started→completed）可串接。
 - [ ] **T2.7 真實維基導航引擎（lazy link snapshot）**：目前引擎用 server-owned puzzles 的預建 link 快照（friend/solo/quick 可玩）；daily/politics/public 需任意起終點。RoomDO handleNavigate 驗證前，若當前頁連結未載入，經 wikipedia 套件（env.CACHE 快取、retry）抓取該頁合法連結併入 match snapshot。需解決 title↔pageId（建議 NAVIGATE 改帶 title，或 article proxy 回 {title,pageId} 對照、伺服器解析被點目標）。此為跨 daily(T2.2)/politics(T3.5)/public(T3.2) 真實對局的前置。
   驗收：整合測試（mock wiki）：daily 起點沿實際連結走到終點可完成、非法跳頁被拒；既有 puzzle 對局不回歸。
@@ -221,3 +221,4 @@
 - 2026-11-21 | T2.3 | 每日排行榜：getDailyLeaderboard（rank_eligible，ORDER BY steps,elapsed_ms,submitted_at；不含路徑）、語言隔離（wiki_language 過濾）；isChallengeEnded（UTC 日期 > challenge_date）；getDailyPath（挑戰結束前回 null、結束後回 navigation_events 路徑）；GET /api/daily/leaderboard、/api/daily/path（結束前 403） | 驗收全過：typecheck/lint 綠、api test 50/50（新增 4：排序 B/C/A、語言隔離、路徑結束前隱藏、結束後揭露）
 - 2026-11-21 | T2.4 | 成績圖卡：renderShareCardSvg（square 1080²/portrait 1080×1350/story 1080×1920，含品牌/挑戰編號/起→終/暱稱可隱/步數/耗時/百分位/網址，XML escape，無路徑欄位）；generateShareCards 寫 share_cards（object_key=cards/matchId/format.png）。PNG 光柵化+R2 上傳+Queue 非同步＝BLOCKED（free plan，已記待處理） | 驗收全過：typecheck/lint 綠、api test 55/55（新增 5：三尺寸欄位齊全、暱稱隱藏、百分位省略、XML escape、share_cards 三筆）
 - 2026-11-21 | T2.5 | 分享與 OG 頁：api renderChallengePage（OG/Twitter meta，HTML escape）+ GET /c/:date 伺服器渲染公開頁；web share.ts（shareChallenge：Web Share API，不支援/取消→clipboard fallback；withReferral 匿名 utm；downloadDataUrl PNG 下載） | 驗收全過：api/web typecheck/lint 綠、api 58/58（含 OG meta + /c/:date）、web 15/15（含 Web Share fallback + referral + download 5）
+- 2026-11-21 | T2.6 | 成長事件：migration 0002 analytics_events（無 FK，referral_id 串鏈）；analytics.ts（8 事件 EVENT_TYPES、recordEvent、getReferralChain）；POST /api/events（驗證 type，非法 400）。分享點擊=share_action_clicked（click≠success，無自動 success 事件）。db.test 11 表改 arrayContaining | 驗收全過：typecheck/lint 綠、api test 63/63（新增 5：8 事件寫入、referral 鏈、click≠success、合法 200、非法 400）

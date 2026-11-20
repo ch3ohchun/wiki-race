@@ -1,4 +1,5 @@
 import { WikipediaClient } from "@wikirace/wikipedia";
+import { isEventType, recordEvent } from "./analytics";
 import { handleArticle, retryingFetch } from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
 import { getScheduledChallenge } from "./challenge-schedule";
@@ -40,6 +41,26 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "invalid_session" }, { status: 401 });
   }
   return Response.json({ user });
+}
+
+/** POST /api/events — record a funnel analytics event (PRD §5.3). */
+async function handleEvent(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as {
+    type?: string;
+    sessionId?: string;
+    referralId?: string;
+    properties?: Record<string, unknown>;
+  };
+  if (body.type === undefined || !isEventType(body.type)) {
+    return Response.json({ error: "invalid_event_type" }, { status: 400 });
+  }
+  await recordEvent(env, {
+    type: body.type,
+    sessionId: body.sessionId ?? null,
+    referralId: body.referralId ?? null,
+    ...(body.properties !== undefined ? { properties: body.properties } : {}),
+  });
+  return Response.json({ ok: true });
 }
 
 /** POST /api/rooms — host creates a private room for a chosen puzzle. */
@@ -217,6 +238,10 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/daily/path") {
       return handleDailyPath(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/events") {
+      return handleEvent(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/rooms") {

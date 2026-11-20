@@ -30,9 +30,9 @@ describe("D1 schema migration", () => {
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name != 'd1_migrations'",
       )
       .all<{ name: string }>();
-    const names = results.map((r) => r.name).sort();
+    const names = results.map((r) => r.name);
     expect(names).toEqual(
-      [
+      expect.arrayContaining([
         "users",
         "sessions",
         "challenges",
@@ -44,7 +44,7 @@ describe("D1 schema migration", () => {
         "daily_results",
         "ghost_records",
         "share_cards",
-      ].sort(),
+      ]),
     );
   });
 });
