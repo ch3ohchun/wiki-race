@@ -536,10 +536,11 @@ export class RoomDO {
     const rankByPlayer = new Map(ranked.map((r) => [r.playerId, r]));
     const statements: D1PreparedStatement[] = [];
 
-    // Only private rooms have a D1 `rooms` row; solo matches set room_id null.
-    const hasRoomRow = (await this.ctx.storage.get("room")) !== undefined;
-    const roomRef = hasRoomRow && meta.roomId !== "" ? meta.roomId : null;
-    const mode = hasRoomRow ? "friend" : "solo";
+    // Rooms (private + matched) have a D1 `rooms` row and a stored config; solo
+    // matches have neither, so their room_id is null.
+    const roomConfig = await this.ctx.storage.get<RoomInit>("room");
+    const roomRef = roomConfig !== undefined && meta.roomId !== "" ? meta.roomId : null;
+    const mode = roomConfig?.roomType ?? "solo";
 
     statements.push(
       db

@@ -154,7 +154,7 @@
 
 - [x] **T3.1 配對佇列**：按語言排隊；支援取消、超時、過期清理、重複加入保護；等待過久回傳 Ghost/Solo 選項；不偽裝機器人為真人。
   驗收：測試：成功配對、取消、超時、同人重複入隊只留一筆。
-- [ ] **T3.2 配對成局**：兩人配對→建立專屬 RoomDO→同題分發→雙方確認→倒數開始（重用 T1.7/T1.8 流程）。
+- [x] **T3.2 配對成局**：兩人配對→建立專屬 RoomDO→同題分發→雙方確認→倒數開始（重用 T1.7/T1.8 流程）。
   驗收：整合測試：兩 client 從排隊到完賽全流程。
 - [ ] **T3.3 Ghost 紀錄**：完賽的有效路徑＋相對時間戳寫入 `ghost_records`（R2 存 path data）；可標記官方示範紀錄，不冒充真實玩家。
   驗收：測試：完賽自動產 ghost；查詢需匹配起點＋終點＋語言＋ruleset 版本。
@@ -225,3 +225,4 @@
 - 2026-11-21 | T2.7 | 真實導航引擎（lazy link）：wikipedia resolveTitles（Action API title→pageId，mock 支援）+ getArticleLinkIds；RoomDO live 模式（startLiveMatch、links 空、handleNavigate 驗證前懶載當前頁連結 pageId 併入 snapshot、每頁只載一次、可注入 linkLoader 便於測試、prod 預設 loader 走 WikipediaClient+KV）；daily 完賽 settle 時 submitDailyResult；POST /api/daily/start（live 題目）+ DO /live/start。puzzle 對局不回歸 | 驗收全過：full ci 156 tests（api 67/wikipedia 16…）、web build；live 測試：懶載走到終點、非法拒絕、重訪不重載、daily 完賽入榜
 - 2026-11-21 | PHASE-2-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（156 tests）、disabled 為真狀態不替換、first-ranks/冪等靠真 UNIQUE 鍵、排行榜排序＋語言隔離正確、路徑結束前隱藏、卡片無路徑、lazy 引擎每頁載一次且 puzzle 不回歸、無 skip/弱化。零 issue
 - 2026-11-21 | T3.1 | 配對佇列：MatchmakerDO（singleton，per-language 佇列）：join（同語言不同人→配對建 public room、同人重複只留一筆）、poll（matched/waiting/timeout 30s→fallback[ghost,solo]/expired）、cancel、cleanup（120s 過期）；不同語言不配對；不偽裝 bot。可注入 roomFactory 便測。wrangler 加 MATCHMAKER 綁定 + v2 migration（default/staging/prod） | 驗收全過：typecheck/lint 綠、api test 72/72（新增 5：配對、語言隔離、取消、超時 fallback、重複入隊一筆）、dry-run 綁定 ROOM+MATCHMAKER
+- 2026-11-21 | T3.2 | 配對成局：matchmaker createRoom 改為也寫 D1 rooms（invite_code_hash=public:roomId 唯一）→ matched settlement room_id FK 成立；writeSettlement 改用 roomConfig 判斷 roomRef＋mode（roomType 或 solo）。修 protocol JOIN_ROOM inviteCode 放寬為可空（public 房無邀請碼；private 仍驗 hash） | 驗收全過：protocol 32/32 無回歸、api test 73/73（新增整合 1：兩 session→排隊→配對→連房 ready→MATCH_STARTED→走到終點→MATCH_FINISHED）、lint 綠

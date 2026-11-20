@@ -12,7 +12,8 @@ export const joinRoomMessage = z.object({
   type: z.literal("JOIN_ROOM"),
   ...clientEnvelope,
   payload: z.object({
-    inviteCode: z.string().min(1),
+    // Empty for public (matchmade) rooms; private rooms still validate the hash.
+    inviteCode: z.string(),
     displayName: z.string().min(1).max(40),
   }),
 });

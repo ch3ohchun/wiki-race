@@ -195,16 +195,27 @@ export class MatchmakerDO {
     if (this.roomFactory !== null) return this.roomFactory(language);
 
     const roomId = crypto.randomUUID();
+    const now = Date.now();
+    const expiresAt = now + ROOM_TTL_MS;
     const puzzle = getPuzzle("demo-en");
+
+    // A D1 rooms row so match settlement's room_id FK holds. No real invite code
+    // for public rooms; the hash column just needs to be unique.
+    await this.env.DB.prepare(
+      "INSERT INTO rooms (id, invite_code_hash, room_type, host_user_id, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(roomId, `public:${roomId}`, "quick", null, "open", now, expiresAt)
+      .run();
+
     const stub = this.env.ROOM.get(this.env.ROOM.idFromName(roomId));
     await stub.fetch(
       new Request(`https://room/${roomId}/init`, {
         method: "POST",
         body: JSON.stringify({
-          inviteCodeHash: "", // public room: no invite required
+          inviteCodeHash: "", // public room: no invite required to join
           hostUserId: null,
           roomType: "quick",
-          expiresAt: Date.now() + ROOM_TTL_MS,
+          expiresAt,
           challenge: puzzle,
         }),
       }),
