@@ -1,5 +1,6 @@
 import { WikipediaClient } from "@wikirace/wikipedia";
 import { handleArticle, retryingFetch } from "./article-proxy";
+import { renderChallengePage } from "./challenge-page";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
 import {
@@ -19,6 +20,7 @@ const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
 const ARTICLE = /^\/api\/article\/([a-z-]{2,20})\/(\d+)$/i;
 const SOLO_NAVIGATE = /^\/api\/solo\/([0-9a-f-]{36})\/navigate$/i;
+const CHALLENGE_PAGE = /^\/c\/(\d{4}-\d{2}-\d{2})$/;
 
 /**
  * GET /api/session — "ensure a session". No cookie → create a new guest
@@ -232,6 +234,23 @@ export default {
     const soloNav = SOLO_NAVIGATE.exec(url.pathname);
     if (request.method === "POST" && soloNav) {
       return handleSoloNavigate(request, env, soloNav[1]!);
+    }
+
+    const challengePage = CHALLENGE_PAGE.exec(url.pathname);
+    if (request.method === "GET" && challengePage) {
+      const date = challengePage[1]!;
+      const origin = url.origin;
+      const challenge = await challengeByDate(env, date);
+      const html = renderChallengePage({
+        title: `WikiRace Daily ${date}`,
+        description: challenge
+          ? "Race from start to target using only Wikipedia links. How few clicks can you do it in?"
+          : "WikiRace daily challenge.",
+        imageUrl: `${origin}/og/${date}.png`,
+        canonicalUrl: `${origin}/c/${date}`,
+        appUrl: `${origin}/?daily=${date}`,
+      });
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
 
     const articleMatch = ARTICLE.exec(url.pathname);
