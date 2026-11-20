@@ -53,6 +53,18 @@ function readyFrame(roomId: string, session: string): string {
   });
 }
 
+function navFrame(roomId: string, session: string, fromPageId: number, toPageId: number): string {
+  return JSON.stringify({
+    type: "NAVIGATE",
+    protocolVersion: 1,
+    matchId: roomId,
+    playerSession: session,
+    actionId: crypto.randomUUID(),
+    expectedStateVersion: 0,
+    payload: { fromPageId, toPageId },
+  });
+}
+
 async function createRoom(): Promise<{ roomId: string; inviteCode: string }> {
   const sessionRes = await SELF.fetch("https://wikirace.test/api/session");
   const cookie = (sessionRes.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
@@ -101,5 +113,27 @@ describe("private room: create → join → ready → start", () => {
     const error = waitForType(ws, "ERROR");
     ws.send(joinFrame(roomId, "WRONGCOD", "sess-x", "Mallory"));
     expect((await error).payload.code).toBe("BAD_INVITE");
+  });
+
+  it("broadcasts PLAYER_PROGRESS to the opponent on a navigation", async () => {
+    const { roomId, inviteCode } = await createRoom();
+    const alice = await connect(roomId);
+    const bob = await connect(roomId);
+    const started = Promise.all([
+      waitForType(alice, "MATCH_STARTED"),
+      waitForType(bob, "MATCH_STARTED"),
+    ]);
+
+    alice.send(joinFrame(roomId, inviteCode, "sess-a", "Alice"));
+    bob.send(joinFrame(roomId, inviteCode, "sess-b", "Bob"));
+    alice.send(readyFrame(roomId, "sess-a"));
+    bob.send(readyFrame(roomId, "sess-b"));
+    await started;
+
+    const bobSeesProgress = waitForType(bob, "PLAYER_PROGRESS");
+    alice.send(navFrame(roomId, "sess-a", 1, 2)); // demo puzzle: 1 -> 2 is legal
+    const progress = await bobSeesProgress;
+    expect(progress.payload.steps).toBe(1);
+    expect(progress.payload.currentPageId).toBe(2);
   });
 });

@@ -2,6 +2,12 @@ import { env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { RoomDO } from "../src/room-do";
 
+async function seedUser(id: string): Promise<void> {
+  await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
+    .bind(id, id, 0)
+    .run();
+}
+
 const LINKS = [
   { pageId: 1, linkedPageIds: [2, 3] },
   { pageId: 2, linkedPageIds: [1, 4] },
@@ -18,6 +24,7 @@ async function withRoom<T>(roomId: string, fn: (room: RoomDO) => Promise<T>): Pr
 }
 
 async function seed(room: RoomDO): Promise<void> {
+  await seedUser("sess-a");
   await room.ensurePlayer("sess-a", "Alice");
   await room.startMatch({
     startPageId: 1,

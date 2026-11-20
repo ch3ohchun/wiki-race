@@ -1,10 +1,14 @@
 import {
   type ArticleLinks,
+  DEFAULT_MATCH_LIMIT_MS,
   LinkSnapshot,
   type NavigateCommand,
   type PlayerProgress,
+  type PlayerResult,
   applyMove,
+  effectiveDeadline,
   initialProgress,
+  rankPlayers,
 } from "@wikirace/game-core";
 import { parseClientMessage } from "@wikirace/protocol";
 import type { PlayerSummary, RoomStatus, ServerMessage } from "@wikirace/protocol";
@@ -27,14 +31,13 @@ interface PlayerRecord {
 interface RoomMeta {
   roomId: string;
   status: RoomStatus;
-  /** Optimistic-concurrency version, bumped on every authoritative change. */
   stateVersion: number;
-  /** Monotonic server event sequence number (for resume). */
   seq: number;
 }
 
 /** Frozen per-match configuration + legal link graph (PRD §4.4). */
 interface MatchConfig {
+  matchId: string;
   startPageId: number;
   targetPageId: number;
   rulesetVersion: string;
@@ -51,7 +54,6 @@ interface Challenge {
   links: ArticleLinks[];
 }
 
-/** Private-room configuration set by the Worker at creation. */
 interface RoomInit {
   inviteCodeHash: string;
   hostUserId: string | null;
@@ -62,19 +64,30 @@ interface RoomInit {
 
 interface SocketAttachment {
   playerId: string;
-  session: string;
+  userId: string;
+}
+
+interface NavEventRecord {
+  userId: string;
+  playerId: string;
+  actionId: string;
+  sequenceNumber: number;
+  fromPageId: number;
+  toPageId: number;
+  pageRevisionId: number;
+  serverTimestamp: number;
 }
 
 /**
  * Authoritative room/match Durable Object. One instance per room id.
- * All navigation is validated against the match's frozen link snapshot and
- * persisted before acknowledgement, so state survives DO restarts.
+ * Navigation is validated against the frozen link snapshot and persisted
+ * before acknowledgement; settlement into D1 is idempotent. State survives
+ * DO restarts (everything lives in DO storage).
  */
 export class RoomDO {
-  // `env` (D1/KV bindings) is wired in later tasks; accepted but not yet stored.
   constructor(
     private readonly ctx: DurableObjectState,
-    _env: Env,
+    private readonly env: Env,
   ) {}
 
   async fetch(request: Request): Promise<Response> {
@@ -100,7 +113,6 @@ export class RoomDO {
     return new Response("Expected WebSocket upgrade", { status: 426 });
   }
 
-  /** Store private-room configuration (invite hash + challenge). */
   async initRoom(config: RoomInit): Promise<void> {
     await this.ctx.storage.put("room", config);
   }
@@ -130,7 +142,7 @@ export class RoomDO {
           await this.sendError(ws, "NOT_JOINED", "Join the room before readying up");
           break;
         }
-        await this.handleReady(attachment.session, parsed.payload.ready);
+        await this.handleReady(attachment.userId, parsed.payload.ready);
         break;
       }
       case "PING":
@@ -142,7 +154,7 @@ export class RoomDO {
           await this.sendError(ws, "NOT_JOINED", "Join the room before navigating");
           break;
         }
-        const response = await this.handleNavigate(attachment.session, {
+        const response = await this.handleNavigate(attachment.userId, {
           actionId: parsed.actionId,
           fromPageId: parsed.payload.fromPageId,
           toPageId: parsed.payload.toPageId,
@@ -160,15 +172,21 @@ export class RoomDO {
     await this.broadcastSnapshot();
   }
 
-  // ---- Match lifecycle (driven by match orchestration in later tasks) ----
+  /** DO alarm: the opponent finishing window (or hard cap) elapsed → settle. */
+  async alarm(): Promise<void> {
+    await this.settle();
+  }
 
-  /** Freeze a match with its start/target and legal link snapshot. */
-  async startMatch(config: MatchConfig): Promise<void> {
+  // ---- Match lifecycle ----
+
+  async startMatch(config: Omit<MatchConfig, "matchId">): Promise<void> {
     const meta = await this.ensureMeta("");
     meta.status = "in_progress";
     meta.stateVersion += 1;
     await this.ctx.storage.put("meta", meta);
-    await this.ctx.storage.put("match", config);
+
+    const full: MatchConfig = { ...config, matchId: crypto.randomUUID() };
+    await this.ctx.storage.put("match", full);
 
     const players = await this.loadPlayers();
     const progress: Record<string, PlayerProgress> = {};
@@ -179,12 +197,17 @@ export class RoomDO {
     }
     await this.ctx.storage.put("progress", progress);
     await this.ctx.storage.put("players", players);
+
+    // Hard cap: settle if nobody finishes within the match time limit.
+    const capAt = config.startedAt + DEFAULT_MATCH_LIMIT_MS;
+    if (capAt > Date.now()) {
+      await this.ctx.storage.setAlarm(capAt);
+    }
   }
 
-  /** Create or return a player record for a session (no socket required). */
-  async ensurePlayer(session: string, displayName: string): Promise<PlayerRecord> {
+  async ensurePlayer(userId: string, displayName: string): Promise<PlayerRecord> {
     const players = await this.loadPlayers();
-    let record = players[session];
+    let record = players[userId];
     if (!record) {
       record = {
         playerId: crypto.randomUUID(),
@@ -193,7 +216,7 @@ export class RoomDO {
         steps: 0,
         currentPageId: null,
       };
-      players[session] = record;
+      players[userId] = record;
     } else {
       record.displayName = displayName;
     }
@@ -201,12 +224,7 @@ export class RoomDO {
     return record;
   }
 
-  /**
-   * Validate and apply a navigation. Returns NAVIGATION_ACK on success (or a
-   * harmless duplicate), ERROR on an illegal/out-of-sync/finished move.
-   * State is persisted before the ACK is returned.
-   */
-  async handleNavigate(session: string, command: NavigateCommand): Promise<ServerMessage> {
+  async handleNavigate(userId: string, command: NavigateCommand): Promise<ServerMessage> {
     const meta = await this.ensureMeta("");
     const match = await this.ctx.storage.get<MatchConfig>("match");
     if (match === undefined || meta.status !== "in_progress") {
@@ -214,13 +232,12 @@ export class RoomDO {
     }
 
     const players = await this.loadPlayers();
-    const record = players[session];
+    const record = players[userId];
     if (!record) {
       return this.errorEvent(meta, "NOT_JOINED", "Player has not joined this room");
     }
 
-    const progressMap =
-      (await this.ctx.storage.get<Record<string, PlayerProgress>>("progress")) ?? {};
+    const progressMap = await this.loadProgress();
     const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
     const snapshot = new LinkSnapshot(match.links);
     const result = applyMove(progress, command, snapshot, match.targetPageId);
@@ -230,15 +247,31 @@ export class RoomDO {
       return this.errorEvent(meta, `NAV_${reason.toUpperCase()}`, `Navigation rejected (${reason})`);
     }
 
-    // A genuinely new move (not a duplicate) mutates and persists state.
     if (result.rejection === null) {
       progressMap[record.playerId] = result.progress;
       await this.ctx.storage.put("progress", progressMap);
       record.steps = result.progress.steps;
       record.currentPageId = result.progress.currentPageId;
-      players[session] = record;
+      players[userId] = record;
       await this.ctx.storage.put("players", players);
       meta.stateVersion += 1;
+
+      await this.recordNavEvent({
+        userId,
+        playerId: record.playerId,
+        actionId: command.actionId,
+        sequenceNumber: result.progress.steps,
+        fromPageId: command.fromPageId,
+        toPageId: command.toPageId,
+        pageRevisionId: 0,
+        serverTimestamp: command.serverTime,
+      });
+
+      await this.broadcastProgress(record.playerId, result.progress.steps, result.progress.currentPageId);
+
+      if (result.finished) {
+        await this.onPlayerFinished(match);
+      }
     }
 
     return this.ackEvent(meta, {
@@ -250,25 +283,241 @@ export class RoomDO {
     });
   }
 
-  async getProgress(session: string): Promise<PlayerProgress | null> {
+  async getProgress(userId: string): Promise<PlayerProgress | null> {
     const players = await this.loadPlayers();
-    const record = players[session];
+    const record = players[userId];
     if (!record) return null;
-    const progressMap =
-      (await this.ctx.storage.get<Record<string, PlayerProgress>>("progress")) ?? {};
+    const progressMap = await this.loadProgress();
     return progressMap[record.playerId] ?? null;
+  }
+
+  async getMatchId(): Promise<string | null> {
+    const match = await this.ctx.storage.get<MatchConfig>("match");
+    return match?.matchId ?? null;
+  }
+
+  /** Settle the match once (idempotent): rank, persist to D1, broadcast MATCH_FINISHED. */
+  async settle(): Promise<void> {
+    const meta = await this.ensureMeta("");
+    if (meta.status === "finished") return;
+    const match = await this.ctx.storage.get<MatchConfig>("match");
+    if (match === undefined) return;
+
+    const players = await this.loadPlayers();
+    const progressMap = await this.loadProgress();
+    const navEvents = (await this.ctx.storage.get<NavEventRecord[]>("navEvents")) ?? [];
+    const finishedAt = Date.now();
+
+    const results: PlayerResult[] = Object.values(players).map((record) => {
+      const p = progressMap[record.playerId];
+      if (p !== undefined && p.finishedAt !== null) {
+        return {
+          playerId: record.playerId,
+          finished: true,
+          steps: p.steps,
+          elapsedMs: p.finishedAt - match.startedAt,
+          serverFinishedAt: p.finishedAt,
+        };
+      }
+      return {
+        playerId: record.playerId,
+        finished: false,
+        steps: null,
+        elapsedMs: null,
+        serverFinishedAt: null,
+      };
+    });
+
+    const ranked = rankPlayers(results);
+
+    await this.writeSettlement(meta, match, players, progressMap, navEvents, ranked, finishedAt);
+
+    meta.status = "finished";
+    await this.ctx.storage.put("meta", meta);
+    await this.ctx.storage.deleteAlarm();
+
+    await this.broadcastMatchFinished(meta, match, players, progressMap, ranked, finishedAt);
   }
 
   // ---- Internals ----
 
+  private async onPlayerFinished(match: MatchConfig): Promise<void> {
+    if (await this.allPlayersFinished()) {
+      await this.settle();
+      return;
+    }
+    const progressMap = await this.loadProgress();
+    const first = this.earliestFinish(progressMap);
+    if (first !== null) {
+      const deadline = effectiveDeadline(match.startedAt, first);
+      if (deadline <= Date.now()) {
+        await this.settle();
+      } else {
+        await this.ctx.storage.setAlarm(deadline);
+      }
+    }
+  }
+
+  private async allPlayersFinished(): Promise<boolean> {
+    const players = await this.loadPlayers();
+    const progressMap = await this.loadProgress();
+    const ids = Object.values(players).map((r) => r.playerId);
+    if (ids.length === 0) return false;
+    return ids.every((id) => {
+      const p = progressMap[id];
+      return p !== undefined && p.finishedAt !== null;
+    });
+  }
+
+  private earliestFinish(progressMap: Record<string, PlayerProgress>): number | null {
+    const times = Object.values(progressMap)
+      .map((p) => p.finishedAt)
+      .filter((t): t is number => t !== null);
+    return times.length === 0 ? null : Math.min(...times);
+  }
+
+  private async recordNavEvent(event: NavEventRecord): Promise<void> {
+    const events = (await this.ctx.storage.get<NavEventRecord[]>("navEvents")) ?? [];
+    events.push(event);
+    await this.ctx.storage.put("navEvents", events);
+  }
+
+  private async writeSettlement(
+    meta: RoomMeta,
+    match: MatchConfig,
+    players: Record<string, PlayerRecord>,
+    progressMap: Record<string, PlayerProgress>,
+    navEvents: NavEventRecord[],
+    ranked: ReturnType<typeof rankPlayers>,
+    finishedAt: number,
+  ): Promise<void> {
+    const db = this.env.DB;
+    const rankByPlayer = new Map(ranked.map((r) => [r.playerId, r]));
+    const statements: D1PreparedStatement[] = [];
+
+    statements.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO matches (id, room_id, challenge_id, mode, wiki_language, start_page_id, target_page_id, ruleset_version, status, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(
+          match.matchId,
+          meta.roomId === "" ? null : meta.roomId,
+          null,
+          "friend",
+          match.wikiLanguage,
+          match.startPageId,
+          match.targetPageId,
+          match.rulesetVersion,
+          "finished",
+          match.startedAt,
+          finishedAt,
+        ),
+    );
+
+    for (const [userId, record] of Object.entries(players)) {
+      const p = progressMap[record.playerId];
+      const rank = rankByPlayer.get(record.playerId);
+      const finished = p !== undefined && p.finishedAt !== null;
+      statements.push(
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO match_players (match_id, user_id, steps, elapsed_ms, finished_at, result, is_ranked) VALUES (?,?,?,?,?,?,?)",
+          )
+          .bind(
+            match.matchId,
+            userId,
+            p?.steps ?? 0,
+            finished ? (p as PlayerProgress).finishedAt! - match.startedAt : null,
+            finished ? (p as PlayerProgress).finishedAt : null,
+            rank?.outcome ?? "dnf",
+            0,
+          ),
+      );
+    }
+
+    for (const ev of navEvents) {
+      statements.push(
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO navigation_events (id, match_id, user_id, action_id, sequence_number, from_page_id, to_page_id, page_revision_id, server_timestamp) VALUES (?,?,?,?,?,?,?,?,?)",
+          )
+          .bind(
+            crypto.randomUUID(),
+            match.matchId,
+            ev.userId,
+            ev.actionId,
+            ev.sequenceNumber,
+            ev.fromPageId,
+            ev.toPageId,
+            ev.pageRevisionId,
+            ev.serverTimestamp,
+          ),
+      );
+    }
+
+    await db.batch(statements);
+  }
+
+  private async broadcastMatchFinished(
+    meta: RoomMeta,
+    match: MatchConfig,
+    players: Record<string, PlayerRecord>,
+    progressMap: Record<string, PlayerProgress>,
+    ranked: ReturnType<typeof rankPlayers>,
+    finishedAt: number,
+  ): Promise<void> {
+    const rankByPlayer = new Map(ranked.map((r) => [r.playerId, r]));
+    const resultItems = Object.values(players).map((record) => {
+      const p = progressMap[record.playerId];
+      const rank = rankByPlayer.get(record.playerId);
+      const finished = p !== undefined && p.finishedAt !== null;
+      return {
+        playerId: record.playerId,
+        steps: p?.steps ?? 0,
+        elapsedMs: finished ? (p as PlayerProgress).finishedAt! - match.startedAt : 0,
+        result: rank?.outcome ?? "dnf",
+        rank: rank?.rank ?? 1,
+      };
+    });
+
+    meta.seq += 1;
+    await this.ctx.storage.put("meta", meta);
+    const message: ServerMessage = {
+      type: "MATCH_FINISHED",
+      protocolVersion: 1,
+      matchId: meta.roomId,
+      sequenceNumber: meta.seq,
+      payload: { finishedAt, results: resultItems },
+    };
+    this.broadcast(JSON.stringify(message));
+  }
+
+  private async broadcastProgress(
+    playerId: string,
+    steps: number,
+    currentPageId: number,
+  ): Promise<void> {
+    const meta = await this.ensureMeta("");
+    meta.seq += 1;
+    await this.ctx.storage.put("meta", meta);
+    const message: ServerMessage = {
+      type: "PLAYER_PROGRESS",
+      protocolVersion: 1,
+      matchId: meta.roomId,
+      sequenceNumber: meta.seq,
+      payload: { playerId, steps, currentPageId },
+    };
+    this.broadcast(JSON.stringify(message));
+  }
+
   private async handleJoin(
     ws: WebSocket,
-    session: string,
+    userId: string,
     inviteCode: string,
     displayName: string,
   ): Promise<void> {
     const room = await this.ctx.storage.get<RoomInit>("room");
-    // Enforce the invite code only for configured private rooms.
     if (room && room.inviteCodeHash) {
       const hash = await hashInviteCode(inviteCode);
       if (hash !== room.inviteCodeHash) {
@@ -276,24 +525,23 @@ export class RoomDO {
         return;
       }
     }
-    const record = await this.ensurePlayer(session, displayName);
-    const attachment: SocketAttachment = { playerId: record.playerId, session };
+    const record = await this.ensurePlayer(userId, displayName);
+    const attachment: SocketAttachment = { playerId: record.playerId, userId };
     ws.serializeAttachment(attachment);
     await this.broadcastSnapshot();
   }
 
-  private async handleReady(session: string, ready: boolean): Promise<void> {
+  private async handleReady(userId: string, ready: boolean): Promise<void> {
     const players = await this.loadPlayers();
-    const record = players[session];
+    const record = players[userId];
     if (!record) return;
     record.ready = ready;
-    players[session] = record;
+    players[userId] = record;
     await this.ctx.storage.put("players", players);
     await this.broadcastSnapshot();
     await this.maybeStartMatch();
   }
 
-  /** Start the match once ≥2 joined players are all ready. */
   private async maybeStartMatch(): Promise<void> {
     const meta = await this.ensureMeta("");
     if (meta.status !== "waiting") return;
@@ -334,14 +582,7 @@ export class RoomDO {
         startedAt,
       },
     };
-    const frame = JSON.stringify(message);
-    for (const sock of this.ctx.getWebSockets()) {
-      try {
-        sock.send(frame);
-      } catch {
-        // socket closing; ignore
-      }
-    }
+    this.broadcast(JSON.stringify(message));
   }
 
   private async ensureMeta(roomId: string): Promise<RoomMeta> {
@@ -355,6 +596,10 @@ export class RoomDO {
 
   private async loadPlayers(): Promise<Record<string, PlayerRecord>> {
     return (await this.ctx.storage.get<Record<string, PlayerRecord>>("players")) ?? {};
+  }
+
+  private async loadProgress(): Promise<Record<string, PlayerProgress>> {
+    return (await this.ctx.storage.get<Record<string, PlayerProgress>>("progress")) ?? {};
   }
 
   private connectedPlayerIds(): Set<string> {
@@ -391,8 +636,15 @@ export class RoomDO {
     meta.seq += 1;
     meta.stateVersion += 1;
     await this.ctx.storage.put("meta", meta);
+    this.broadcast(JSON.stringify(await this.buildSnapshot(meta)));
+  }
 
-    const frame = JSON.stringify(await this.buildSnapshot(meta));
+  private async sendSnapshot(ws: WebSocket): Promise<void> {
+    const meta = await this.ensureMeta("");
+    ws.send(JSON.stringify(await this.buildSnapshot(meta)));
+  }
+
+  private broadcast(frame: string): void {
     for (const sock of this.ctx.getWebSockets()) {
       try {
         sock.send(frame);
@@ -400,11 +652,6 @@ export class RoomDO {
         // socket closing; ignore
       }
     }
-  }
-
-  private async sendSnapshot(ws: WebSocket): Promise<void> {
-    const meta = await this.ensureMeta("");
-    ws.send(JSON.stringify(await this.buildSnapshot(meta)));
   }
 
   private async ackEvent(
@@ -428,11 +675,7 @@ export class RoomDO {
     };
   }
 
-  private async errorEvent(
-    meta: RoomMeta,
-    code: string,
-    message: string,
-  ): Promise<ServerMessage> {
+  private async errorEvent(meta: RoomMeta, code: string, message: string): Promise<ServerMessage> {
     meta.seq += 1;
     await this.ctx.storage.put("meta", meta);
     return {

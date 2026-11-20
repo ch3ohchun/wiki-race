@@ -126,7 +126,7 @@
   驗收：測試：合法 +1、非法拒絕、同 actionId 重送只計一次、DO 重啟後狀態還原。
 - [x] **T1.7 私人房間**：建房（產生不可猜測邀請碼，僅存 hash）、憑碼加入、`READY`、雙方就緒後伺服器統一 `MATCH_STARTED` 倒數；房間過期清理。
   驗收：整合測試：兩 client 完整走完 建房→加入→Ready→開始。
-- [ ] **T1.8 對戰進行與結算**：轉播 `PLAYER_PROGRESS`（步數＋當前文章，不含完整路徑）；抵達目標→`MATCH_FINISHED`；對手 60 秒收尾；結算冪等寫入 D1（`matches`、`match_players`、`navigation_events` 彙整）。
+- [x] **T1.8 對戰進行與結算**：轉播 `PLAYER_PROGRESS`（步數＋當前文章，不含完整路徑）；抵達目標→`MATCH_FINISHED`；對手 60 秒收尾；結算冪等寫入 D1（`matches`、`match_players`、`navigation_events` 彙整）。
   驗收：測試：雙方同時完成、同步數比時間、重複結算只生效一次。
 - [ ] **T1.9 斷線重連**：`RESUME` 帶最後收到的序號→伺服器補送事件或給完整快照；重連不加步、計時不停；UI 顯示對手 `PLAYER_DISCONNECTED/RECONNECTED`。
   驗收：測試：掉線→重連→狀態一致；跨部署（DO 重啟）恢復。
@@ -210,3 +210,4 @@
 - 2026-11-21 | T1.5 | Reader UI：presentational 元件渲染 sanitized HTML、事件委派攔截連結點擊（normalizeWikiHref→只有快照 links 內的合法連結觸發 onNavigate，外部/namespaced/非快照一律 preventDefault 封鎖）、顯示步數/目標/計時（mm:ss） | 驗收全過：web typecheck/lint 綠、build 成功、web test 10/10（Reader 5：合法/非快照/外部/namespaced/顯示 + wiki-links 3）
 - 2026-11-21 | T1.6 | RoomDO 伺服器導航驗證：以 match 固定 LinkSnapshot（存 DO storage）＋ game-core applyMove 驗證 from→to；actionId 冪等（重複只回 ACK 不加步）；新移動持久化後才回 NAVIGATION_ACK；非法/out-of-sync/已完成回 ERROR；handleNavigate 與 WS 解耦便於測試 | 驗收全過：typecheck/lint 綠、api test 23/23（新增 5：合法+1/非法 ERROR/同 actionId 一次/到終點 finished/DO evict 重啟後狀態還原）
 - 2026-11-21 | T1.7 | 私人房間：POST /api/rooms 建房（不可猜測邀請碼 8 字、只存 SHA-256 hash 於 D1 rooms）、POST /api/rooms/join 憑碼解析 roomId、JOIN_ROOM 驗證 invite、READY 追蹤、雙方就緒伺服器統一 broadcast MATCH_STARTED（+3s 倒數 startedAt）、過期清理 cleanupExpiredRooms；題目 server-owned（puzzles.ts，client 不提供 link graph） | 驗收全過：typecheck/lint 綠、api test 29/29（新增 6：D1 helpers 4 + WS 整合 建房→加入→Ready→MATCH_STARTED、壞碼 BAD_INVITE）
+- 2026-11-21 | T1.8 | 對戰進行與結算：合法移動 broadcast PLAYER_PROGRESS（playerId+步數+當前文章，不含路徑）；到終點→onPlayerFinished；雙方都完成或 60s 窗/10min 上限（DO alarm + game-core effectiveDeadline）→settle；結算冪等（status guard + D1 INSERT OR IGNORE）寫 matches/match_players/navigation_events、broadcast MATCH_FINISHED。發現 D1 miniflare FK 有強制→測試需 seed users（已記 memory） | 驗收全過：typecheck/lint 綠、api test 32/32（新增 3：同步數比時間 win/lose、同成績 draw、重複結算一次；PLAYER_PROGRESS 轉播 WS）
