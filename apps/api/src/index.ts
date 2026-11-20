@@ -14,6 +14,7 @@ import type { Env } from "./env";
 import { findGhost } from "./ghost";
 import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
+import { checkRateLimit, clientIp } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
@@ -88,6 +89,11 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
 
 /** POST /api/events — record a funnel analytics event (PRD §5.3). */
 async function handleEvent(request: Request, env: Env): Promise<Response> {
+  // Bot bulk-submission limit.
+  const rl = await checkRateLimit(env, `events:${clientIp(request)}`, 60, 60_000);
+  if (!rl.allowed) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
   const body = (await request.json().catch(() => ({}))) as {
     type?: string;
     sessionId?: string;
@@ -315,6 +321,11 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
 /** POST /api/rooms/join — resolve an invite code to a room id. */
 async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
+  // Invite-code enumeration protection: cap attempts per IP.
+  const rl = await checkRateLimit(env, `join:${clientIp(request)}`, 10, 60_000, now);
+  if (!rl.allowed) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
   const body = (await request.json().catch(() => ({}))) as { inviteCode?: string };
   if (body.inviteCode === undefined || body.inviteCode === "") {
     return Response.json({ error: "missing_invite" }, { status: 400 });

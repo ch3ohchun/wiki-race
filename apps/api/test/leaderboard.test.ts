@@ -46,7 +46,7 @@ describe("daily leaderboard", () => {
     // ja entry (language isolation)
     await submitDailyResult(
       env,
-      { challengeId, wikiLanguage: "ja", userId: "lb-d", matchId: "m-lb-d", steps: 1, elapsedMs: 100, finished: true },
+      { challengeId, wikiLanguage: "ja", userId: "lb-d", matchId: "m-lb-d", steps: 1, elapsedMs: 400, finished: true },
       100,
     );
 

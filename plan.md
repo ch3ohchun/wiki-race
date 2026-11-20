@@ -170,7 +170,7 @@
 
 ## Phase 4 — 穩定性與上線
 
-- [ ] **T4.1 安全強化**：API/WS 速率限制、邀請碼防枚舉、排行榜異常檢測（不可能的步數/時間）、機器人批量提交限制；確認 session token 不出現在任何公開回應。
+- [x] **T4.1 安全強化**：API/WS 速率限制、邀請碼防枚舉、排行榜異常檢測（不可能的步數/時間）、機器人批量提交限制；確認 session token 不出現在任何公開回應。
   驗收：測試：超速請求 429、暴力試碼鎖定、異常成績標記不入榜。
 - [ ] **T4.2 故障注入測試**：依 §10.3 撰寫測試：注入延遲、丟包、WS 異常關閉、上游 429/5xx、D1 暫時失敗、Queue 重複投遞、客戶端時鐘漂移、多分頁同玩家。
   驗收：全部情境下零掉事件、零重複計分、零重複結算。
@@ -230,3 +230,4 @@
 - 2026-11-21 | T3.4 | Ghost 重播：api GET /api/ghost（findGhost→200 or 404）；web ghost.ts：ghostStateAt（純函式按時間軸算位置）、createGhostReplay（按原始相對時間 setTimeout 派送更新、stop 可取消，fake timers 測）、GHOST_LABEL="歷史紀錄"、resolveOpponent（無 ghost→solo fallback） | 驗收全過：api 78/78（含 /api/ghost 命中/404）、web 21/21（含時序、stop、fallback、label 6）、web build、lint 綠
 - 2026-11-21 | T3.5 | 政治模式：politics.ts（POLITICS_TARGETS 以 title 定義 en:Politics/zh:政治、getPoliticsTarget）；POST /api/politics/start（resolveTitles 解析政治 title→pageId＝存在性檢查，缺→404；自由起點 start 參數；重用 live 引擎 /live/start，不改 schema/game-core）；首頁加第 5 模式「條條大路通政治」→/politics | 驗收全過：full ci 176 tests（api 80/web 22）、web build；固定終點 match 建立、單人走 起點→政治(900) 入庫 steps2/win/target900、選單出現入口
 - 2026-11-21 | PHASE-3-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（176 tests）、配對 dedup/timeout fallback/取消、matched 全流程非 stub、ghost 完賽自動產+相對時間、replay 時序+solo fallback、T3.5 經 git diff+grep 確認無 migration/無 game-core 改動。零 blocking issue（小註記：/api/politics/start 的 unavailable 404 分支無專屬 e2e，DO 層已覆蓋 match 建立）
+- 2026-11-21 | T4.1 | 安全強化：rate-limit.ts（KV fixed-window checkRateLimit + clientIp）→ /api/rooms/join（邀請碼防枚舉 10/60s）、/api/events（bot 批量 60/60s）超速回 429；anti-cheat.ts isAnomalousResult（steps<1、負時間、<300ms/步 superhuman）→ submitDailyResult 異常 rank_eligible=0（存但不入榜）；session token 僅存 HttpOnly cookie 不入 body | 驗收全過：typecheck/lint 綠、api test 86/86（新增 6：rate limit 允許/封鎖/換窗、join 11 次 429、異常偵測+排除、token 不洩漏）。修 leaderboard.test lb-d 時間（避觸異常）

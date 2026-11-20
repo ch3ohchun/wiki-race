@@ -1,3 +1,4 @@
+import { isAnomalousResult } from "./anti-cheat";
 import type { Env } from "./env";
 
 export interface DailyChallenge {
@@ -50,7 +51,7 @@ export interface DailySubmission {
   finished: boolean;
 }
 
-export type SubmitReason = "ranked" | "not_finished" | "already_submitted";
+export type SubmitReason = "ranked" | "not_finished" | "already_submitted" | "anomalous";
 
 export interface SubmitResult {
   ranked: boolean;
@@ -71,6 +72,10 @@ export async function submitDailyResult(
     return { ranked: false, reason: "not_finished" };
   }
 
+  // Impossible/implausible results are stored but excluded from leaderboards.
+  const anomalous = isAnomalousResult(submission.steps, submission.elapsedMs);
+  const rankEligible = anomalous ? 0 : 1;
+
   const result = await env.DB.prepare(
     `INSERT OR IGNORE INTO daily_results
        (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at)
@@ -84,13 +89,14 @@ export async function submitDailyResult(
       submission.matchId,
       submission.steps,
       submission.elapsedMs,
-      1,
+      rankEligible,
       now,
     )
     .run();
 
   const inserted = (result.meta.changes ?? 0) > 0;
-  return inserted ? { ranked: true, reason: "ranked" } : { ranked: false, reason: "already_submitted" };
+  if (!inserted) return { ranked: false, reason: "already_submitted" };
+  return anomalous ? { ranked: false, reason: "anomalous" } : { ranked: true, reason: "ranked" };
 }
 
 export interface LeaderboardEntry {
