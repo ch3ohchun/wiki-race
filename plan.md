@@ -130,7 +130,7 @@
   驗收：測試：雙方同時完成、同步數比時間、重複結算只生效一次。
 - [x] **T1.9 斷線重連**：`RESUME` 帶最後收到的序號→伺服器補送事件或給完整快照；重連不加步、計時不停；UI 顯示對手 `PLAYER_DISCONNECTED/RECONNECTED`。
   驗收：測試：掉線→重連→狀態一致；跨部署（DO 重啟）恢復。
-- [ ] **T1.10 單人模式**：不開 WebSocket 對手，本地對 API 驗證導航；記錄完整路徑與成績，寫入 D1。
+- [x] **T1.10 單人模式**：不開 WebSocket 對手，本地對 API 驗證導航；記錄完整路徑與成績，寫入 D1。
   驗收：e2e（mock wiki）：起點→兩步→終點，成績與路徑正確入庫。
 
 ## Phase 2 — 每日挑戰與分享
@@ -212,3 +212,4 @@
 - 2026-11-21 | T1.7 | 私人房間：POST /api/rooms 建房（不可猜測邀請碼 8 字、只存 SHA-256 hash 於 D1 rooms）、POST /api/rooms/join 憑碼解析 roomId、JOIN_ROOM 驗證 invite、READY 追蹤、雙方就緒伺服器統一 broadcast MATCH_STARTED（+3s 倒數 startedAt）、過期清理 cleanupExpiredRooms；題目 server-owned（puzzles.ts，client 不提供 link graph） | 驗收全過：typecheck/lint 綠、api test 29/29（新增 6：D1 helpers 4 + WS 整合 建房→加入→Ready→MATCH_STARTED、壞碼 BAD_INVITE）
 - 2026-11-21 | T1.8 | 對戰進行與結算：合法移動 broadcast PLAYER_PROGRESS（playerId+步數+當前文章，不含路徑）；到終點→onPlayerFinished；雙方都完成或 60s 窗/10min 上限（DO alarm + game-core effectiveDeadline）→settle；結算冪等（status guard + D1 INSERT OR IGNORE）寫 matches/match_players/navigation_events、broadcast MATCH_FINISHED。發現 D1 miniflare FK 有強制→測試需 seed users（已記 memory） | 驗收全過：typecheck/lint 綠、api test 32/32（新增 3：同步數比時間 win/lose、同成績 draw、重複結算一次；PLAYER_PROGRESS 轉播 WS）
 - 2026-11-21 | T1.9 | 斷線重連：RESUME（帶 lastSequenceNumber）→重掛 socket、broadcast PLAYER_RECONNECTED、回完整 ROOM_SNAPSHOT（+ in_progress 時補 MATCH_STARTED）；webSocketClose→broadcast PLAYER_DISCONNECTED；重連不加步、計時不停（elapsed 由 server startedAt 推導） | 驗收全過：typecheck/lint 綠、api test 34/34（新增 2：WS 掉線→重連步數保持且對手收 DISCONNECTED/RECONNECTED、DO evict 重啟後 RESUME 狀態一致）
+- 2026-11-21 | T1.10 | 單人模式：重用 RoomDO（強一致），HTTP 驅動（POST /api/solo 建局即開始、POST /api/solo/:roomId/navigate 伺服器驗證）；到終點→settle 寫 D1（solo matches room_id=null/mode=solo、match_players、navigation_events 全路徑）。修 solo 的 matches.room_id FK（無 rooms row→null） | 驗收全過：typecheck/lint 綠、api test 37/37（新增 3：e2e 起點→2 步→終點 win+路徑[1→2,2→4] 入庫、非法拒絕、需 session）

@@ -9,6 +9,7 @@ export { RoomDO } from "./room-do";
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
 const ARTICLE = /^\/api\/article\/([a-z-]{2,20})\/(\d+)$/i;
+const SOLO_NAVIGATE = /^\/api\/solo\/([0-9a-f-]{36})\/navigate$/i;
 
 /**
  * GET /api/session — "ensure a session". No cookie → create a new guest
@@ -60,6 +61,59 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   return Response.json({ roomId: room.roomId, inviteCode: room.inviteCode });
 }
 
+/** POST /api/solo — start a single-player match (no WebSocket opponent). */
+async function handleSoloStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const body = (await request.json().catch(() => ({}))) as { puzzleId?: string };
+  const puzzle = getPuzzle(body.puzzleId ?? "demo-en");
+  if (puzzle === null) {
+    return Response.json({ error: "unknown_puzzle" }, { status: 400 });
+  }
+
+  const roomId = crypto.randomUUID();
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/solo/start`, {
+      method: "POST",
+      body: JSON.stringify({ userId: user.id, displayName: user.displayName, challenge: puzzle }),
+    }),
+  );
+  const data = (await res.json()) as Record<string, unknown>;
+  return Response.json({ roomId, ...data });
+}
+
+/** POST /api/solo/:roomId/navigate — validate one solo move server-side. */
+async function handleSoloNavigate(request: Request, env: Env, roomId: string): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const body = (await request.json().catch(() => ({}))) as {
+    actionId?: string;
+    fromPageId?: number;
+    toPageId?: number;
+  };
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/navigate`, {
+      method: "POST",
+      body: JSON.stringify({
+        userId: user.id,
+        actionId: body.actionId ?? crypto.randomUUID(),
+        fromPageId: body.fromPageId,
+        toPageId: body.toPageId,
+      }),
+    }),
+  );
+  return new Response(await res.text(), {
+    status: res.status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 /** POST /api/rooms/join — resolve an invite code to a room id. */
 async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
@@ -92,6 +146,15 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/rooms/join") {
       return handleJoinRoom(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/solo") {
+      return handleSoloStart(request, env);
+    }
+
+    const soloNav = SOLO_NAVIGATE.exec(url.pathname);
+    if (request.method === "POST" && soloNav) {
+      return handleSoloNavigate(request, env, soloNav[1]!);
     }
 
     const articleMatch = ARTICLE.exec(url.pathname);

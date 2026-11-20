@@ -110,6 +110,40 @@ export class RoomDO {
       return Response.json({ ok: true });
     }
 
+    // Solo mode: single player, driven over HTTP (no WebSocket opponent).
+    if (request.method === "POST" && url.pathname.endsWith("/solo/start")) {
+      await this.ensureMeta(roomId);
+      const body = (await request.json()) as {
+        userId: string;
+        displayName: string;
+        challenge: Challenge;
+      };
+      await this.ensurePlayer(body.userId, body.displayName);
+      await this.startMatch({ ...body.challenge, startedAt: Date.now() });
+      return Response.json({
+        matchId: await this.getMatchId(),
+        startPageId: body.challenge.startPageId,
+        targetPageId: body.challenge.targetPageId,
+        wikiLanguage: body.challenge.wikiLanguage,
+      });
+    }
+
+    if (request.method === "POST" && url.pathname.endsWith("/navigate")) {
+      const body = (await request.json()) as {
+        userId: string;
+        actionId: string;
+        fromPageId: number;
+        toPageId: number;
+      };
+      const response = await this.handleNavigate(body.userId, {
+        actionId: body.actionId,
+        fromPageId: body.fromPageId,
+        toPageId: body.toPageId,
+        serverTime: Date.now(),
+      });
+      return Response.json(response);
+    }
+
     return new Response("Expected WebSocket upgrade", { status: 426 });
   }
 
@@ -402,6 +436,11 @@ export class RoomDO {
     const rankByPlayer = new Map(ranked.map((r) => [r.playerId, r]));
     const statements: D1PreparedStatement[] = [];
 
+    // Only private rooms have a D1 `rooms` row; solo matches set room_id null.
+    const hasRoomRow = (await this.ctx.storage.get("room")) !== undefined;
+    const roomRef = hasRoomRow && meta.roomId !== "" ? meta.roomId : null;
+    const mode = hasRoomRow ? "friend" : "solo";
+
     statements.push(
       db
         .prepare(
@@ -409,9 +448,9 @@ export class RoomDO {
         )
         .bind(
           match.matchId,
-          meta.roomId === "" ? null : meta.roomId,
+          roomRef,
           null,
-          "friend",
+          mode,
           match.wikiLanguage,
           match.startPageId,
           match.targetPageId,
