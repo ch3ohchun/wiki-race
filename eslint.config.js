@@ -27,6 +27,15 @@ export default tseslint.config(
   {
     files: ["**/*.{js,mjs,cjs}"],
     extends: [js.configs.recommended],
-    languageOptions: { sourceType: "module" },
+    languageOptions: {
+      sourceType: "module",
+      // These run under Node (build/ops scripts), so expose Node globals.
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        URL: "readonly",
+        Buffer: "readonly",
+      },
+    },
   },
 );

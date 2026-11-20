@@ -13,6 +13,9 @@ export default defineConfig(async () => {
       }),
     ],
     test: {
+      // Only the Workers-runtime suites run under vitest. The migration-checker
+      // tests are plain Node (node:test / node:fs) and run via `node --test`.
+      include: ["test/**/*.test.ts"],
       setupFiles: ["./test/apply-migrations.ts"],
     },
   };
