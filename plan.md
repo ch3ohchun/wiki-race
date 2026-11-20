@@ -84,7 +84,10 @@
 
 > Loop 過程中需要人工介入的事項會累積在這裡。
 
-- （目前無）
+- ⏸ **R2 live 供裝**（分享圖卡儲存）：free plan 無法開通，需 Workers Paid / R2 activation。本地 miniflare 模擬，程式與測試照常。
+- ⏸ **Queues live 供裝**（成績彙整／產圖 worker）：需 Workers Paid。本地 miniflare 模擬。
+- ⏸ **Production 資源供裝**（D1/KV/DO 的 prod 實例）：staging 已 live；prod 待開。
+- ⏸ **CI deploy token**：使用者建立 `CLOUDFLARE_API_TOKEN`（Edit Cloudflare Workers + D1:Edit）後，我以 `gh secret set` 寫入；T4.6 live 部署步驟在此之前 BLOCKED。
 
 ---
 
@@ -104,7 +107,7 @@
   驗收：單元測試涵蓋：連結抽取、XSS 清除、redirect 標準化、404；全部打 mock 不打真網路。
 - [x] **T0.7 CI**：GitHub Actions workflow：typecheck → eslint → 全部 unit tests → web build。
   驗收：`act` 或本地等效腳本 `pnpm run ci` 全綠；workflow 檔 lint 通過。
-- [ ] **T0.8 Cloudflare 資源綁定（Staging）** ：wrangler 設定 D1、KV、R2、Queues、DO、Cron 的 staging 綁定與 `wrangler.toml` 環境區分。
+- [x] **T0.8 Cloudflare 資源綁定（Staging）** ：wrangler 設定 D1、KV、R2、Queues、DO、Cron 的 staging 綁定與 `wrangler.toml` 環境區分。
   驗收：`wrangler deploy --env staging --dry-run` 成功。使用者已授權 Cloudflare；若尚未登入，先請使用者執行 `! npx wrangler login` 再建立 D1/KV/R2/Queues 等實際資源並寫回 `wrangler.toml`。
 
 ## Phase 1 — 遊戲核心
@@ -190,3 +193,4 @@
 - 2026-11-21 | T0.5 | RoomDO（SQLite DO）：WS upgrade + hibernation、JOIN_ROOM/PING、ROOM_SNAPSHOT 廣播、狀態存 DO storage；Worker 以 uuid roomId 路由到 DO | 驗收全過：typecheck 綠、test 4/4（兩 client 同房各收含雙方 snapshot、PING 回 snapshot）、deploy --dry-run 綁定 ROOM 成功
 - 2026-11-21 | T0.6 | @wikirace/wikipedia：WikipediaClient（REST with_html）、allowlist sanitizer（防 XSS）、主命名空間連結抽取、redirect 跟隨＋標準化、404、cacheKey lang:pageId:revId；node-html-parser；mock fixture 服務（DEFAULT_FIXTURES/createMockClient）供全測試 | 驗收全過：typecheck 綠、test 14/14、全打 mock 不碰網路
 - 2026-11-21 | T0.7 | CI：ESLint 9 flat config（typescript-eslint）＋ GitHub Actions workflow（corepack→install→typecheck→lint→test→build，Node 22）；root lint 改 `eslint .` | 驗收全過：`pnpm run ci` 全綠（52 tests）、workflow YAML 解析正確
+- 2026-11-21 | T0.8 | Cloudflare staging 供裝：建立 D1（wikirace-staging）+ KV（CACHE）live；wrangler.toml 綁定 DB/CACHE/ROOM 並區分 default/staging/production；Queues/R2 標 BLOCKED（free plan）。deploy --env staging --dry-run 綠，並 live 部署 staging | 驗收全過：dry-run 綁定正確；live https://wikirace-api-staging.ch3ohchun.workers.dev /health=200 {"ok":true}、/nope=404

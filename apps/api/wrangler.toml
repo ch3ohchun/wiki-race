@@ -3,20 +3,39 @@ main = "src/index.ts"
 compatibility_date = "2025-09-01"
 account_id = "10b5913fbf9e029a3062e117f506af34"
 
+# --- Default / local-dev environment (used by `wrangler dev` and vitest) ---
+# Local runs use miniflare-simulated D1/KV, so these ids are informational locally.
+
 [[durable_objects.bindings]]
 name = "ROOM"
 class_name = "RoomDO"
 
-# SQLite-backed Durable Objects are available on the free plan.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
-# Staging and production must use separate resources (D1/KV/R2/DO) — wired in T0.8.
-# NOTE: named environments do not inherit top-level bindings in Wrangler, so the
-# ROOM binding + migrations are duplicated per env when those are provisioned.
+[[d1_databases]]
+binding = "DB"
+database_name = "wikirace-staging"
+database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "9c10d6f94fdb498d80a0575713c5a88c"
+
+# BLOCKED on free plan (require Workers Paid / R2 activation). Uncomment and
+# provision once the account is upgraded (tracked in plan.md BLOCKED list):
+#   [[queues.producers]]
+#   binding = "RESULTS_QUEUE"
+#   queue = "wikirace-results"
+#   [[r2_buckets]]
+#   binding = "CARDS"
+#   bucket_name = "wikirace-cards"
+
+# --- Staging (live on *.workers.dev) ---
 [env.staging]
 name = "wikirace-api-staging"
+workers_dev = true
 
 [[env.staging.durable_objects.bindings]]
 name = "ROOM"
@@ -26,8 +45,19 @@ class_name = "RoomDO"
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "wikirace-staging"
+database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
+
+[[env.staging.kv_namespaces]]
+binding = "CACHE"
+id = "9c10d6f94fdb498d80a0575713c5a88c"
+
+# --- Production (resources provisioned when the account is upgraded) ---
 [env.production]
 name = "wikirace-api-production"
+workers_dev = true
 
 [[env.production.durable_objects.bindings]]
 name = "ROOM"
