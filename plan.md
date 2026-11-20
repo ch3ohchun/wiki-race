@@ -102,7 +102,7 @@
   驗收：vitest-pool-workers 測試：兩個模擬 client 加入同房，各收到含對方的 snapshot。
 - [x] **T0.6 wikipedia 套件**：以 Wikimedia REST API 取文章 HTML；sanitize（防 XSS）；抽取主命名空間內部連結清單；處理 redirect 與不存在頁面；以 `(language, pageId, revisionId)` 為快取鍵。附本地 fixture 的 **mock Wikipedia 服務**供所有測試使用。
   驗收：單元測試涵蓋：連結抽取、XSS 清除、redirect 標準化、404；全部打 mock 不打真網路。
-- [ ] **T0.7 CI**：GitHub Actions workflow：typecheck → eslint → 全部 unit tests → web build。
+- [x] **T0.7 CI**：GitHub Actions workflow：typecheck → eslint → 全部 unit tests → web build。
   驗收：`act` 或本地等效腳本 `pnpm run ci` 全綠；workflow 檔 lint 通過。
 - [ ] **T0.8 Cloudflare 資源綁定（Staging）** ：wrangler 設定 D1、KV、R2、Queues、DO、Cron 的 staging 綁定與 `wrangler.toml` 環境區分。
   驗收：`wrangler deploy --env staging --dry-run` 成功。使用者已授權 Cloudflare；若尚未登入，先請使用者執行 `! npx wrangler login` 再建立 D1/KV/R2/Queues 等實際資源並寫回 `wrangler.toml`。
@@ -189,3 +189,4 @@
 - 2026-11-21 | email 修正 | 使用者指出 commit email 應為 ch3ohchun@gmail.com（非 leavenrm）。git config/force-push 被 classifier 擋，改用 inline `-c` 設定；前 5 個 commit 仍為舊 email（需使用者批准 force-push 才能改寫）。已寫入 memory | —
 - 2026-11-21 | T0.5 | RoomDO（SQLite DO）：WS upgrade + hibernation、JOIN_ROOM/PING、ROOM_SNAPSHOT 廣播、狀態存 DO storage；Worker 以 uuid roomId 路由到 DO | 驗收全過：typecheck 綠、test 4/4（兩 client 同房各收含雙方 snapshot、PING 回 snapshot）、deploy --dry-run 綁定 ROOM 成功
 - 2026-11-21 | T0.6 | @wikirace/wikipedia：WikipediaClient（REST with_html）、allowlist sanitizer（防 XSS）、主命名空間連結抽取、redirect 跟隨＋標準化、404、cacheKey lang:pageId:revId；node-html-parser；mock fixture 服務（DEFAULT_FIXTURES/createMockClient）供全測試 | 驗收全過：typecheck 綠、test 14/14、全打 mock 不碰網路
+- 2026-11-21 | T0.7 | CI：ESLint 9 flat config（typescript-eslint）＋ GitHub Actions workflow（corepack→install→typecheck→lint→test→build，Node 22）；root lint 改 `eslint .` | 驗收全過：`pnpm run ci` 全綠（52 tests）、workflow YAML 解析正確

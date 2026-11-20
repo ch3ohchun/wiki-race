@@ -29,9 +29,10 @@ interface SocketAttachment {
  * Prototype scope (T0.5): JOIN_ROOM, PING, and ROOM_SNAPSHOT broadcast.
  */
 export class RoomDO {
+  // `env` (D1/KV bindings) is wired in later tasks; accepted but not yet stored.
   constructor(
     private readonly ctx: DurableObjectState,
-    private readonly env: Env,
+    _env: Env,
   ) {}
 
   async fetch(request: Request): Promise<Response> {
