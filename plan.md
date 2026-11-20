@@ -56,7 +56,7 @@
 
 ## Phase 0 — 基礎建設
 
-- [ ] **T0.1 Monorepo 初始化**：`git init`；寫入 `.node-version`（內容 `20`）並 `fnm install 20`；`corepack enable` 啟用 pnpm；pnpm workspaces；套件 scope `@wikirace/*`；目錄 `apps/web`、`apps/api`、`packages/{game-core,protocol,ui,i18n,wikipedia}`、`tests`、`docs`；根 `tsconfig.json`、`.gitignore`、`README.md`；把 `plsn.md` 移入 `docs/`；用 `gh repo create ch3ohchun/wiki-race --private --source=. --remote=origin` 建立私有 repo 並 push。
+- [x] **T0.1 Monorepo 初始化**：`git init`；寫入 `.node-version`（內容 `20`）並 `fnm install 20`；`corepack enable` 啟用 pnpm；pnpm workspaces；套件 scope `@wikirace/*`；目錄 `apps/web`、`apps/api`、`packages/{game-core,protocol,ui,i18n,wikipedia}`、`tests`、`docs`；根 `tsconfig.json`、`.gitignore`、`README.md`；把 `plsn.md` 移入 `docs/`；用 `gh repo create ch3ohchun/wiki-race --private --source=. --remote=origin` 建立私有 repo 並 push。
   驗收：`pnpm install` 成功；`node -v`（經 fnm）為 v20.x 且全域仍為 18；`git log` 有 initial commit；`gh repo view` 顯示私有 repo。
 - [ ] **T0.2 API Worker 骨架**：`apps/api` 用 wrangler 建 Cloudflare Worker（TypeScript），`GET /health` 回 `{ok:true}`；vitest + `@cloudflare/vitest-pool-workers` 設定完成。
   驗收：`pnpm --filter api test` 通過（含 /health 測試）；`wrangler dev --dry-run` 或 build 成功。
@@ -145,4 +145,4 @@
 
 > 每輪迭代完成後追加一行：`YYYY-MM-DD | 任務ID | 摘要 | 驗收結果`
 
-- （尚未開始）
+- 2026-11-20 | T0.1 | pnpm monorepo 建立（apps/web,api + 5 packages + tooling），pnpm install 綠、Node 20 本地綁定、私有 repo ch3ohchun/wiki-race 建立並 push | 驗收全過
