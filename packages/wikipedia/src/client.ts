@@ -71,19 +71,23 @@ export class WikipediaClient {
     return `https://${this.options.language}.wikipedia.org/w/rest.php/v1/page/${encoded}/with_html`;
   }
 
-  /** Fetch a single page without following redirects. */
-  async fetchRaw(title: string): Promise<FetchResult> {
-    const response = await this.options.fetch(this.articleUrl(title));
+  private articleUrlById(pageId: number): string {
+    // Contract consumed by the mock. Production maps page ids via the Action API.
+    return `https://${this.options.language}.wikipedia.org/w/rest.php/v1/page/by-id/${pageId}/with_html`;
+  }
+
+  private async fetchUrl(url: string, label: string): Promise<FetchResult> {
+    const response = await this.options.fetch(url);
     if (response.status === 404) {
-      return { kind: "not_found", title };
+      return { kind: "not_found", title: label };
     }
     if (!response.ok) {
-      throw new WikipediaError(`Wikipedia request failed (${response.status}) for "${title}"`);
+      throw new WikipediaError(`Wikipedia request failed (${response.status}) for "${label}"`);
     }
 
     const data = (await response.json()) as RestPageResponse;
     if (data.redirect_target) {
-      return { kind: "redirect", from: title, to: redirectTargetTitle(data.redirect_target) };
+      return { kind: "redirect", from: label, to: redirectTargetTitle(data.redirect_target) };
     }
 
     const article: Article = {
@@ -98,6 +102,16 @@ export class WikipediaClient {
     return { kind: "article", article };
   }
 
+  /** Fetch a single page by title, without following redirects. */
+  async fetchRaw(title: string): Promise<FetchResult> {
+    return this.fetchUrl(this.articleUrl(title), title);
+  }
+
+  /** Fetch a single page by numeric page id, without following redirects. */
+  async fetchRawById(pageId: number): Promise<FetchResult> {
+    return this.fetchUrl(this.articleUrlById(pageId), String(pageId));
+  }
+
   /** Fetch a page, following redirects up to `maxRedirects` hops. */
   async getArticle(title: string, maxRedirects = 3): Promise<FetchResult> {
     let current = title;
@@ -107,5 +121,12 @@ export class WikipediaClient {
       current = result.to;
     }
     throw new WikipediaError(`Too many redirects starting from "${title}"`);
+  }
+
+  /** Fetch by page id, following redirects (which resolve to titles). */
+  async getArticleById(pageId: number, maxRedirects = 3): Promise<FetchResult> {
+    const first = await this.fetchRawById(pageId);
+    if (first.kind !== "redirect") return first;
+    return this.getArticle(first.to, maxRedirects - 1);
   }
 }

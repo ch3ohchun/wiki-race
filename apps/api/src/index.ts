@@ -1,3 +1,4 @@
+import { handleArticle } from "./article-proxy";
 import type { Env } from "./env";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
@@ -5,6 +6,7 @@ export { RoomDO } from "./room-do";
 
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
+const ARTICLE = /^\/api\/article\/([a-z-]{2,20})\/(\d+)$/i;
 
 /**
  * GET /api/session — "ensure a session". No cookie → create a new guest
@@ -36,6 +38,13 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/session") {
       return handleSession(request, env);
+    }
+
+    const articleMatch = ARTICLE.exec(url.pathname);
+    if (request.method === "GET" && articleMatch) {
+      return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u) =>
+        fetch(u),
+      );
     }
 
     const roomMatch = ROOM_CONNECT.exec(url.pathname);

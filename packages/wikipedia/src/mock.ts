@@ -95,10 +95,17 @@ function httpResponse(status: number, data: unknown): WikiHttpResponse {
 /** Build a `FetchLike` backed by in-memory fixtures. */
 export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike {
   const byTitle = new Map<string, MockPage>();
-  for (const page of pages) byTitle.set(lookupKey(page.title), page);
+  const byId = new Map<number, MockPage>();
+  for (const page of pages) {
+    byTitle.set(lookupKey(page.title), page);
+    byId.set(page.id, page);
+  }
 
   return async (url: string): Promise<WikiHttpResponse> => {
-    const page = byTitle.get(lookupKey(parseTitleFromUrl(url)));
+    const idMatch = url.match(/\/page\/by-id\/(\d+)\/with_html/);
+    const page = idMatch
+      ? byId.get(Number(idMatch[1]))
+      : byTitle.get(lookupKey(parseTitleFromUrl(url)));
     if (!page) return httpResponse(404, { message: "Page not found" });
 
     const payload: RestPageResponse = page.redirectTo

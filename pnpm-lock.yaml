@@ -26,6 +26,9 @@ importers:
       '@wikirace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@wikirace/wikipedia':
+        specifier: workspace:*
+        version: link:../../packages/wikipedia
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.8.5

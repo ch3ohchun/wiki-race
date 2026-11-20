@@ -5,7 +5,8 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "@wikirace/protocol": "workspace:*"
+    "@wikirace/protocol": "workspace:*",
+    "@wikirace/wikipedia": "workspace:*"
   },
   "scripts": {
     "dev": "wrangler dev",

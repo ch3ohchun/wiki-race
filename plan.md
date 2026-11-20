@@ -118,7 +118,7 @@
   驗收：本地 D1（miniflare）套用 migration 成功；唯一鍵衝突測試通過。
 - [x] **T1.3 匿名 Session**：建立訪客：發 UUID + 隨機 token，只存 `token_hash`，以 HttpOnly Secure Cookie 下發；中介層驗證。不用 localStorage 當身份（PRD §2）。
   驗收：單元測試：無 cookie→新訪客；偽造 token→401；合法 token→解析出 user。
-- [ ] **T1.4 文章代理 API**：`GET /api/article/:lang/:pageId`：經 wikipedia 套件取文章、固定 revision、回傳 sanitized HTML + 合法連結快照；KV 快取；對上游限流與重試。
+- [x] **T1.4 文章代理 API**：`GET /api/article/:lang/:pageId`：經 wikipedia 套件取文章、固定 revision、回傳 sanitized HTML + 合法連結快照；KV 快取；對上游限流與重試。
   驗收：整合測試（mock 上游）：正常、redirect、404、上游 429 重試各一。
 - [ ] **T1.5 Reader UI**：前端渲染文章 HTML，攔截所有連結點擊——只有快照內連結可觸發 `NAVIGATE`，其餘禁用；顯示目前步數、目標文章、計時。
   驗收：元件測試：合法連結發出 NAVIGATE、外部/非法連結被攔截。
@@ -198,3 +198,4 @@
 - 2026-11-21 | T1.1 | @wikirace/game-core 純函式規則引擎：LinkSnapshot 合法導航、applyMove/replay 步數（回頭+1、refresh/reconnect+0、redirect 單步、actionId 冪等）、compareResults/rankPlayers 勝負（步數→耗時→伺服器時間、draw/dnf）+ leaderboard 排序、timing 60s 窗/10min 上限 | 驗收全過：typecheck 綠、test 26/26。§10.1 核心項（合法連結/步數/重複事件/勝負/排行榜排序）已涵蓋；日期時區→T2.1、Ghost 重播→T3.4、redirect→T0.6（已）
 - 2026-11-21 | T1.2 | D1 migration 0001：PRD §7 全 11 表 + 唯一鍵（challenge_localizations(challenge_id,wiki_language)、navigation_events(match_id,user_id,action_id)、match_players PK(match_id,user_id)、daily_results(challenge_id,wiki_language,user_id)、sessions token_hash、rooms invite）+ 索引。vitest 用 readD1Migrations/applyD1Migrations 套 schema | 驗收全過：wrangler d1 migrations apply --local 成功（23 cmds）、typecheck/lint 綠、api test 10/10（含 6 schema/unique）
 - 2026-11-21 | T1.3 | 匿名 session：訪客= UUID user + 256-bit random token（只存 SHA-256 token_hash）；HttpOnly/Secure/SameSite=Lax cookie；GET /api/session（無 cookie→建訪客、偽造→401、合法→解析 user）；resolveSession 中介層 | 驗收全過：typecheck/lint 綠、api test 13/13（含 3 session：無 cookie/偽造/合法）
+- 2026-11-21 | T1.4 | 文章代理 GET /api/article/:lang/:pageId：wikipedia 套件（新增 by-id fetch）、retryingFetch（429/5xx 重試）、KV 快取（article:lang:pageId，TTL 1h，X-Cache HIT/MISS）、redirect 跟隨報 redirectedFrom。wikipedia 套件 by-id 為附加擴充 | 驗收全過：typecheck/lint 綠、api test 18/18（含 article 5：正常/redirect/404/429 重試/cache HIT）、wikipedia 14/14
