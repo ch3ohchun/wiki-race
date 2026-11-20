@@ -96,7 +96,7 @@
   驗收：`pnpm --filter api test` 通過（含 /health 測試）；`wrangler dev --dry-run` 或 build 成功。
 - [x] **T0.3 前端骨架**：`apps/web` 用 Vite + React + TS + Tailwind + React Router；首頁顯示模式選單（每日挑戰／好友對戰／快速配對／單人）佔位。
   驗收：`pnpm --filter web build` 成功；`pnpm --filter web test` 通過（至少 1 個渲染測試）。
-- [ ] **T0.4 protocol 套件**：依 PRD §6.3 定義全部 Client/Server 訊息的 TypeScript 型別與 zod schema（含 `protocolVersion`、`matchId`、`actionId`、`playerSession`、`expectedStateVersion`、`payload`、伺服器事件遞增序號）。
+- [x] **T0.4 protocol 套件**：依 PRD §6.3 定義全部 Client/Server 訊息的 TypeScript 型別與 zod schema（含 `protocolVersion`、`matchId`、`actionId`、`playerSession`、`expectedStateVersion`、`payload`、伺服器事件遞增序號）。
   驗收：每種訊息各有合法／非法 parse 單元測試，全部通過。
 - [ ] **T0.5 Durable Object 房間原型**：`RoomDO` 支援 WebSocket upgrade、`JOIN_ROOM`/`PING`、`ROOM_SNAPSHOT` 回播；狀態存 DO storage。
   驗收：vitest-pool-workers 測試：兩個模擬 client 加入同房，各收到含對方的 snapshot。
@@ -185,3 +185,4 @@
 - 2026-11-20 | T0.2 | apps/api Cloudflare Worker 骨架：GET /health→{ok:true}、@cloudflare/vitest-plugin + vitest 4 設定、wrangler.toml（staging/prod 分離） | 驗收全過：test 2/2、typecheck 綠、deploy --dry-run 成功
 - 2026-11-20 | 模式變更 | 使用者改為全自動：不為 checkpoint/FAIL 停；FAIL 自動補救；缺外部資源才 BLOCKED；完成才 PushNotification。並決定 free plan（Queues/R2 live BLOCKED、本地模擬）、staging live 部署、workers.dev、CI token 待建 | —
 - 2026-11-21 | T0.3 | apps/web：Vite 8 + React 19 + TS + Tailwind v4 + React Router 7；首頁四模式選單；vitest+jsdom+testing-library 測試（修 globals:false 的 cleanup、jest-dom 降 v6 對齊 vitest 4） | 驗收全過：build 成功、test 2/2、typecheck 綠
+- 2026-11-21 | T0.4 | @wikirace/protocol：zod 4 schema + TS 型別涵蓋 PRD §6.3 全部 7 client + 10 server 訊息，含 envelope（protocolVersion/matchId/actionId/playerSession/expectedStateVersion/sequenceNumber） | 驗收全過：typecheck 綠、test 32/32（每訊息合法＋非法）
