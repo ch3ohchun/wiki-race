@@ -124,7 +124,7 @@
   驗收：元件測試：合法連結發出 NAVIGATE、外部/非法連結被攔截。
 - [x] **T1.6 伺服器導航驗證**：RoomDO 處理 `NAVIGATE`：用比賽開始時固定的快照驗證 from→to；`actionId` 冪等（重複提交不加步）；持久化成功才回 `NAVIGATION_ACK`；非法跳頁回 `ERROR`。
   驗收：測試：合法 +1、非法拒絕、同 actionId 重送只計一次、DO 重啟後狀態還原。
-- [ ] **T1.7 私人房間**：建房（產生不可猜測邀請碼，僅存 hash）、憑碼加入、`READY`、雙方就緒後伺服器統一 `MATCH_STARTED` 倒數；房間過期清理。
+- [x] **T1.7 私人房間**：建房（產生不可猜測邀請碼，僅存 hash）、憑碼加入、`READY`、雙方就緒後伺服器統一 `MATCH_STARTED` 倒數；房間過期清理。
   驗收：整合測試：兩 client 完整走完 建房→加入→Ready→開始。
 - [ ] **T1.8 對戰進行與結算**：轉播 `PLAYER_PROGRESS`（步數＋當前文章，不含完整路徑）；抵達目標→`MATCH_FINISHED`；對手 60 秒收尾；結算冪等寫入 D1（`matches`、`match_players`、`navigation_events` 彙整）。
   驗收：測試：雙方同時完成、同步數比時間、重複結算只生效一次。
@@ -209,3 +209,4 @@
 - 2026-11-21 | 計畫修訂 | 依使用者要求新增第 5 模式任務 T3.5「All Roads Lead to Politics」（固定政治終點、自由起點）於 Phase 3。約束：不改 game-core、不改 schema、target 以常數帶入、缺語言停用；前端加選單入口。實作時照常跑 phase 邊界驗證 | —
 - 2026-11-21 | T1.5 | Reader UI：presentational 元件渲染 sanitized HTML、事件委派攔截連結點擊（normalizeWikiHref→只有快照 links 內的合法連結觸發 onNavigate，外部/namespaced/非快照一律 preventDefault 封鎖）、顯示步數/目標/計時（mm:ss） | 驗收全過：web typecheck/lint 綠、build 成功、web test 10/10（Reader 5：合法/非快照/外部/namespaced/顯示 + wiki-links 3）
 - 2026-11-21 | T1.6 | RoomDO 伺服器導航驗證：以 match 固定 LinkSnapshot（存 DO storage）＋ game-core applyMove 驗證 from→to；actionId 冪等（重複只回 ACK 不加步）；新移動持久化後才回 NAVIGATION_ACK；非法/out-of-sync/已完成回 ERROR；handleNavigate 與 WS 解耦便於測試 | 驗收全過：typecheck/lint 綠、api test 23/23（新增 5：合法+1/非法 ERROR/同 actionId 一次/到終點 finished/DO evict 重啟後狀態還原）
+- 2026-11-21 | T1.7 | 私人房間：POST /api/rooms 建房（不可猜測邀請碼 8 字、只存 SHA-256 hash 於 D1 rooms）、POST /api/rooms/join 憑碼解析 roomId、JOIN_ROOM 驗證 invite、READY 追蹤、雙方就緒伺服器統一 broadcast MATCH_STARTED（+3s 倒數 startedAt）、過期清理 cleanupExpiredRooms；題目 server-owned（puzzles.ts，client 不提供 link graph） | 驗收全過：typecheck/lint 綠、api test 29/29（新增 6：D1 helpers 4 + WS 整合 建房→加入→Ready→MATCH_STARTED、壞碼 BAD_INVITE）

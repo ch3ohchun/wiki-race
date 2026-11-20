@@ -1,5 +1,7 @@
 import { handleArticle } from "./article-proxy";
 import type { Env } from "./env";
+import { getPuzzle } from "./puzzles";
+import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
 export { RoomDO } from "./room-do";
@@ -28,6 +30,50 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
   return Response.json({ user });
 }
 
+/** POST /api/rooms — host creates a private room for a chosen puzzle. */
+async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
+  const now = Date.now();
+  const host = await resolveSession(env, request, now);
+  const body = (await request.json().catch(() => ({}))) as { puzzleId?: string };
+  const puzzle = getPuzzle(body.puzzleId ?? "demo-en");
+  if (puzzle === null) {
+    return Response.json({ error: "unknown_puzzle" }, { status: 400 });
+  }
+
+  const room = await createRoom(env, now, host?.id ?? null);
+
+  // Initialize the authoritative room DO with the invite hash + challenge.
+  const stub = env.ROOM.get(env.ROOM.idFromName(room.roomId));
+  await stub.fetch(
+    new Request(`https://room/${room.roomId}/init`, {
+      method: "POST",
+      body: JSON.stringify({
+        inviteCodeHash: room.inviteCodeHash,
+        hostUserId: host?.id ?? null,
+        roomType: "friend",
+        expiresAt: now + ROOM_TTL_MS,
+        challenge: puzzle,
+      }),
+    }),
+  );
+
+  return Response.json({ roomId: room.roomId, inviteCode: room.inviteCode });
+}
+
+/** POST /api/rooms/join — resolve an invite code to a room id. */
+async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
+  const now = Date.now();
+  const body = (await request.json().catch(() => ({}))) as { inviteCode?: string };
+  if (body.inviteCode === undefined || body.inviteCode === "") {
+    return Response.json({ error: "missing_invite" }, { status: 400 });
+  }
+  const roomId = await resolveRoomByInvite(env, body.inviteCode, now);
+  if (roomId === null) {
+    return Response.json({ error: "room_not_found" }, { status: 404 });
+  }
+  return Response.json({ roomId });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -38,6 +84,14 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/session") {
       return handleSession(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/rooms") {
+      return handleCreateRoom(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/rooms/join") {
+      return handleJoinRoom(request, env);
     }
 
     const articleMatch = ARTICLE.exec(url.pathname);
