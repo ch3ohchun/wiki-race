@@ -176,7 +176,7 @@
   驗收：全部情境下零掉事件、零重複計分、零重複結算。
 - [x] **T4.3 負載測試腳本**：k6 或等效腳本，對 staging＋mock Wikipedia 跑 10→100→500→1000 併發對戰，輸出 §10.4 所列指標報告。
   驗收：腳本可跑完 10 與 100 兩檔並產出報告（500+ 檔需真實環境，無環境時標 ⏸）。
-- [ ] **T4.4 i18n**：i18next 接入；UI 文案抽離；至少 zh-TW 與 en 兩語系；Wikipedia 語言選擇與 UI 語言解耦。
+- [x] **T4.4 i18n**：i18next 接入；UI 文案抽離；至少 zh-TW 與 en 兩語系；Wikipedia 語言選擇與 UI 語言解耦。
   驗收：測試：切換語系全頁無硬編碼文案殘留（lint 規則或 key 覆蓋檢查）。
 - [ ] **T4.5 監控**：Workers 分析／日誌、關鍵 SLO 指標埋點（ACK 延遲、重連時間、結算一致性）、錯誤告警設定檔。
   驗收：本地驗證指標埋點輸出；告警規則檔經 schema 檢查。
@@ -232,5 +232,6 @@
 - 2026-11-21 | PHASE-3-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（176 tests）、配對 dedup/timeout fallback/取消、matched 全流程非 stub、ghost 完賽自動產+相對時間、replay 時序+solo fallback、T3.5 經 git diff+grep 確認無 migration/無 game-core 改動。零 blocking issue（小註記：/api/politics/start 的 unavailable 404 分支無專屬 e2e，DO 層已覆蓋 match 建立）
 - 2026-11-21 | T4.1 | 安全強化：rate-limit.ts（KV fixed-window checkRateLimit + clientIp）→ /api/rooms/join（邀請碼防枚舉 10/60s）、/api/events（bot 批量 60/60s）超速回 429；anti-cheat.ts isAnomalousResult（steps<1、負時間、<300ms/步 superhuman）→ submitDailyResult 異常 rank_eligible=0（存但不入榜）；session token 僅存 HttpOnly cookie 不入 body | 驗收全過：typecheck/lint 綠、api test 86/86（新增 6：rate limit 允許/封鎖/換窗、join 11 次 429、異常偵測+排除、token 不洩漏）。修 leaderboard.test lb-d 時間（避觸異常）
 - 2026-11-21 | staging 重部署 | 將完整當前 app 部署上 staging（原為 T0.8 版，缺大部分 endpoint）：d1 migrations apply --remote（0001+0002）、deploy --env staging（ROOM+MATCHMAKER DO、cron、全 endpoint）。/api/session 等已 live | —
+- 2026-11-21 | T4.4 | i18n：@wikirace/i18n（resources en + zh-TW、SUPPORTED_LOCALES、UI locale 與 wiki 語言解耦註記）；web i18next + react-i18next 初始化（src/i18n.ts）；Home.tsx 全文案改 t() key + 語言切換鈕；setup.ts 初始化 i18n 並每測重設 en | 驗收全過：full ci 179 tests（i18n 3 key coverage/空值檢查、web 22 含切 zh-TW 後無殘留英文）、web build、lint 綠
 - 2026-11-21 | T4.3 | 負載測試：tests/load/solo-load.mjs（Node 併發 solo 對戰，量測 op 延遲 P50/P95/P99、成功率、throughput；solo 不碰 Wikimedia）+ k6-solo.js（k6 等效，含 tier500/1000 註解）。對 live staging 跑 tier 10（10/10 success、navigate p50 182/p95 267）與 tier 100（100/100 success、navigate p50 474/p95 831/p99 953；session create 在 100 併發 p50~2s 為熱點，p95 超 §9.2 SLO 500ms→記為 free plan/單區 pre-GA gap）；reports/*.json + SUMMARY.md。500/1000＝⏸ BLOCKED（需專用負載環境）。DO/D1/wiki/成本指標＝server-side（T4.5）| 驗收達成：10 與 100 兩檔跑完並產報告、lint ignore tests/load、full ci 176 綠
 - 2026-11-21 | T4.2 | 故障注入測試（§10.3）：零掉事件/零重複計分/零重複結算不變式。新增 fault-injection.test：重複投遞（多分頁/重傳/queue dup 同 actionId→只計一次）、重複結算（settle×3→match_players 1/navigation_events 2 不重複）、上游失敗（live loader throw→回 ERROR 不計步不崩，重試成功）、客戶端時鐘漂移（伺服器 serverTime 權威，誇張 client time 不影響）。延遲/丟包恢復＝RESUME(T1.9)、上游 429/5xx 重試＝article(T1.4)。健壯性修正：handleNavigate lazy load 失敗 try/catch→ERROR；loadPageLinks await loader | 驗收全過：typecheck/lint 綠、api test 90/90（新增 4 無未處理拒絕）

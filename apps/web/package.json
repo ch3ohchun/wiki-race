@@ -11,8 +11,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@wikirace/i18n": "workspace:*",
+    "i18next": "^24.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-i18next": "^15.4.0",
     "react-router-dom": "^7.18.6"
   },
   "devDependencies": {
