@@ -313,7 +313,7 @@ export class RoomDO {
 
   /** Resolve a page's legal link page ids (injected loader, else Wikipedia + KV). */
   private async loadPageLinks(match: MatchConfig, pageId: number): Promise<number[]> {
-    if (this.linkLoader !== null) return this.linkLoader(pageId);
+    if (this.linkLoader !== null) return await this.linkLoader(pageId);
     const client = new WikipediaClient({
       language: match.wikiLanguage,
       fetch: retryingFetch((u) => fetch(u)),
@@ -357,8 +357,14 @@ export class RoomDO {
     const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
 
     // Live matches lazily load the current page's legal links before validating.
+    // An upstream failure must surface as an ERROR (never crash or silently count).
     if (match.live === true && !match.links.some((a) => a.pageId === command.fromPageId)) {
-      const linkedPageIds = await this.loadPageLinks(match, command.fromPageId);
+      let linkedPageIds: number[];
+      try {
+        linkedPageIds = await this.loadPageLinks(match, command.fromPageId);
+      } catch {
+        return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to load page links");
+      }
       match.links.push({ pageId: command.fromPageId, linkedPageIds });
       await this.ctx.storage.put("match", match);
     }
