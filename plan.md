@@ -158,6 +158,13 @@
   驗收：測試：完賽自動產 ghost；查詢需匹配起點＋終點＋語言＋ruleset 版本。
 - [ ] **T3.4 Ghost 重播**：前端按原始時間軸重播 ghost 進度，明確標示「歷史紀錄」；無適合 ghost 時自動降級 Solo。
   驗收：測試：重播時序正確；無紀錄→Solo fallback。
+- [ ] **T3.5 「All Roads Lead to Politics」固定終點模式**（第 5 種模式，與每日挑戰／好友對戰／快速配對／單人並列；產品名維持 WikiRace，僅新增模式）：
+  - 玩法：**固定終點、自由起點**。終點＝各 wiki 語言的「政治」條目（zh-TW→「政治」、en→"Politics"）；起點由系統隨機抽或玩家自選。
+  - **不改 schema**：沿用 `matches.start_page_id` / `matches.target_page_id`，target 以常數設定帶入（如 `POLITICS_TARGETS[lang] = page_id`，不新增欄位或資料表）。
+  - **不改 game-core**：target 為單一條目 id，完全沿用現有 finish 判定（到達該 target id 即勝），零改動。**禁止**做「到達任一政治類條目即勝」的集合式終點（需擴充 game-core，留待日後評估）。
+  - 語言對應：zh-TW、en 各設一個政治終點 page id；發布前照 **T2.1 既有流程**檢查該條目存在、連結可用；缺的語言停用該模式（比照每日挑戰缺失處理，不替換為不等價條目）。
+  - 前端：首頁模式選單加上此模式入口（擴充 T0.3 的四模式選單為五項）。
+  驗收：單元/整合測試涵蓋：(1) 固定終點 match 能建立（target 帶入政治常數）；(2) 單人走完一條 起點→政治 的路徑，成績與路徑正確入庫（打 mock wiki，含 Politics fixture）；(3) 前端選單出現此模式入口。依賴：T1.10（單人）、T2.1（語言對應/存在性檢查）、既有 match 建立流程。
 
 ## Phase 4 — 穩定性與上線
 
@@ -199,3 +206,4 @@
 - 2026-11-21 | T1.2 | D1 migration 0001：PRD §7 全 11 表 + 唯一鍵（challenge_localizations(challenge_id,wiki_language)、navigation_events(match_id,user_id,action_id)、match_players PK(match_id,user_id)、daily_results(challenge_id,wiki_language,user_id)、sessions token_hash、rooms invite）+ 索引。vitest 用 readD1Migrations/applyD1Migrations 套 schema | 驗收全過：wrangler d1 migrations apply --local 成功（23 cmds）、typecheck/lint 綠、api test 10/10（含 6 schema/unique）
 - 2026-11-21 | T1.3 | 匿名 session：訪客= UUID user + 256-bit random token（只存 SHA-256 token_hash）；HttpOnly/Secure/SameSite=Lax cookie；GET /api/session（無 cookie→建訪客、偽造→401、合法→解析 user）；resolveSession 中介層 | 驗收全過：typecheck/lint 綠、api test 13/13（含 3 session：無 cookie/偽造/合法）
 - 2026-11-21 | T1.4 | 文章代理 GET /api/article/:lang/:pageId：wikipedia 套件（新增 by-id fetch）、retryingFetch（429/5xx 重試）、KV 快取（article:lang:pageId，TTL 1h，X-Cache HIT/MISS）、redirect 跟隨報 redirectedFrom。wikipedia 套件 by-id 為附加擴充 | 驗收全過：typecheck/lint 綠、api test 18/18（含 article 5：正常/redirect/404/429 重試/cache HIT）、wikipedia 14/14
+- 2026-11-21 | 計畫修訂 | 依使用者要求新增第 5 模式任務 T3.5「All Roads Lead to Politics」（固定政治終點、自由起點）於 Phase 3。約束：不改 game-core、不改 schema、target 以常數帶入、缺語言停用；前端加選單入口。實作時照常跑 phase 邊界驗證 | —
