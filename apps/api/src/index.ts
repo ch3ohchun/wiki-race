@@ -16,6 +16,47 @@ import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
 export { RoomDO } from "./room-do";
+export { MatchmakerDO } from "./matchmaker-do";
+
+function matchmakerStub(env: Env) {
+  return env.MATCHMAKER.get(env.MATCHMAKER.idFromName("global"));
+}
+
+async function relay(stub: DurableObjectStub, path: string, payload: unknown): Promise<Response> {
+  const res = await stub.fetch(
+    new Request(`https://mm${path}`, { method: "POST", body: JSON.stringify(payload) }),
+  );
+  return new Response(await res.text(), {
+    status: res.status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** POST /api/match/join?lang — enter the public matchmaking queue. */
+async function handleMatchJoin(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const language = new URL(request.url).searchParams.get("lang") ?? "en";
+  return relay(matchmakerStub(env), "/join", {
+    language,
+    userId: user.id,
+    displayName: user.displayName,
+  });
+}
+
+/** POST /api/match/poll — check queue status for a ticket. */
+async function handleMatchPoll(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { ticket?: string };
+  return relay(matchmakerStub(env), "/poll", { ticket: body.ticket ?? "" });
+}
+
+/** POST /api/match/cancel — leave the queue. */
+async function handleMatchCancel(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { ticket?: string };
+  return relay(matchmakerStub(env), "/cancel", { ticket: body.ticket ?? "" });
+}
 
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
@@ -276,6 +317,16 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/rooms/join") {
       return handleJoinRoom(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/match/join") {
+      return handleMatchJoin(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/api/match/poll") {
+      return handleMatchPoll(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/api/match/cancel") {
+      return handleMatchCancel(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/daily/start") {

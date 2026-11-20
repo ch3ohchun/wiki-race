@@ -4,6 +4,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       ROOM: DurableObjectNamespace;
+      MATCHMAKER: DurableObjectNamespace;
       DB: D1Database;
       CACHE: KVNamespace;
       /** Injected by vitest.config.ts for the migration setup file. */
