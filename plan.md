@@ -1,0 +1,148 @@
+# Wikipedia Race — Loop 執行計畫
+
+> 規格來源：`plsn.md`（PRD v1.0，2026-11-20）。本檔是可供 `/loop` 自動執行的任務驅動計畫。
+> 啟動方式：`/loop 依照 plan.md 的「每輪迭代流程」執行下一個未完成任務`
+
+---
+
+## 執行設定（已與使用者確認，2026-11-20）
+
+| 項目 | 決定 |
+|---|---|
+| 套件管理器 | **pnpm**（透過 corepack 啟用，不用 npm/bun） |
+| Node 版本 | **本專案用 Node 20**；以 `.node-version` + fnm 綁定，**不動全域 Node 18**（他專案需要 18）。所有指令在此目錄用 fnm 解析為 20。 |
+| 品牌名稱 | **WikiRace**；套件 scope `@wikirace/*` |
+| 版本控制 | **GitHub 私有 repo**，帳號 `ch3ohchun`；每個任務 commit 後 `git push` |
+| Cloudflare | ✅ **已登入**（OAuth，email `ch3ohchun@gmail.com`）。Account ID `10b5913fbf9e029a3062e117f506af34`。所有 wrangler 指令須經 Node 20 執行：`fnm exec --using=20 npx wrangler ...`（Node 18 會被 wrangler 拒絕）。Token 具 Workers/D1/KV/R2/Queues/Pages write 權限。 |
+| 語系（首版） | **zh-TW ＋ English**；UI locale 與 Wikipedia 語言版本解耦 |
+| Loop 模式 | **自主執行，僅在 BLOCKED 或無法解決的測試失敗時停下**（不逐任務徵詢） |
+
+> Cloudflare 已登入完成，無預期互動暫停。整個 loop 可全自動執行。
+>
+> ⚠️ 重要：本專案所有 Node 指令（pnpm、wrangler、vite、vitest…）都要在 Node 20 下跑。fnm 已安裝 Node 20.20.2，但全域預設是 18。每個 shell 先 `eval "$(fnm env)"` 再依 `.node-version`（T0.1 建立，內容 `20`）切換；或直接 `fnm exec --using=20 <cmd>`。
+
+---
+
+## 每輪迭代流程（Loop Protocol）
+
+每一輪迭代，嚴格依序執行：
+
+1. 讀取本檔「進度日誌」與任務清單，找到**第一個** `[ ]`（未完成且未被標記 ⏸ 的）任務。
+2. 若該任務依賴的前置任務尚未完成，先完成前置任務。
+3. 只做這一個任務。範圍疑義以 `plsn.md` 對應章節為準，不自行擴充功能。
+4. 執行該任務的「驗收」指令／條件，全部通過才算完成。
+5. 完成後：把任務改成 `[x]`，在「進度日誌」補一行（日期、任務 ID、一句話摘要、驗收結果）。
+6. `git add -A && git commit`（訊息格式：`<任務ID>: <摘要>`），接著 `git push`（私有 repo `ch3ohchun/wiki-race`）。
+7. 若被外部條件卡住（需要帳號、金鑰、使用者決策），**不要空轉**：將任務標記 `⏸ BLOCKED(原因)`，寫入「待使用者處理」清單，跳到下一個不受影響的任務。
+8. 所有任務皆 `[x]` 或 `⏸` 時，輸出總結並呼叫 ScheduleWakeup `stop: true` 結束 loop。
+
+硬性規則（違反即視為任務失敗）：
+
+- 每輪只允許動一個任務；不可一次勾選多個。
+- 任何測試失敗不得勾選任務。
+- 不得為通過驗收而刪除或弱化既有測試。
+- 伺服器權威、冪等、可重連是底線（PRD §6.4、§9），相關程式碼必附單元測試。
+- 負載／整合測試一律打本地 mock Wikipedia 服務，不得壓測 Wikimedia 上游（PRD §10.4）。
+
+---
+
+## 待使用者處理（BLOCKED 事項）
+
+> Loop 過程中需要人工介入的事項會累積在這裡。
+
+- （目前無）
+
+---
+
+## Phase 0 — 基礎建設
+
+- [ ] **T0.1 Monorepo 初始化**：`git init`；寫入 `.node-version`（內容 `20`）並 `fnm install 20`；`corepack enable` 啟用 pnpm；pnpm workspaces；套件 scope `@wikirace/*`；目錄 `apps/web`、`apps/api`、`packages/{game-core,protocol,ui,i18n,wikipedia}`、`tests`、`docs`；根 `tsconfig.json`、`.gitignore`、`README.md`；把 `plsn.md` 移入 `docs/`；用 `gh repo create ch3ohchun/wiki-race --private --source=. --remote=origin` 建立私有 repo 並 push。
+  驗收：`pnpm install` 成功；`node -v`（經 fnm）為 v20.x 且全域仍為 18；`git log` 有 initial commit；`gh repo view` 顯示私有 repo。
+- [ ] **T0.2 API Worker 骨架**：`apps/api` 用 wrangler 建 Cloudflare Worker（TypeScript），`GET /health` 回 `{ok:true}`；vitest + `@cloudflare/vitest-pool-workers` 設定完成。
+  驗收：`pnpm --filter api test` 通過（含 /health 測試）；`wrangler dev --dry-run` 或 build 成功。
+- [ ] **T0.3 前端骨架**：`apps/web` 用 Vite + React + TS + Tailwind + React Router；首頁顯示模式選單（每日挑戰／好友對戰／快速配對／單人）佔位。
+  驗收：`pnpm --filter web build` 成功；`pnpm --filter web test` 通過（至少 1 個渲染測試）。
+- [ ] **T0.4 protocol 套件**：依 PRD §6.3 定義全部 Client/Server 訊息的 TypeScript 型別與 zod schema（含 `protocolVersion`、`matchId`、`actionId`、`playerSession`、`expectedStateVersion`、`payload`、伺服器事件遞增序號）。
+  驗收：每種訊息各有合法／非法 parse 單元測試，全部通過。
+- [ ] **T0.5 Durable Object 房間原型**：`RoomDO` 支援 WebSocket upgrade、`JOIN_ROOM`/`PING`、`ROOM_SNAPSHOT` 回播；狀態存 DO storage。
+  驗收：vitest-pool-workers 測試：兩個模擬 client 加入同房，各收到含對方的 snapshot。
+- [ ] **T0.6 wikipedia 套件**：以 Wikimedia REST API 取文章 HTML；sanitize（防 XSS）；抽取主命名空間內部連結清單；處理 redirect 與不存在頁面；以 `(language, pageId, revisionId)` 為快取鍵。附本地 fixture 的 **mock Wikipedia 服務**供所有測試使用。
+  驗收：單元測試涵蓋：連結抽取、XSS 清除、redirect 標準化、404；全部打 mock 不打真網路。
+- [ ] **T0.7 CI**：GitHub Actions workflow：typecheck → eslint → 全部 unit tests → web build。
+  驗收：`act` 或本地等效腳本 `pnpm run ci` 全綠；workflow 檔 lint 通過。
+- [ ] **T0.8 Cloudflare 資源綁定（Staging）** ：wrangler 設定 D1、KV、R2、Queues、DO、Cron 的 staging 綁定與 `wrangler.toml` 環境區分。
+  驗收：`wrangler deploy --env staging --dry-run` 成功。使用者已授權 Cloudflare；若尚未登入，先請使用者執行 `! npx wrangler login` 再建立 D1/KV/R2/Queues 等實際資源並寫回 `wrangler.toml`。
+
+## Phase 1 — 遊戲核心
+
+- [ ] **T1.1 game-core 規則引擎**：純函式實作 PRD §4：合法導航判定（基於連結快照）、步數計算（含回頭 +1、刷新／重連 +0、redirect 不加步）、勝負判定（步數→耗時→伺服器完成時間）、60 秒收尾窗與 10 分鐘上限。
+  驗收：§10.1 所列每個情境至少一個單元測試，全部通過。
+- [ ] **T1.2 D1 Schema 與 Migrations**：依 PRD §7 建立全部 11 張表、唯一鍵與索引的 migration（含 `(challenge_id,wiki_language)`、`(match_id,user_id,action_id)` 等唯一約束）。
+  驗收：本地 D1（miniflare）套用 migration 成功；唯一鍵衝突測試通過。
+- [ ] **T1.3 匿名 Session**：建立訪客：發 UUID + 隨機 token，只存 `token_hash`，以 HttpOnly Secure Cookie 下發；中介層驗證。不用 localStorage 當身份（PRD §2）。
+  驗收：單元測試：無 cookie→新訪客；偽造 token→401；合法 token→解析出 user。
+- [ ] **T1.4 文章代理 API**：`GET /api/article/:lang/:pageId`：經 wikipedia 套件取文章、固定 revision、回傳 sanitized HTML + 合法連結快照；KV 快取；對上游限流與重試。
+  驗收：整合測試（mock 上游）：正常、redirect、404、上游 429 重試各一。
+- [ ] **T1.5 Reader UI**：前端渲染文章 HTML，攔截所有連結點擊——只有快照內連結可觸發 `NAVIGATE`，其餘禁用；顯示目前步數、目標文章、計時。
+  驗收：元件測試：合法連結發出 NAVIGATE、外部/非法連結被攔截。
+- [ ] **T1.6 伺服器導航驗證**：RoomDO 處理 `NAVIGATE`：用比賽開始時固定的快照驗證 from→to；`actionId` 冪等（重複提交不加步）；持久化成功才回 `NAVIGATION_ACK`；非法跳頁回 `ERROR`。
+  驗收：測試：合法 +1、非法拒絕、同 actionId 重送只計一次、DO 重啟後狀態還原。
+- [ ] **T1.7 私人房間**：建房（產生不可猜測邀請碼，僅存 hash）、憑碼加入、`READY`、雙方就緒後伺服器統一 `MATCH_STARTED` 倒數；房間過期清理。
+  驗收：整合測試：兩 client 完整走完 建房→加入→Ready→開始。
+- [ ] **T1.8 對戰進行與結算**：轉播 `PLAYER_PROGRESS`（步數＋當前文章，不含完整路徑）；抵達目標→`MATCH_FINISHED`；對手 60 秒收尾；結算冪等寫入 D1（`matches`、`match_players`、`navigation_events` 彙整）。
+  驗收：測試：雙方同時完成、同步數比時間、重複結算只生效一次。
+- [ ] **T1.9 斷線重連**：`RESUME` 帶最後收到的序號→伺服器補送事件或給完整快照；重連不加步、計時不停；UI 顯示對手 `PLAYER_DISCONNECTED/RECONNECTED`。
+  驗收：測試：掉線→重連→狀態一致；跨部署（DO 重啟）恢復。
+- [ ] **T1.10 單人模式**：不開 WebSocket 對手，本地對 API 驗證導航；記錄完整路徑與成績，寫入 D1。
+  驗收：e2e（mock wiki）：起點→兩步→終點，成績與路徑正確入庫。
+
+## Phase 2 — 每日挑戰與分享
+
+- [ ] **T2.1 每日題目管理**：`challenges` + `challenge_localizations` 建立流程；Cron Trigger 於 UTC 換日發布；發布前自動檢查各語言起終點文章存在性與連結可用性，缺失語言標記停用（不得替換為不等價文章）。
+  驗收：測試：正常發布、某語言缺文章→該語言 disabled、重複發布冪等。
+- [ ] **T2.2 每日挑戰流程**：以 UTC 日期取題；首次正式提交才進榜（`daily_results` 唯一約束：玩家×語言×挑戰一筆）；重玩為練習不覆蓋；未完成不入榜。
+  驗收：測試：首次提交入榜、二次提交被拒為練習、未完成不出現在榜上。
+- [ ] **T2.3 每日排行榜**：按語言獨立；排序＝步數↑、耗時↑、伺服器完成時間↑；挑戰結束前 API 不回任何玩家完整路徑，結束後開放路徑比較。
+  驗收：測試：排序規則、語言隔離、路徑揭露時機。
+- [ ] **T2.4 成績圖卡**：Queue worker 產生 1080×1080／1080×1350／1080×1920 三種 PNG（品牌、挑戰編號、起終點、暱稱可隱藏、步數、耗時、百分位、挑戰網址/QR），存 R2，`share_cards` 記錄；失敗重試，產圖不影響對戰房間。
+  驗收：測試：三種尺寸皆生成且欄位齊全；當日結束前卡面不含完整路徑。
+- [ ] **T2.5 分享與 OG 頁**：PNG 下載、Web Share API（不支援時 fallback 複製連結＋文案）、公開挑戰頁含 Open Graph meta、匿名化 referral 參數。
+  驗收：測試：OG meta 正確渲染；無 Web Share API 環境 fallback 可用。
+- [ ] **T2.6 成長事件**：實作 §5.3 全部 8 個事件的上報與儲存；分享點擊≠分享成功。
+  驗收：測試：每事件可寫入且 referral 鏈（opened→started→completed）可串接。
+
+## Phase 3 — 公開配對與 Ghost Race
+
+- [ ] **T3.1 配對佇列**：按語言排隊；支援取消、超時、過期清理、重複加入保護；等待過久回傳 Ghost/Solo 選項；不偽裝機器人為真人。
+  驗收：測試：成功配對、取消、超時、同人重複入隊只留一筆。
+- [ ] **T3.2 配對成局**：兩人配對→建立專屬 RoomDO→同題分發→雙方確認→倒數開始（重用 T1.7/T1.8 流程）。
+  驗收：整合測試：兩 client 從排隊到完賽全流程。
+- [ ] **T3.3 Ghost 紀錄**：完賽的有效路徑＋相對時間戳寫入 `ghost_records`（R2 存 path data）；可標記官方示範紀錄，不冒充真實玩家。
+  驗收：測試：完賽自動產 ghost；查詢需匹配起點＋終點＋語言＋ruleset 版本。
+- [ ] **T3.4 Ghost 重播**：前端按原始時間軸重播 ghost 進度，明確標示「歷史紀錄」；無適合 ghost 時自動降級 Solo。
+  驗收：測試：重播時序正確；無紀錄→Solo fallback。
+
+## Phase 4 — 穩定性與上線
+
+- [ ] **T4.1 安全強化**：API/WS 速率限制、邀請碼防枚舉、排行榜異常檢測（不可能的步數/時間）、機器人批量提交限制；確認 session token 不出現在任何公開回應。
+  驗收：測試：超速請求 429、暴力試碼鎖定、異常成績標記不入榜。
+- [ ] **T4.2 故障注入測試**：依 §10.3 撰寫測試：注入延遲、丟包、WS 異常關閉、上游 429/5xx、D1 暫時失敗、Queue 重複投遞、客戶端時鐘漂移、多分頁同玩家。
+  驗收：全部情境下零掉事件、零重複計分、零重複結算。
+- [ ] **T4.3 負載測試腳本**：k6 或等效腳本，對 staging＋mock Wikipedia 跑 10→100→500→1000 併發對戰，輸出 §10.4 所列指標報告。
+  驗收：腳本可跑完 10 與 100 兩檔並產出報告（500+ 檔需真實環境，無環境時標 ⏸）。
+- [ ] **T4.4 i18n**：i18next 接入；UI 文案抽離；至少 zh-TW 與 en 兩語系；Wikipedia 語言選擇與 UI 語言解耦。
+  驗收：測試：切換語系全頁無硬編碼文案殘留（lint 規則或 key 覆蓋檢查）。
+- [ ] **T4.5 監控**：Workers 分析／日誌、關鍵 SLO 指標埋點（ACK 延遲、重連時間、結算一致性）、錯誤告警設定檔。
+  驗收：本地驗證指標埋點輸出；告警規則檔經 schema 檢查。
+- [ ] **T4.6 部署管線**：GitHub Actions：PR→preview、merge main→production；staging/production 資源完全分離；migration 向後相容檢查步驟。
+  驗收：workflow dry-run 通過。GitHub 已登入（`ch3ohchun`）；CI 需要的 `CLOUDFLARE_API_TOKEN` 等 repo secret 由使用者在 wrangler login 後提供，缺少時該步驟標 ⏸。
+- [ ] **T4.7 上線驗收**：逐條核對 PRD §12 的 14 項條件，產出 `docs/beta-checklist.md`，未達項列為 BLOCKED 或回拋任務。
+  驗收：checklist 每項有證據連結（測試名／報告路徑）。
+
+---
+
+## 進度日誌
+
+> 每輪迭代完成後追加一行：`YYYY-MM-DD | 任務ID | 摘要 | 驗收結果`
+
+- （尚未開始）

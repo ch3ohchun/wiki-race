@@ -1,0 +1,21 @@
+{
+  "name": "wiki-race",
+  "version": "0.0.0",
+  "private": true,
+  "description": "WikiRace — multilingual Wikipedia link-navigation race game",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm --filter @wikirace/web --if-present build",
+    "ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
