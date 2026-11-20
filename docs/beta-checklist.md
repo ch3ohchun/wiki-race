@@ -23,7 +23,7 @@
 | 10 | 可以產生三種比例的分享圖卡 | ⚠️ SVG + 3 ratios done; PNG/R2 ⏸ |
 | 11 | 分享連結可以進入正確的挑戰 | ✅ |
 | 12 | CI/CD 可部署 Staging 與 Production | ⚠️ staging live; production ⏸ |
-| 13 | 法律／授權／隱私／Wikimedia API 政策檢查 | ⚠️ privacy done; UA + legal sign-off ⏸ |
+| 13 | 法律／授權／隱私／Wikimedia API 政策檢查 | ⚠️ privacy + UA done; legal sign-off ⏸ |
 | 14 | 可靠性測試通過，無未解決重大一致性問題 | ⚠️ invariants pass; 500+/SLO ⏸ |
 
 ---
@@ -135,9 +135,12 @@ gated on credentials.
 - **Wikimedia API load etiquette — ✅ (partial)**: fixed-revision snapshots,
   KV caching, upstream retry/limit reduce load (`apps/api/src/article-proxy.ts`,
   `apps/api/test/article.test.ts` → 429 retry).
-- ⚠️ **Re-thrown as T4.8**: the Wikipedia client does not yet send a descriptive
-  `User-Agent` (Wikimedia API policy requires an identifying UA with contact).
-  `packages/wikipedia/src/client.ts` currently calls `fetch(url)` with no headers.
+- **Wikimedia User-Agent — ✅ (T4.8)**: the Wikipedia client now sends a
+  descriptive `User-Agent` (+ `Api-User-Agent`, overridable) on every upstream
+  REST and Action-API request. (`packages/wikipedia/src/client.ts` `requestInit()`;
+  `packages/wikipedia/src/client.test.ts` → "sends a descriptive User-Agent on
+  every REST article request", "sends the User-Agent on Action API title
+  resolution, and honors an override".)
 - ⏸ **BLOCKED (author/legal sign-off)**: CC BY-SA attribution surface in the
   reader UI, Terms/Privacy policy pages, and WikiRace↔Wikimedia brand-separation
   disclaimer. These need a human/legal decision, not code. Tracked in plan.md.
@@ -165,8 +168,8 @@ Data-consistency invariants hold under fault injection; scale testing is partial
 ## Summary
 
 - **Fully met (10/14):** 1, 2, 3, 4, 5, 6, 7, 8, 9, 11.
-- **Partial, remainder BLOCKED/re-thrown (4/14):** 10 (PNG/R2), 12 (prod deploy),
-  13 (User-Agent → T4.8; legal sign-off), 14 (500+/SLO).
+- **Partial, remainder BLOCKED (4/14):** 10 (PNG/R2), 12 (prod deploy),
+  13 (legal sign-off; User-Agent delivered in T4.8), 14 (500+/SLO).
 - No **unresolved data-consistency** issue: every consistency invariant in §12.14
   has a passing test. Remaining gaps are external-resource (free plan), scale
   environment, performance tuning, or human/legal sign-off — all tracked in
