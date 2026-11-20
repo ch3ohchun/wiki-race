@@ -11,6 +11,7 @@ import {
   isChallengeEnded,
 } from "./daily";
 import type { Env } from "./env";
+import { findGhost } from "./ghost";
 import { getPuzzle } from "./puzzles";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
@@ -297,6 +298,24 @@ export default {
         return Response.json({ available: false, date: utcDate, language });
       }
       return Response.json({ available: true, date: utcDate, ...challenge });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/ghost") {
+      const start = Number(url.searchParams.get("start"));
+      const target = Number(url.searchParams.get("target"));
+      if (!Number.isInteger(start) || !Number.isInteger(target)) {
+        return Response.json({ error: "invalid_query" }, { status: 400 });
+      }
+      const ghost = await findGhost(env, {
+        wikiLanguage: url.searchParams.get("lang") ?? "en",
+        startPageId: start,
+        targetPageId: target,
+        rulesetVersion: url.searchParams.get("ruleset") ?? "v1",
+      });
+      if (ghost === null) {
+        return Response.json({ available: false }, { status: 404 });
+      }
+      return Response.json({ available: true, ghost });
     }
 
     if (request.method === "GET" && url.pathname === "/api/daily/leaderboard") {
