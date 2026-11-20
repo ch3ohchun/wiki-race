@@ -1,0 +1,28 @@
+{
+  "tier": 10,
+  "baseUrl": "https://wikirace-api-staging.ch3ohchun.workers.dev",
+  "matches": 10,
+  "succeeded": 10,
+  "failed": 0,
+  "successRate": 1,
+  "wallClockMs": 1747,
+  "matchesPerSecond": 5.7,
+  "operationLatencyMs": {
+    "session": {
+      "p50": 224.8,
+      "p95": 267.1,
+      "p99": 267.1
+    },
+    "soloStart": {
+      "p50": 516.2,
+      "p95": 608.2,
+      "p99": 608.2
+    },
+    "navigate": {
+      "p50": 182.3,
+      "p95": 770.1,
+      "p99": 802.6
+    }
+  },
+  "note": "Solo HTTP load — no WebSocket / Wikimedia upstream. DO/D1/cost metrics via Workers Analytics."
+}

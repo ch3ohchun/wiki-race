@@ -8,6 +8,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/.wrangler/**",
       "**/*.d.ts",
+      // Standalone load scripts run under Node / k6, not the app toolchain.
+      "tests/load/**",
     ],
   },
   {
