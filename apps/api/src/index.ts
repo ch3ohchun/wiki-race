@@ -1,4 +1,7 @@
-import { handleArticle } from "./article-proxy";
+import { WikipediaClient } from "@wikirace/wikipedia";
+import { handleArticle, retryingFetch } from "./article-proxy";
+import { getScheduledChallenge } from "./challenge-schedule";
+import { publishDailyChallenge } from "./challenges";
 import type { Env } from "./env";
 import { getPuzzle } from "./puzzles";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
@@ -175,5 +178,17 @@ export default {
     }
 
     return new Response("Not Found", { status: 404 });
+  },
+
+  /** Cron (UTC midnight): publish the day's daily challenge, if one is scheduled. */
+  async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    const date = new Date(controller.scheduledTime).toISOString().slice(0, 10);
+    const definition = getScheduledChallenge(date);
+    if (definition === null) return;
+    await publishDailyChallenge(
+      env,
+      definition,
+      (language) => new WikipediaClient({ language, fetch: retryingFetch((u) => fetch(u)) }),
+    );
   },
 } satisfies ExportedHandler<Env>;

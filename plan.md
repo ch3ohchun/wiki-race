@@ -135,7 +135,7 @@
 
 ## Phase 2 — 每日挑戰與分享
 
-- [ ] **T2.1 每日題目管理**：`challenges` + `challenge_localizations` 建立流程；Cron Trigger 於 UTC 換日發布；發布前自動檢查各語言起終點文章存在性與連結可用性，缺失語言標記停用（不得替換為不等價文章）。
+- [x] **T2.1 每日題目管理**：`challenges` + `challenge_localizations` 建立流程；Cron Trigger 於 UTC 換日發布；發布前自動檢查各語言起終點文章存在性與連結可用性，缺失語言標記停用（不得替換為不等價文章）。
   驗收：測試：正常發布、某語言缺文章→該語言 disabled、重複發布冪等。
 - [ ] **T2.2 每日挑戰流程**：以 UTC 日期取題；首次正式提交才進榜（`daily_results` 唯一約束：玩家×語言×挑戰一筆）；重玩為練習不覆蓋；未完成不入榜。
   驗收：測試：首次提交入榜、二次提交被拒為練習、未完成不出現在榜上。
@@ -214,3 +214,4 @@
 - 2026-11-21 | T1.9 | 斷線重連：RESUME（帶 lastSequenceNumber）→重掛 socket、broadcast PLAYER_RECONNECTED、回完整 ROOM_SNAPSHOT（+ in_progress 時補 MATCH_STARTED）；webSocketClose→broadcast PLAYER_DISCONNECTED；重連不加步、計時不停（elapsed 由 server startedAt 推導） | 驗收全過：typecheck/lint 綠、api test 34/34（新增 2：WS 掉線→重連步數保持且對手收 DISCONNECTED/RECONNECTED、DO evict 重啟後 RESUME 狀態一致）
 - 2026-11-21 | T1.10 | 單人模式：重用 RoomDO（強一致），HTTP 驅動（POST /api/solo 建局即開始、POST /api/solo/:roomId/navigate 伺服器驗證）；到終點→settle 寫 D1（solo matches room_id=null/mode=solo、match_players、navigation_events 全路徑）。修 solo 的 matches.room_id FK（無 rooms row→null） | 驗收全過：typecheck/lint 綠、api test 37/37（新增 3：e2e 起點→2 步→終點 win+路徑[1→2,2→4] 入庫、非法拒絕、需 session）
 - 2026-11-21 | PHASE-1-VERIFY | PASS | 獨立 subagent 複查：pnpm run ci 全綠（119 tests：game-core 26/protocol 32/wikipedia 14/web 10/api 37）、步數/冪等/勝負規則確實斷言非 stub、persist-before-ACK、結算雙層冪等、invite/session 僅存 hash、solo 路徑[[1,2],[2,4]]入庫、無 skip/弱化測試、correctness-before-speed 無犧牲。零 issue
+- 2026-11-21 | T2.1 | 每日題目管理：publishDailyChallenge（challenges + challenge_localizations），發布前逐語言驗證（start 存在且有連結、target 存在）→缺者 status=disabled（不替換）；challenge_date 唯一→冪等；scheduled() cron（UTC 00:00，wrangler [triggers]）發布當日題目（內容由 ops 編排，schedule 目前空） | 驗收全過：typecheck/lint 綠、deploy --dry-run 綠、api test 41/41（新增 4：active/缺文章 disabled/冪等/cron no-op）

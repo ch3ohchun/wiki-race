@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-09-01"
 account_id = "10b5913fbf9e029a3062e117f506af34"
 
+# Publish the daily challenge at UTC midnight (PRD §3.1).
+[triggers]
+crons = ["0 0 * * *"]
+
 # --- Default / local-dev environment (used by `wrangler dev` and vitest) ---
 # Local runs use miniflare-simulated D1/KV, so these ids are informational locally.
 
