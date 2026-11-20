@@ -9,7 +9,20 @@ export interface WikiHttpResponse {
   text(): Promise<string>;
 }
 
-export type FetchLike = (url: string) => Promise<WikiHttpResponse>;
+/** Request options the client attaches to upstream calls (e.g. the User-Agent). */
+export interface WikiRequestInit {
+  headers?: Record<string, string>;
+}
+
+export type FetchLike = (url: string, init?: WikiRequestInit) => Promise<WikiHttpResponse>;
+
+/**
+ * Descriptive User-Agent sent to the Wikimedia APIs. Their API etiquette
+ * requires an identifying UA with a way to make contact; override per client
+ * via {@link WikipediaClientOptions.userAgent}.
+ * @see https://meta.wikimedia.org/wiki/User-Agent_policy
+ */
+export const DEFAULT_USER_AGENT = "WikiRace/1.0 (https://github.com/ch3ohchun/wiki-race)";
 
 /** Shape of the MediaWiki REST `page/{title}/with_html` payload we consume. */
 export interface RestPageResponse {
@@ -41,6 +54,8 @@ export type FetchResult =
 export interface WikipediaClientOptions {
   language: string;
   fetch: FetchLike;
+  /** Descriptive User-Agent for upstream requests (Wikimedia API policy). */
+  userAgent?: string;
 }
 
 export class WikipediaError extends Error {}
@@ -64,7 +79,18 @@ function redirectTargetTitle(target: string): string {
 }
 
 export class WikipediaClient {
-  constructor(private readonly options: WikipediaClientOptions) {}
+  private readonly userAgent: string;
+
+  constructor(private readonly options: WikipediaClientOptions) {
+    this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
+  }
+
+  /** Request init carrying the descriptive User-Agent for every upstream call. */
+  private requestInit(): WikiRequestInit {
+    // `Api-User-Agent` is the Action API's accepted alternative; sending both
+    // satisfies the policy even if a runtime overrides the raw `User-Agent`.
+    return { headers: { "User-Agent": this.userAgent, "Api-User-Agent": this.userAgent } };
+  }
 
   private articleUrl(title: string): string {
     const encoded = encodeURIComponent(title.replace(/ /g, "_"));
@@ -77,7 +103,7 @@ export class WikipediaClient {
   }
 
   private async fetchUrl(url: string, label: string): Promise<FetchResult> {
-    const response = await this.options.fetch(url);
+    const response = await this.options.fetch(url, this.requestInit());
     if (response.status === 404) {
       return { kind: "not_found", title: label };
     }
@@ -140,7 +166,7 @@ export class WikipediaClient {
     const map = new Map<string, number>();
     if (titles.length === 0) return map;
 
-    const response = await this.options.fetch(this.resolveUrl(titles));
+    const response = await this.options.fetch(this.resolveUrl(titles), this.requestInit());
     if (!response.ok) {
       throw new WikipediaError(`Title resolution failed (${response.status})`);
     }

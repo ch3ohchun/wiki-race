@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_USER_AGENT, WikipediaClient, type WikiRequestInit } from "./client";
 import { extractInternalLinks, normalizeInternalTitle } from "./links";
-import { createMockClient } from "./mock";
+import { createMockClient, createMockFetch } from "./mock";
+
+/** Wrap the mock fetch to capture the init (headers) passed on each upstream call. */
+function spyFetch() {
+  const base = createMockFetch();
+  const calls: { url: string; init?: WikiRequestInit }[] = [];
+  const fetch = (url: string, init?: WikiRequestInit) => {
+    calls.push(init === undefined ? { url } : { url, init });
+    return base(url, init);
+  };
+  return { fetch, calls };
+}
 
 describe("link extraction", () => {
   it("keeps only main-namespace internal links, de-duplicated and ordered", async () => {
@@ -82,5 +94,28 @@ describe("title → page id resolution", () => {
   it("returns an article's legal link page ids", async () => {
     const client = createMockClient("en");
     expect(await client.getArticleLinkIds(100)).toEqual([200, 300]); // Philosophy → Science, Logic
+  });
+});
+
+describe("User-Agent (Wikimedia API policy)", () => {
+  it("sends a descriptive User-Agent on every REST article request", async () => {
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "en", fetch });
+    await client.getArticleById(100);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(call.init?.headers?.["User-Agent"]).toBe(DEFAULT_USER_AGENT);
+    }
+  });
+
+  it("sends the User-Agent on Action API title resolution, and honors an override", async () => {
+    const custom = "WikiRace-test/9.9 (mailto:ops@example.com)";
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "en", fetch, userAgent: custom });
+    await client.resolveTitles(["Science", "Logic"]);
+    const resolveCall = calls.find((c) => c.url.includes("/w/api.php"));
+    expect(resolveCall).toBeDefined();
+    expect(resolveCall?.init?.headers?.["User-Agent"]).toBe(custom);
+    expect(resolveCall?.init?.headers?.["Api-User-Agent"]).toBe(custom);
   });
 });

@@ -210,7 +210,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
   }
 
   // Resolve the Politics title → page id; a missing article disables the mode.
-  const client = new WikipediaClient({ language, fetch: retryingFetch((u) => fetch(u)) });
+  const client = new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) });
   const resolved = await client.resolveTitles([targetTitle]);
   const targetPageId = resolved.get(normalizeTitle(targetTitle));
   if (targetPageId === undefined) {
@@ -469,7 +469,7 @@ export default {
     await publishDailyChallenge(
       env,
       definition,
-      (language) => new WikipediaClient({ language, fetch: retryingFetch((u) => fetch(u)) }),
+      (language) => new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) }),
     );
   },
 } satisfies ExportedHandler<Env>;

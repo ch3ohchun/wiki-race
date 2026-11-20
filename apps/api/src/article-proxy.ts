@@ -16,10 +16,10 @@ export interface ArticleResponseBody {
 
 /** Wrap an upstream fetch with bounded retries on 429 / 5xx (PRD §6.5). */
 export function retryingFetch(base: FetchLike, maxAttempts = MAX_ATTEMPTS): FetchLike {
-  return async (url) => {
+  return async (url, init) => {
     let last: Awaited<ReturnType<FetchLike>> | null = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const response = await base(url);
+      const response = await base(url, init);
       if (response.status !== 429 && response.status < 500) return response;
       last = response;
     }

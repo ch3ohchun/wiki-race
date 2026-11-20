@@ -323,7 +323,7 @@ export class RoomDO {
     if (this.linkLoader !== null) return await this.linkLoader(pageId);
     const client = new WikipediaClient({
       language: match.wikiLanguage,
-      fetch: retryingFetch((u) => fetch(u)),
+      fetch: retryingFetch((u, init) => fetch(u, init)),
     });
     return client.getArticleLinkIds(pageId);
   }
