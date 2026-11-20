@@ -160,7 +160,7 @@
   驗收：測試：完賽自動產 ghost；查詢需匹配起點＋終點＋語言＋ruleset 版本。
 - [x] **T3.4 Ghost 重播**：前端按原始時間軸重播 ghost 進度，明確標示「歷史紀錄」；無適合 ghost 時自動降級 Solo。
   驗收：測試：重播時序正確；無紀錄→Solo fallback。
-- [ ] **T3.5 「All Roads Lead to Politics」固定終點模式**（第 5 種模式，與每日挑戰／好友對戰／快速配對／單人並列；產品名維持 WikiRace，僅新增模式）：
+- [x] **T3.5 「All Roads Lead to Politics」固定終點模式**（第 5 種模式，與每日挑戰／好友對戰／快速配對／單人並列；產品名維持 WikiRace，僅新增模式）：
   - 玩法：**固定終點、自由起點**。終點＝各 wiki 語言的「政治」條目（zh-TW→「政治」、en→"Politics"）；起點由系統隨機抽或玩家自選。
   - **不改 schema**：沿用 `matches.start_page_id` / `matches.target_page_id`，target 以常數設定帶入（如 `POLITICS_TARGETS[lang] = page_id`，不新增欄位或資料表）。
   - **不改 game-core**：target 為單一條目 id，完全沿用現有 finish 判定（到達該 target id 即勝），零改動。**禁止**做「到達任一政治類條目即勝」的集合式終點（需擴充 game-core，留待日後評估）。
@@ -228,3 +228,4 @@
 - 2026-11-21 | T3.2 | 配對成局：matchmaker createRoom 改為也寫 D1 rooms（invite_code_hash=public:roomId 唯一）→ matched settlement room_id FK 成立；writeSettlement 改用 roomConfig 判斷 roomRef＋mode（roomType 或 solo）。修 protocol JOIN_ROOM inviteCode 放寬為可空（public 房無邀請碼；private 仍驗 hash） | 驗收全過：protocol 32/32 無回歸、api test 73/73（新增整合 1：兩 session→排隊→配對→連房 ready→MATCH_STARTED→走到終點→MATCH_FINISHED）、lint 綠
 - 2026-11-21 | T3.3 | Ghost 紀錄：ghost.ts recordGhost（path+相對時間戳存 KV，R2 BLOCKED→KV；ghost_records 記 start/target/lang/ruleset/visibility）、findGhost（匹配 start+target+lang+ruleset，非匹配 null）；settle 完賽自動為每位 finisher 產 ghost（navEvents→相對時間）；visibility 可 official（不冒充真人） | 驗收全過：typecheck/lint 綠、api test 77/77（新增 4：record/find、非匹配 null、official、完賽自動產 ghost 路徑正確）
 - 2026-11-21 | T3.4 | Ghost 重播：api GET /api/ghost（findGhost→200 or 404）；web ghost.ts：ghostStateAt（純函式按時間軸算位置）、createGhostReplay（按原始相對時間 setTimeout 派送更新、stop 可取消，fake timers 測）、GHOST_LABEL="歷史紀錄"、resolveOpponent（無 ghost→solo fallback） | 驗收全過：api 78/78（含 /api/ghost 命中/404）、web 21/21（含時序、stop、fallback、label 6）、web build、lint 綠
+- 2026-11-21 | T3.5 | 政治模式：politics.ts（POLITICS_TARGETS 以 title 定義 en:Politics/zh:政治、getPoliticsTarget）；POST /api/politics/start（resolveTitles 解析政治 title→pageId＝存在性檢查，缺→404；自由起點 start 參數；重用 live 引擎 /live/start，不改 schema/game-core）；首頁加第 5 模式「條條大路通政治」→/politics | 驗收全過：full ci 176 tests（api 80/web 22）、web build；固定終點 match 建立、單人走 起點→政治(900) 入庫 steps2/win/target900、選單出現入口

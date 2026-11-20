@@ -12,6 +12,12 @@ const MODES: readonly GameMode[] = [
   { key: "friend", title: "好友對戰", description: "建立私人房間，與朋友跨裝置競賽", to: "/friend" },
   { key: "quick", title: "快速配對", description: "即時配對一位對手", to: "/quick" },
   { key: "solo", title: "單人挑戰", description: "自選題目，記錄最佳路徑", to: "/solo" },
+  {
+    key: "politics",
+    title: "條條大路通政治",
+    description: "固定終點「政治」，自由起點",
+    to: "/politics",
+  },
 ];
 
 export function Home() {

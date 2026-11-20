@@ -1,4 +1,4 @@
-import { WikipediaClient } from "@wikirace/wikipedia";
+import { WikipediaClient, normalizeTitle } from "@wikirace/wikipedia";
 import { isEventType, recordEvent } from "./analytics";
 import { handleArticle, retryingFetch } from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
@@ -12,6 +12,7 @@ import {
 } from "./daily";
 import type { Env } from "./env";
 import { findGhost } from "./ghost";
+import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
@@ -185,6 +186,53 @@ async function handleDailyPath(request: Request, env: Env): Promise<Response> {
   return Response.json({ available: true, path });
 }
 
+/** POST /api/politics/start?lang&start — fixed Politics target, player-chosen start. */
+async function handlePoliticsStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const url = new URL(request.url);
+  const language = url.searchParams.get("lang") ?? "en";
+  const targetTitle = getPoliticsTarget(language);
+  if (targetTitle === null) {
+    return Response.json({ error: "unsupported_language", language }, { status: 404 });
+  }
+  const startPageId = Number(url.searchParams.get("start"));
+  if (!Number.isInteger(startPageId) || startPageId <= 0) {
+    return Response.json({ error: "start_required" }, { status: 400 });
+  }
+
+  // Resolve the Politics title → page id; a missing article disables the mode.
+  const client = new WikipediaClient({ language, fetch: retryingFetch((u) => fetch(u)) });
+  const resolved = await client.resolveTitles([targetTitle]);
+  const targetPageId = resolved.get(normalizeTitle(targetTitle));
+  if (targetPageId === undefined) {
+    return Response.json({ error: "politics_unavailable", language }, { status: 404 });
+  }
+
+  const roomId = crypto.randomUUID();
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/live/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        userId: user.id,
+        displayName: user.displayName,
+        challenge: {
+          challengeId: null,
+          startPageId,
+          targetPageId,
+          wikiLanguage: language,
+          rulesetVersion: POLITICS_RULESET_VERSION,
+        },
+      }),
+    }),
+  );
+  const data = (await res.json()) as Record<string, unknown>;
+  return Response.json({ roomId, mode: "politics", ...data });
+}
+
 /** POST /api/daily/start — start a live solo-style match on today's challenge. */
 async function handleDailyStart(request: Request, env: Env): Promise<Response> {
   const user = await resolveSession(env, request, Date.now());
@@ -350,6 +398,10 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/daily/start") {
       return handleDailyStart(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/politics/start") {
+      return handlePoliticsStart(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/solo") {
