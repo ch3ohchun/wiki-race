@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "service": "wikirace-api",
+  "rules": [
+    {
+      "id": "navigation-ack-latency-slo",
+      "metric": "navigation_ack_latency_ms",
+      "statistic": "p95",
+      "comparison": "gt",
+      "threshold": 500,
+      "windowMinutes": 5,
+      "severity": "warning",
+      "summary": "Navigation ACK p95 latency exceeds the 500ms SLO (PRD §9.2)."
+    },
+    {
+      "id": "reconnect-latency-slo",
+      "metric": "reconnect_latency_ms",
+      "statistic": "p95",
+      "comparison": "gt",
+      "threshold": 2000,
+      "windowMinutes": 5,
+      "severity": "warning",
+      "summary": "Reconnect p95 latency exceeds 2s; resuming players may see a stall."
+    },
+    {
+      "id": "settlement-consistency",
+      "metric": "settlement_duplicate",
+      "statistic": "sum",
+      "comparison": "gt",
+      "threshold": 0,
+      "windowMinutes": 5,
+      "severity": "critical",
+      "summary": "Duplicate settlement attempts detected; settlement idempotency may be at risk."
+    },
+    {
+      "id": "upstream-error-rate",
+      "metric": "upstream_error",
+      "statistic": "sum",
+      "comparison": "gt",
+      "threshold": 20,
+      "windowMinutes": 5,
+      "severity": "critical",
+      "summary": "Upstream Wikipedia link-load errors are spiking; live matches may stall."
+    }
+  ]
+}

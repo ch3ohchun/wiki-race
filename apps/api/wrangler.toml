@@ -7,6 +7,13 @@ account_id = "10b5913fbf9e029a3062e117f506af34"
 [triggers]
 crons = ["0 0 * * *"]
 
+# Workers Logs / Analytics: structured SLO metric lines (see src/metrics.ts) are
+# emitted via console.log and ingested here; alert thresholds live in
+# monitoring/alert-rules.json (PRD §9, T4.5).
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 # --- Default / local-dev environment (used by `wrangler dev` and vitest) ---
 # Local runs use miniflare-simulated D1/KV, so these ids are informational locally.
 
@@ -49,6 +56,10 @@ id = "9c10d6f94fdb498d80a0575713c5a88c"
 name = "wikirace-api-staging"
 workers_dev = true
 
+[env.staging.observability]
+enabled = true
+head_sampling_rate = 1
+
 [[env.staging.durable_objects.bindings]]
 name = "ROOM"
 class_name = "RoomDO"
@@ -78,6 +89,10 @@ id = "9c10d6f94fdb498d80a0575713c5a88c"
 [env.production]
 name = "wikirace-api-production"
 workers_dev = true
+
+[env.production.observability]
+enabled = true
+head_sampling_rate = 1
 
 [[env.production.durable_objects.bindings]]
 name = "ROOM"

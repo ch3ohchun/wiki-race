@@ -17,6 +17,7 @@ import { retryingFetch } from "./article-proxy";
 import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
 import { recordGhost } from "./ghost";
+import { type MetricInput, emitMetric } from "./metrics";
 import { hashInviteCode } from "./rooms";
 
 /** Countdown before an agreed match officially begins. */
@@ -96,6 +97,8 @@ interface NavEventRecord {
 export class RoomDO {
   /** Injectable for tests; in production a default loader is built from env. */
   private linkLoader: ((pageId: number) => Promise<number[]>) | null = null;
+  /** SLO metric sink; defaults to structured log emission, overridable in tests. */
+  private metricSink: (input: MetricInput) => void = emitMetric;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -104,6 +107,10 @@ export class RoomDO {
 
   setLinkLoader(loader: (pageId: number) => Promise<number[]>): void {
     this.linkLoader = loader;
+  }
+
+  setMetricSink(sink: (input: MetricInput) => void): void {
+    this.metricSink = sink;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -341,6 +348,7 @@ export class RoomDO {
   }
 
   async handleNavigate(userId: string, command: NavigateCommand): Promise<ServerMessage> {
+    const processingStartedAt = Date.now();
     const meta = await this.ensureMeta("");
     const match = await this.ctx.storage.get<MatchConfig>("match");
     if (match === undefined || meta.status !== "in_progress") {
@@ -363,6 +371,7 @@ export class RoomDO {
       try {
         linkedPageIds = await this.loadPageLinks(match, command.fromPageId);
       } catch {
+        this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "link_load" } });
         return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to load page links");
       }
       match.links.push({ pageId: command.fromPageId, linkedPageIds });
@@ -404,6 +413,12 @@ export class RoomDO {
       }
     }
 
+    this.metricSink({
+      name: "navigation_ack_latency_ms",
+      value: Date.now() - processingStartedAt,
+      tags: { matchId: match.matchId, live: match.live === true ? 1 : 0 },
+    });
+
     return this.ackEvent(meta, {
       actionId: command.actionId,
       accepted: true,
@@ -429,7 +444,12 @@ export class RoomDO {
   /** Settle the match once (idempotent): rank, persist to D1, broadcast MATCH_FINISHED. */
   async settle(): Promise<void> {
     const meta = await this.ensureMeta("");
-    if (meta.status === "finished") return;
+    if (meta.status === "finished") {
+      // Idempotency guard caught a repeat settle (duplicate alarm / retry). This
+      // is benign, but a spike means the alarm/retry path is misbehaving (PRD §9).
+      this.metricSink({ name: "settlement_duplicate", value: 1, tags: { roomId: meta.roomId } });
+      return;
+    }
     const match = await this.ctx.storage.get<MatchConfig>("match");
     if (match === undefined) return;
 
@@ -503,6 +523,12 @@ export class RoomDO {
     meta.status = "finished";
     await this.ctx.storage.put("meta", meta);
     await this.ctx.storage.deleteAlarm();
+
+    this.metricSink({
+      name: "settlement_committed",
+      value: 1,
+      tags: { matchId: match.matchId, players: ranked.length, navEvents: navEvents.length },
+    });
 
     await this.broadcastMatchFinished(meta, match, players, progressMap, ranked, finishedAt);
   }
@@ -715,6 +741,7 @@ export class RoomDO {
     userId: string,
     _lastSequenceNumber: number,
   ): Promise<void> {
+    const processingStartedAt = Date.now();
     const players = await this.loadPlayers();
     const record = players[userId];
     if (!record) {
@@ -727,6 +754,11 @@ export class RoomDO {
 
     const match = await this.ctx.storage.get<MatchConfig>("match");
     const meta = await this.ensureMeta("");
+    this.metricSink({
+      name: "reconnect_latency_ms",
+      value: Date.now() - processingStartedAt,
+      tags: { playerId: record.playerId },
+    });
     if (match !== undefined && meta.status === "in_progress") {
       meta.seq += 1;
       await this.ctx.storage.put("meta", meta);
