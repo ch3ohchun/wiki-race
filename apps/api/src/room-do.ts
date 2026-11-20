@@ -145,6 +145,9 @@ export class RoomDO {
         await this.handleReady(attachment.userId, parsed.payload.ready);
         break;
       }
+      case "RESUME":
+        await this.handleResume(ws, parsed.playerSession, parsed.payload.lastSequenceNumber);
+        break;
       case "PING":
         await this.sendSnapshot(ws);
         break;
@@ -168,7 +171,11 @@ export class RoomDO {
     }
   }
 
-  async webSocketClose(): Promise<void> {
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const attachment = ws.deserializeAttachment() as SocketAttachment | null;
+    if (attachment !== null) {
+      await this.broadcastPlayerEvent("PLAYER_DISCONNECTED", attachment.playerId);
+    }
     await this.broadcastSnapshot();
   }
 
@@ -529,6 +536,65 @@ export class RoomDO {
     const attachment: SocketAttachment = { playerId: record.playerId, userId };
     ws.serializeAttachment(attachment);
     await this.broadcastSnapshot();
+  }
+
+  /**
+   * Re-attach a reconnecting player's socket and resync via a full snapshot
+   * (plus MATCH_STARTED if in progress). Resuming never changes steps and the
+   * clock keeps running (elapsed is derived from the server startedAt).
+   */
+  private async handleResume(
+    ws: WebSocket,
+    userId: string,
+    _lastSequenceNumber: number,
+  ): Promise<void> {
+    const players = await this.loadPlayers();
+    const record = players[userId];
+    if (!record) {
+      await this.sendError(ws, "UNKNOWN_PLAYER", "No such player to resume");
+      return;
+    }
+    ws.serializeAttachment({ playerId: record.playerId, userId });
+    await this.broadcastPlayerEvent("PLAYER_RECONNECTED", record.playerId);
+    await this.sendSnapshot(ws);
+
+    const match = await this.ctx.storage.get<MatchConfig>("match");
+    const meta = await this.ensureMeta("");
+    if (match !== undefined && meta.status === "in_progress") {
+      meta.seq += 1;
+      await this.ctx.storage.put("meta", meta);
+      const message: ServerMessage = {
+        type: "MATCH_STARTED",
+        protocolVersion: 1,
+        matchId: meta.roomId,
+        sequenceNumber: meta.seq,
+        payload: {
+          startPageId: match.startPageId,
+          targetPageId: match.targetPageId,
+          wikiLanguage: match.wikiLanguage,
+          rulesetVersion: match.rulesetVersion,
+          startedAt: match.startedAt,
+        },
+      };
+      ws.send(JSON.stringify(message));
+    }
+  }
+
+  private async broadcastPlayerEvent(
+    type: "PLAYER_DISCONNECTED" | "PLAYER_RECONNECTED",
+    playerId: string,
+  ): Promise<void> {
+    const meta = await this.ensureMeta("");
+    meta.seq += 1;
+    await this.ctx.storage.put("meta", meta);
+    const message: ServerMessage = {
+      type,
+      protocolVersion: 1,
+      matchId: meta.roomId,
+      sequenceNumber: meta.seq,
+      payload: { playerId },
+    };
+    this.broadcast(JSON.stringify(message));
   }
 
   private async handleReady(userId: string, ready: boolean): Promise<void> {
