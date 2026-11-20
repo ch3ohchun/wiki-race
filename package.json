@@ -5,7 +5,7 @@
   "description": "WikiRace — multilingual Wikipedia link-navigation race game",
   "packageManager": "pnpm@9.15.9",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "type": "module",
   "scripts": {

@@ -20,7 +20,7 @@ Built on Cloudflare (Workers, Durable Objects, D1, KV, R2, Queues) with a React 
 
 ## Prerequisites
 
-- **Node 20** (pinned via `.node-version`; this repo requires 20+, the global default may differ — use `fnm use` or `fnm exec --using=20`).
+- **Node 22** (pinned via `.node-version`; required by wrangler ≥4.165 — the global default may differ, so use `fnm use` or `fnm exec --using=22`).
 - **pnpm** (via `corepack enable`).
 
 ## Getting started

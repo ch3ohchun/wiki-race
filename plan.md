@@ -10,16 +10,16 @@
 | 項目 | 決定 |
 |---|---|
 | 套件管理器 | **pnpm**（透過 corepack 啟用，不用 npm/bun） |
-| Node 版本 | **本專案用 Node 20**；以 `.node-version` + fnm 綁定，**不動全域 Node 18**（他專案需要 18）。所有指令在此目錄用 fnm 解析為 20。 |
+| Node 版本 | **本專案用 Node 22**（原定 20，但 wrangler ≥4.165 要求 Node ≥22.12，故升到 22）；以 `.node-version`（內容 `22`）+ fnm 綁定，**不動全域 Node 18**（他專案需要 18）。所有指令在此目錄用 `fnm exec --using=22` 解析為 22。 |
 | 品牌名稱 | **WikiRace**；套件 scope `@wikirace/*` |
 | 版本控制 | **GitHub 私有 repo**，帳號 `ch3ohchun`；每個任務 commit 後 `git push` |
-| Cloudflare | ✅ **已登入**（OAuth，email `ch3ohchun@gmail.com`）。Account ID `10b5913fbf9e029a3062e117f506af34`。所有 wrangler 指令須經 Node 20 執行：`fnm exec --using=20 npx wrangler ...`（Node 18 會被 wrangler 拒絕）。Token 具 Workers/D1/KV/R2/Queues/Pages write 權限。 |
+| Cloudflare | ✅ **已登入**（OAuth，email `ch3ohchun@gmail.com`）。Account ID `10b5913fbf9e029a3062e117f506af34`。所有 wrangler 指令須經 Node 22 執行：`fnm exec --using=22 npx wrangler ...`（wrangler ≥4.165 要求 Node ≥22.12）。Token 具 Workers/D1/KV/R2/Queues/Pages write 權限。 |
 | 語系（首版） | **zh-TW ＋ English**；UI locale 與 Wikipedia 語言版本解耦 |
 | Loop 模式 | **自主執行，僅在 BLOCKED 或無法解決的測試失敗時停下**（不逐任務徵詢） |
 
 > Cloudflare 已登入完成，無預期互動暫停。整個 loop 可全自動執行。
 >
-> ⚠️ 重要：本專案所有 Node 指令（pnpm、wrangler、vite、vitest…）都要在 Node 20 下跑。fnm 已安裝 Node 20.20.2，但全域預設是 18。每個 shell 先 `eval "$(fnm env)"` 再依 `.node-version`（T0.1 建立，內容 `20`）切換；或直接 `fnm exec --using=20 <cmd>`。
+> ⚠️ 重要：本專案所有 Node 指令（pnpm、wrangler、vite、vitest…）都要在 Node 22 下跑。fnm 已安裝 Node 22.23.5，但全域預設是 18。每個 shell 先 `eval "$(fnm env)"` 再依 `.node-version`（內容 `22`）切換；或直接 `fnm exec --using=22 <cmd>`。
 
 ---
 
@@ -44,6 +44,18 @@
 - 伺服器權威、冪等、可重連是底線（PRD §6.4、§9），相關程式碼必附單元測試。
 - 負載／整合測試一律打本地 mock Wikipedia 服務，不得壓測 Wikimedia 上游（PRD §10.4）。
 
+### Phase 邊界驗證（Phase-Boundary Verification）
+
+當某個 Phase 的**所有任務**都變成 `[x]`（即將進入下一個 Phase）時，在該輪結束前，額外啟動一個**獨立的驗證 subagent**（用 Agent 工具，`subagent_type: general-purpose`，fresh context，不繼承主迴圈推理）：
+
+1. 給它該 Phase 的任務清單與各自「驗收」條件，以及 `docs/plsn.md` 對應章節。
+2. 要它**獨立複查**：實際跑測試／build、檢查檔案是否存在且內容符合、對照 PRD 檢查有無偷工或弱化測試；不要只信任進度日誌。
+3. 要它回傳結構化裁決：`verdict: PASS | FAIL`、`summary`、以及 `issues[]`（每項指出任務 ID 與缺口）。
+4. 把裁決寫入「進度日誌」，格式：`YYYY-MM-DD | PHASE-<N>-VERIFY | PASS/FAIL | <subagent 摘要>`。
+5. **FAIL 時不得進入下一 Phase**：把每個 issue 回拋為 Phase 內的補救任務（新增 `[ ]` 項），修完後再重跑一次驗證。PASS 才繼續。
+
+此驗證本身不佔用「每輪一任務」配額，是 Phase 收尾的額外關卡。
+
 ---
 
 ## 待使用者處理（BLOCKED 事項）
@@ -58,7 +70,7 @@
 
 - [x] **T0.1 Monorepo 初始化**：`git init`；寫入 `.node-version`（內容 `20`）並 `fnm install 20`；`corepack enable` 啟用 pnpm；pnpm workspaces；套件 scope `@wikirace/*`；目錄 `apps/web`、`apps/api`、`packages/{game-core,protocol,ui,i18n,wikipedia}`、`tests`、`docs`；根 `tsconfig.json`、`.gitignore`、`README.md`；把 `plsn.md` 移入 `docs/`；用 `gh repo create ch3ohchun/wiki-race --private --source=. --remote=origin` 建立私有 repo 並 push。
   驗收：`pnpm install` 成功；`node -v`（經 fnm）為 v20.x 且全域仍為 18；`git log` 有 initial commit；`gh repo view` 顯示私有 repo。
-- [ ] **T0.2 API Worker 骨架**：`apps/api` 用 wrangler 建 Cloudflare Worker（TypeScript），`GET /health` 回 `{ok:true}`；vitest + `@cloudflare/vitest-pool-workers` 設定完成。
+- [x] **T0.2 API Worker 骨架**：`apps/api` 用 wrangler 建 Cloudflare Worker（TypeScript），`GET /health` 回 `{ok:true}`；vitest + `@cloudflare/vitest-pool-workers` 設定完成。
   驗收：`pnpm --filter api test` 通過（含 /health 測試）；`wrangler dev --dry-run` 或 build 成功。
 - [ ] **T0.3 前端骨架**：`apps/web` 用 Vite + React + TS + Tailwind + React Router；首頁顯示模式選單（每日挑戰／好友對戰／快速配對／單人）佔位。
   驗收：`pnpm --filter web build` 成功；`pnpm --filter web test` 通過（至少 1 個渲染測試）。
@@ -146,3 +158,6 @@
 > 每輪迭代完成後追加一行：`YYYY-MM-DD | 任務ID | 摘要 | 驗收結果`
 
 - 2026-11-20 | T0.1 | pnpm monorepo 建立（apps/web,api + 5 packages + tooling），pnpm install 綠、Node 20 本地綁定、私有 repo ch3ohchun/wiki-race 建立並 push | 驗收全過
+- 2026-11-20 | 協定變更 | 依使用者要求，新增「Phase 邊界驗證」：每個 Phase 收尾啟動獨立 verification subagent，裁決記入本日誌；FAIL 不得進下一 Phase | —
+- 2026-11-20 | 環境變更 | Node 20→22（wrangler ≥4.165 需 Node ≥22.12）；全域 18 仍不動。vitest 工具鏈改用維護中的 @cloudflare/vitest-plugin（取代已更名的 vitest-pool-workers） | —
+- 2026-11-20 | T0.2 | apps/api Cloudflare Worker 骨架：GET /health→{ok:true}、@cloudflare/vitest-plugin + vitest 4 設定、wrangler.toml（staging/prod 分離） | 驗收全過：test 2/2、typecheck 綠、deploy --dry-run 成功

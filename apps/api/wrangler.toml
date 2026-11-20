@@ -1,0 +1,11 @@
+name = "wikirace-api"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+account_id = "10b5913fbf9e029a3062e117f506af34"
+
+# Staging and production must use separate resources (D1/KV/R2/DO) — wired in T0.8.
+[env.staging]
+name = "wikirace-api-staging"
+
+[env.production]
+name = "wikirace-api-production"
