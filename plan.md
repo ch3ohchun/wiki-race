@@ -88,6 +88,7 @@
 - ⏸ **Queues live 供裝**（成績彙整／產圖 worker）：需 Workers Paid。本地 miniflare 模擬。
 - ⏸ **Production 資源供裝**（D1/KV/DO 的 prod 實例）：staging 已 live；prod 待開。
 - ⏸ **CI deploy token**：使用者建立 `CLOUDFLARE_API_TOKEN`（Edit Cloudflare Workers + D1:Edit）後，我以 `gh secret set` 寫入；T4.6 live 部署步驟在此之前 BLOCKED。
+- ⏸ **法律／授權／品牌 sign-off（PRD §12.13）**：Reader UI 的 CC BY-SA 來源署名呈現、Terms/Privacy 政策頁、WikiRace↔Wikimedia 品牌區隔聲明，需人工／法務決策（非程式）。隱私面（僅存 token_hash、HttpOnly cookie）與 API 快取／限流已就緒；描述性 User-Agent 回拋為 T4.8。
 
 ---
 
@@ -182,8 +183,10 @@
   驗收：本地驗證指標埋點輸出；告警規則檔經 schema 檢查。
 - [x] **T4.6 部署管線**：GitHub Actions：PR→preview、merge main→production；staging/production 資源完全分離；migration 向後相容檢查步驟。（live deploy 步驟 token-gated：`CLOUDFLARE_API_TOKEN` 未提供時自動 skip，仍為 ⏸ BLOCKED；workflow 本身有效且 verify／migration 檢查照跑。）
   驗收：workflow dry-run 通過。GitHub 已登入（`ch3ohchun`）；CI 需要的 `CLOUDFLARE_API_TOKEN` 等 repo secret 由使用者在 wrangler login 後提供，缺少時該步驟標 ⏸。
-- [ ] **T4.7 上線驗收**：逐條核對 PRD §12 的 14 項條件，產出 `docs/beta-checklist.md`，未達項列為 BLOCKED 或回拋任務。
+- [x] **T4.7 上線驗收**：逐條核對 PRD §12 的 14 項條件，產出 `docs/beta-checklist.md`，未達項列為 BLOCKED 或回拋任務。
   驗收：checklist 每項有證據連結（測試名／報告路徑）。
+- [ ] **T4.8 Wikimedia User-Agent（回拋自 T4.7 §12.13）**：WikipediaClient 目前以 `fetch(url)` 無標頭呼叫上游；依 Wikimedia API 禮儀須帶可識別的 `User-Agent`（含聯絡資訊）。在 `packages/wikipedia` 讓 client 於每次上游請求帶描述性 UA（可注入／預設帶產品名＋聯絡 URL），不改既有 sanitize/連結抽取行為。
+  驗收：單元測試斷言上游請求帶含產品識別的 User-Agent 標頭；既有 wikipedia 測試不回歸。
 
 ---
 
@@ -236,4 +239,5 @@
 - 2026-11-21 | T4.3 | 負載測試：tests/load/solo-load.mjs（Node 併發 solo 對戰，量測 op 延遲 P50/P95/P99、成功率、throughput；solo 不碰 Wikimedia）+ k6-solo.js（k6 等效，含 tier500/1000 註解）。對 live staging 跑 tier 10（10/10 success、navigate p50 182/p95 267）與 tier 100（100/100 success、navigate p50 474/p95 831/p99 953；session create 在 100 併發 p50~2s 為熱點，p95 超 §9.2 SLO 500ms→記為 free plan/單區 pre-GA gap）；reports/*.json + SUMMARY.md。500/1000＝⏸ BLOCKED（需專用負載環境）。DO/D1/wiki/成本指標＝server-side（T4.5）| 驗收達成：10 與 100 兩檔跑完並產報告、lint ignore tests/load、full ci 176 綠
 - 2026-11-21 | T4.5 | 監控：metrics.ts（結構化 SLO 指標 emit，METRIC_PREFIX 日誌行供 Workers Logs/Analytics 擷取，buildMetric 純函式＋parseMetricLine）；RoomDO 埋點（navigation_ack_latency_ms、reconnect_latency_ms、settlement_committed/duplicate、upstream_error；注入式 metricSink 便於跨 DO realm 測試）；alerts.ts（手寫 schema 驗證器，交叉檢查 rule.metric∈實際 emit 指標）；monitoring/alert-rules.json（4 條 SLO/錯誤告警規則）；wrangler.toml 三環境加 [observability]。驗收：api test 99（新增 metrics 9：emit/round-trip、alert-rules schema 檢查過＋拒絕非法、DO 實際 emit ack/reconnect/settlement）、full ci 綠、deploy dry-run（default＋staging）接受 observability | 驗收全過
 - 2026-11-21 | T4.6 | 部署管線：.github/workflows/deploy.yml（PR→staging preview、push main→production；concurrency group 區分 target；verify=pnpm run ci → migration 向後相容檢查 → live deploy）；live deploy 步驟以 job env CLOUDFLARE_API_TOKEN gate，secret 未設時自動 skip 並印 notice（仍 BLOCKED，待使用者提供 token＋prod 資源）。staging/production 資源分離沿用 wrangler.toml env 段。新增 scripts/check-migrations.mjs（純函式 analyzeMigrations：append-only 連號、禁 DROP TABLE/DROP COLUMN/RENAME、禁 ADD COLUMN NOT NULL 無 DEFAULT、空檔；-- @allow-breaking 可豁免）＋ node:test 7 項；api test 改串 vitest＋node --test，vitest include 限 test/**/*.test.ts 避免誤抓 .mjs；eslint .mjs 加 Node globals。驗收：deploy.yml/ci.yml YAML 解析 OK、check:migrations 對現有 migration 綠、staging dry-run 乾淨＋production dry-run 編譯過（僅警告 prod D1/KV 未綁＝BLOCKED）、full ci 綠（api 99+7、web 22、packages 77＋web build）| 驗收達成（live deploy ⏸ token）
+- 2026-11-21 | T4.7 | 上線驗收：docs/beta-checklist.md 逐條核對 PRD §12 全 14 項，每項附證據（確切測試名／檔案／報告路徑）。結果：10 項全達（1-9,11）；4 項 partial：#10 圖卡三比例 SVG 達成、PNG/R2 ⏸；#12 staging live、production live ⏸ token+prod 資源；#13 隱私達成＋API 快取/限流，但缺描述性 User-Agent（回拋 T4.8）＋法律/授權/品牌 sign-off ⏸；#14 一致性不變式全綠（fault-injection 4）＋SLO 埋點，500/1000 與 100 併發 p95>500ms SLO ⏸ 記 pre-GA。無未解決重大一致性問題。回拋 T4.8（Wikimedia UA）、新增法律 sign-off 至 BLOCKED | 驗收全過（每項有證據連結）
 - 2026-11-21 | T4.2 | 故障注入測試（§10.3）：零掉事件/零重複計分/零重複結算不變式。新增 fault-injection.test：重複投遞（多分頁/重傳/queue dup 同 actionId→只計一次）、重複結算（settle×3→match_players 1/navigation_events 2 不重複）、上游失敗（live loader throw→回 ERROR 不計步不崩，重試成功）、客戶端時鐘漂移（伺服器 serverTime 權威，誇張 client time 不影響）。延遲/丟包恢復＝RESUME(T1.9)、上游 429/5xx 重試＝article(T1.4)。健壯性修正：handleNavigate lazy load 失敗 try/catch→ERROR；loadPageLinks await loader | 驗收全過：typecheck/lint 綠、api test 90/90（新增 4 無未處理拒絕）
