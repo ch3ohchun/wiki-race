@@ -120,7 +120,7 @@
   驗收：單元測試：無 cookie→新訪客；偽造 token→401；合法 token→解析出 user。
 - [x] **T1.4 文章代理 API**：`GET /api/article/:lang/:pageId`：經 wikipedia 套件取文章、固定 revision、回傳 sanitized HTML + 合法連結快照；KV 快取；對上游限流與重試。
   驗收：整合測試（mock 上游）：正常、redirect、404、上游 429 重試各一。
-- [ ] **T1.5 Reader UI**：前端渲染文章 HTML，攔截所有連結點擊——只有快照內連結可觸發 `NAVIGATE`，其餘禁用；顯示目前步數、目標文章、計時。
+- [x] **T1.5 Reader UI**：前端渲染文章 HTML，攔截所有連結點擊——只有快照內連結可觸發 `NAVIGATE`，其餘禁用；顯示目前步數、目標文章、計時。
   驗收：元件測試：合法連結發出 NAVIGATE、外部/非法連結被攔截。
 - [ ] **T1.6 伺服器導航驗證**：RoomDO 處理 `NAVIGATE`：用比賽開始時固定的快照驗證 from→to；`actionId` 冪等（重複提交不加步）；持久化成功才回 `NAVIGATION_ACK`；非法跳頁回 `ERROR`。
   驗收：測試：合法 +1、非法拒絕、同 actionId 重送只計一次、DO 重啟後狀態還原。
@@ -207,3 +207,4 @@
 - 2026-11-21 | T1.3 | 匿名 session：訪客= UUID user + 256-bit random token（只存 SHA-256 token_hash）；HttpOnly/Secure/SameSite=Lax cookie；GET /api/session（無 cookie→建訪客、偽造→401、合法→解析 user）；resolveSession 中介層 | 驗收全過：typecheck/lint 綠、api test 13/13（含 3 session：無 cookie/偽造/合法）
 - 2026-11-21 | T1.4 | 文章代理 GET /api/article/:lang/:pageId：wikipedia 套件（新增 by-id fetch）、retryingFetch（429/5xx 重試）、KV 快取（article:lang:pageId，TTL 1h，X-Cache HIT/MISS）、redirect 跟隨報 redirectedFrom。wikipedia 套件 by-id 為附加擴充 | 驗收全過：typecheck/lint 綠、api test 18/18（含 article 5：正常/redirect/404/429 重試/cache HIT）、wikipedia 14/14
 - 2026-11-21 | 計畫修訂 | 依使用者要求新增第 5 模式任務 T3.5「All Roads Lead to Politics」（固定政治終點、自由起點）於 Phase 3。約束：不改 game-core、不改 schema、target 以常數帶入、缺語言停用；前端加選單入口。實作時照常跑 phase 邊界驗證 | —
+- 2026-11-21 | T1.5 | Reader UI：presentational 元件渲染 sanitized HTML、事件委派攔截連結點擊（normalizeWikiHref→只有快照 links 內的合法連結觸發 onNavigate，外部/namespaced/非快照一律 preventDefault 封鎖）、顯示步數/目標/計時（mm:ss） | 驗收全過：web typecheck/lint 綠、build 成功、web test 10/10（Reader 5：合法/非快照/外部/namespaced/顯示 + wiki-links 3）
