@@ -116,7 +116,7 @@
   驗收：§10.1 所列每個情境至少一個單元測試，全部通過。
 - [x] **T1.2 D1 Schema 與 Migrations**：依 PRD §7 建立全部 11 張表、唯一鍵與索引的 migration（含 `(challenge_id,wiki_language)`、`(match_id,user_id,action_id)` 等唯一約束）。
   驗收：本地 D1（miniflare）套用 migration 成功；唯一鍵衝突測試通過。
-- [ ] **T1.3 匿名 Session**：建立訪客：發 UUID + 隨機 token，只存 `token_hash`，以 HttpOnly Secure Cookie 下發；中介層驗證。不用 localStorage 當身份（PRD §2）。
+- [x] **T1.3 匿名 Session**：建立訪客：發 UUID + 隨機 token，只存 `token_hash`，以 HttpOnly Secure Cookie 下發；中介層驗證。不用 localStorage 當身份（PRD §2）。
   驗收：單元測試：無 cookie→新訪客；偽造 token→401；合法 token→解析出 user。
 - [ ] **T1.4 文章代理 API**：`GET /api/article/:lang/:pageId`：經 wikipedia 套件取文章、固定 revision、回傳 sanitized HTML + 合法連結快照；KV 快取；對上游限流與重試。
   驗收：整合測試（mock 上游）：正常、redirect、404、上游 429 重試各一。
@@ -197,3 +197,4 @@
 - 2026-11-21 | PHASE-0-VERIFY | PASS | 獨立 general-purpose subagent 複查：pnpm run ci 全綠（52 tests）、staging dry-run 三綁定、protocol 17 訊息齊全對照 §6.3、RoomDO 兩 client 測試確實斷言雙方、sanitizer/mock 無真網路、無 skip/弱化測試、Queues/R2 確為 free plan 合法限制。零 issue
 - 2026-11-21 | T1.1 | @wikirace/game-core 純函式規則引擎：LinkSnapshot 合法導航、applyMove/replay 步數（回頭+1、refresh/reconnect+0、redirect 單步、actionId 冪等）、compareResults/rankPlayers 勝負（步數→耗時→伺服器時間、draw/dnf）+ leaderboard 排序、timing 60s 窗/10min 上限 | 驗收全過：typecheck 綠、test 26/26。§10.1 核心項（合法連結/步數/重複事件/勝負/排行榜排序）已涵蓋；日期時區→T2.1、Ghost 重播→T3.4、redirect→T0.6（已）
 - 2026-11-21 | T1.2 | D1 migration 0001：PRD §7 全 11 表 + 唯一鍵（challenge_localizations(challenge_id,wiki_language)、navigation_events(match_id,user_id,action_id)、match_players PK(match_id,user_id)、daily_results(challenge_id,wiki_language,user_id)、sessions token_hash、rooms invite）+ 索引。vitest 用 readD1Migrations/applyD1Migrations 套 schema | 驗收全過：wrangler d1 migrations apply --local 成功（23 cmds）、typecheck/lint 綠、api test 10/10（含 6 schema/unique）
+- 2026-11-21 | T1.3 | 匿名 session：訪客= UUID user + 256-bit random token（只存 SHA-256 token_hash）；HttpOnly/Secure/SameSite=Lax cookie；GET /api/session（無 cookie→建訪客、偽造→401、合法→解析 user）；resolveSession 中介層 | 驗收全過：typecheck/lint 綠、api test 13/13（含 3 session：無 cookie/偽造/合法）

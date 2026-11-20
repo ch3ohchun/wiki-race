@@ -1,9 +1,30 @@
 import type { Env } from "./env";
+import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
 export { RoomDO } from "./room-do";
 
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
+
+/**
+ * GET /api/session — "ensure a session". No cookie → create a new guest
+ * (200 + Set-Cookie). Cookie present but invalid/expired → 401. Valid → the user.
+ */
+async function handleSession(request: Request, env: Env): Promise<Response> {
+  const now = Date.now();
+  const token = parseCookies(request.headers.get("Cookie"))[SESSION_COOKIE];
+
+  if (token === undefined || token === "") {
+    const guest = await createGuestSession(env, now);
+    return Response.json({ user: guest.user }, { headers: { "Set-Cookie": guest.setCookie } });
+  }
+
+  const user = await resolveSession(env, request, now);
+  if (user === null) {
+    return Response.json({ error: "invalid_session" }, { status: 401 });
+  }
+  return Response.json({ user });
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -11,6 +32,10 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({ ok: true });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/session") {
+      return handleSession(request, env);
     }
 
     const roomMatch = ROOM_CONNECT.exec(url.pathname);
