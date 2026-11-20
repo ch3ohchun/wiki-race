@@ -1,0 +1,113 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import type { RoomDO } from "../src/room-do";
+
+async function seedUser(id: string): Promise<void> {
+  await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
+    .bind(id, id, 0)
+    .run();
+}
+function stubFor(roomId: string) {
+  return env.ROOM.get(env.ROOM.idFromName(roomId));
+}
+
+describe("live match lazy link engine", () => {
+  it("lazily loads each visited page's links and reaches the target", async () => {
+    await seedUser("live-a");
+    const graph: Record<number, number[]> = { 1: [2, 3], 2: [4], 3: [], 4: [] };
+    const loaded: number[] = [];
+
+    await runInDurableObject(stubFor("live-a-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setLinkLoader(async (pageId) => {
+        loaded.push(pageId);
+        return graph[pageId] ?? [];
+      });
+      await room.ensurePlayer("live-a", "Alice");
+      await room.startLiveMatch({
+        startPageId: 1,
+        targetPageId: 4,
+        rulesetVersion: "v1",
+        wikiLanguage: "en",
+      });
+
+      const a1 = await room.handleNavigate("live-a", { actionId: "a1", fromPageId: 1, toPageId: 2, serverTime: Date.now() });
+      expect(a1.type).toBe("NAVIGATION_ACK");
+      const a2 = await room.handleNavigate("live-a", { actionId: "a2", fromPageId: 2, toPageId: 4, serverTime: Date.now() });
+      expect(a2.type).toBe("NAVIGATION_ACK");
+      if (a2.type === "NAVIGATION_ACK") expect(a2.payload.steps).toBe(2);
+
+      const progress = await room.getProgress("live-a");
+      expect(progress?.currentPageId).toBe(4);
+      expect(progress?.finishedAt).not.toBeNull();
+    });
+
+    expect(loaded).toEqual([1, 2]); // only the pages actually visited
+  });
+
+  it("rejects a jump not among the lazily-loaded links", async () => {
+    await seedUser("live-b");
+    const graph: Record<number, number[]> = { 1: [2, 3] };
+    await runInDurableObject(stubFor("live-b-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setLinkLoader(async (pageId) => graph[pageId] ?? []);
+      await room.ensurePlayer("live-b", "Bob");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 4, rulesetVersion: "v1", wikiLanguage: "en" });
+      const res = await room.handleNavigate("live-b", { actionId: "x", fromPageId: 1, toPageId: 4, serverTime: Date.now() });
+      expect(res.type).toBe("ERROR"); // 4 is not in page 1's links [2,3]
+    });
+  });
+
+  it("does not re-load a page's links across revisits", async () => {
+    await seedUser("live-c");
+    const graph: Record<number, number[]> = { 1: [2], 2: [1, 4], 4: [] };
+    const loaded: number[] = [];
+    await runInDurableObject(stubFor("live-c-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setLinkLoader(async (pageId) => {
+        loaded.push(pageId);
+        return graph[pageId] ?? [];
+      });
+      await room.ensurePlayer("live-c", "Carol");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 4, rulesetVersion: "v1", wikiLanguage: "en" });
+      await room.handleNavigate("live-c", { actionId: "c1", fromPageId: 1, toPageId: 2, serverTime: Date.now() });
+      await room.handleNavigate("live-c", { actionId: "c2", fromPageId: 2, toPageId: 1, serverTime: Date.now() });
+      await room.handleNavigate("live-c", { actionId: "c3", fromPageId: 1, toPageId: 2, serverTime: Date.now() });
+      await room.handleNavigate("live-c", { actionId: "c4", fromPageId: 2, toPageId: 4, serverTime: Date.now() });
+    });
+    expect(loaded).toEqual([1, 2]); // each page loaded exactly once despite revisits
+  });
+
+  it("submits a ranked daily result when a live daily match finishes", async () => {
+    await seedUser("live-d");
+    const challengeId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(challengeId, "2027-03-01", "s", "t", "published", 0)
+      .run();
+
+    const graph: Record<number, number[]> = { 1: [2], 2: [4], 4: [] };
+    await runInDurableObject(stubFor("live-d-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setLinkLoader(async (pageId) => graph[pageId] ?? []);
+      await room.ensurePlayer("live-d", "Dana");
+      await room.startLiveMatch({
+        startPageId: 1,
+        targetPageId: 4,
+        rulesetVersion: "v1",
+        wikiLanguage: "en",
+        challengeId,
+      });
+      await room.handleNavigate("live-d", { actionId: "d1", fromPageId: 1, toPageId: 2, serverTime: Date.now() });
+      await room.handleNavigate("live-d", { actionId: "d2", fromPageId: 2, toPageId: 4, serverTime: Date.now() });
+    });
+
+    const row = await env.DB.prepare(
+      "SELECT steps FROM daily_results WHERE challenge_id = ? AND user_id = 'live-d'",
+    )
+      .bind(challengeId)
+      .first<{ steps: number }>();
+    expect(row?.steps).toBe(2);
+  });
+});

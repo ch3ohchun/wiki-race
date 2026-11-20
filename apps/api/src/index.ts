@@ -143,6 +143,32 @@ async function handleDailyPath(request: Request, env: Env): Promise<Response> {
   return Response.json({ available: true, path });
 }
 
+/** POST /api/daily/start — start a live solo-style match on today's challenge. */
+async function handleDailyStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const url = new URL(request.url);
+  const language = url.searchParams.get("lang") ?? "en";
+  const date = new Date().toISOString().slice(0, 10);
+  const challenge = await getDailyChallenge(env, date, language);
+  if (challenge === null) {
+    return Response.json({ error: "unavailable", date, language }, { status: 404 });
+  }
+
+  const roomId = crypto.randomUUID();
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/live/start`, {
+      method: "POST",
+      body: JSON.stringify({ userId: user.id, displayName: user.displayName, challenge }),
+    }),
+  );
+  const data = (await res.json()) as Record<string, unknown>;
+  return Response.json({ roomId, ...data });
+}
+
 /** POST /api/solo — start a single-player match (no WebSocket opponent). */
 async function handleSoloStart(request: Request, env: Env): Promise<Response> {
   const user = await resolveSession(env, request, Date.now());
@@ -250,6 +276,10 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/rooms/join") {
       return handleJoinRoom(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/daily/start") {
+      return handleDailyStart(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/solo") {

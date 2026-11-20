@@ -69,3 +69,18 @@ describe("WikipediaClient", () => {
     expect(result).toEqual({ kind: "not_found", title: "Does Not Exist" });
   });
 });
+
+describe("title → page id resolution", () => {
+  it("resolves known titles, skips missing ones", async () => {
+    const client = createMockClient("en");
+    const map = await client.resolveTitles(["Science", "Logic", "Nonexistent"]);
+    expect(map.get("Science")).toBe(200);
+    expect(map.get("Logic")).toBe(300);
+    expect(map.has("Nonexistent")).toBe(false);
+  });
+
+  it("returns an article's legal link page ids", async () => {
+    const client = createMockClient("en");
+    expect(await client.getArticleLinkIds(100)).toEqual([200, 300]); // Philosophy → Science, Logic
+  });
+});

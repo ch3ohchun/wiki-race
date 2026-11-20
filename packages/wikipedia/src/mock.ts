@@ -102,6 +102,19 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
   }
 
   return async (url: string): Promise<WikiHttpResponse> => {
+    // Title → page id resolution (Action API query).
+    const resolveMatch = url.match(/\/w\/api\.php\?.*[?&]titles=([^&]+)/);
+    if (resolveMatch) {
+      const titles = decodeURIComponent(resolveMatch[1]!)
+        .split("|")
+        .map((t) => t.replace(/_/g, " "));
+      const pages = titles.map((title) => {
+        const found = byTitle.get(lookupKey(title));
+        return found ? { pageid: found.id, title: found.title } : { title, missing: true };
+      });
+      return httpResponse(200, { query: { pages } });
+    }
+
     const idMatch = url.match(/\/page\/by-id\/(\d+)\/with_html/);
     const page = idMatch
       ? byId.get(Number(idMatch[1]))

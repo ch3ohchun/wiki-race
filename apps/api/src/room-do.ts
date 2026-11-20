@@ -12,6 +12,9 @@ import {
 } from "@wikirace/game-core";
 import { parseClientMessage } from "@wikirace/protocol";
 import type { PlayerSummary, RoomStatus, ServerMessage } from "@wikirace/protocol";
+import { WikipediaClient } from "@wikirace/wikipedia";
+import { retryingFetch } from "./article-proxy";
+import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
 import { hashInviteCode } from "./rooms";
 
@@ -42,8 +45,13 @@ interface MatchConfig {
   targetPageId: number;
   rulesetVersion: string;
   wikiLanguage: string;
+  /** Known legal link graph. For live matches this is filled lazily per page. */
   links: ArticleLinks[];
   startedAt: number;
+  /** Live matches (daily/politics/public) fetch each visited page's links on demand. */
+  live?: boolean;
+  /** Set for daily-challenge matches (for ranked submission). */
+  challengeId?: string | null;
 }
 
 interface Challenge {
@@ -85,10 +93,17 @@ interface NavEventRecord {
  * DO restarts (everything lives in DO storage).
  */
 export class RoomDO {
+  /** Injectable for tests; in production a default loader is built from env. */
+  private linkLoader: ((pageId: number) => Promise<number[]>) | null = null;
+
   constructor(
     private readonly ctx: DurableObjectState,
     private readonly env: Env,
   ) {}
+
+  setLinkLoader(loader: (pageId: number) => Promise<number[]>): void {
+    this.linkLoader = loader;
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -120,6 +135,35 @@ export class RoomDO {
       };
       await this.ensurePlayer(body.userId, body.displayName);
       await this.startMatch({ ...body.challenge, startedAt: Date.now() });
+      return Response.json({
+        matchId: await this.getMatchId(),
+        startPageId: body.challenge.startPageId,
+        targetPageId: body.challenge.targetPageId,
+        wikiLanguage: body.challenge.wikiLanguage,
+      });
+    }
+
+    if (request.method === "POST" && url.pathname.endsWith("/live/start")) {
+      await this.ensureMeta(roomId);
+      const body = (await request.json()) as {
+        userId: string;
+        displayName: string;
+        challenge: {
+          challengeId?: string | null;
+          startPageId: number;
+          targetPageId: number;
+          wikiLanguage: string;
+          rulesetVersion: string;
+        };
+      };
+      await this.ensurePlayer(body.userId, body.displayName);
+      await this.startLiveMatch({
+        startPageId: body.challenge.startPageId,
+        targetPageId: body.challenge.targetPageId,
+        rulesetVersion: body.challenge.rulesetVersion,
+        wikiLanguage: body.challenge.wikiLanguage,
+        challengeId: body.challenge.challengeId ?? null,
+      });
       return Response.json({
         matchId: await this.getMatchId(),
         startPageId: body.challenge.startPageId,
@@ -246,6 +290,36 @@ export class RoomDO {
     }
   }
 
+  /** Start a live match (arbitrary start/target); the link graph is built lazily. */
+  async startLiveMatch(config: {
+    startPageId: number;
+    targetPageId: number;
+    rulesetVersion: string;
+    wikiLanguage: string;
+    challengeId?: string | null;
+  }): Promise<void> {
+    await this.startMatch({
+      startPageId: config.startPageId,
+      targetPageId: config.targetPageId,
+      rulesetVersion: config.rulesetVersion,
+      wikiLanguage: config.wikiLanguage,
+      links: [],
+      startedAt: Date.now(),
+      live: true,
+      challengeId: config.challengeId ?? null,
+    });
+  }
+
+  /** Resolve a page's legal link page ids (injected loader, else Wikipedia + KV). */
+  private async loadPageLinks(match: MatchConfig, pageId: number): Promise<number[]> {
+    if (this.linkLoader !== null) return this.linkLoader(pageId);
+    const client = new WikipediaClient({
+      language: match.wikiLanguage,
+      fetch: retryingFetch((u) => fetch(u)),
+    });
+    return client.getArticleLinkIds(pageId);
+  }
+
   async ensurePlayer(userId: string, displayName: string): Promise<PlayerRecord> {
     const players = await this.loadPlayers();
     let record = players[userId];
@@ -280,6 +354,14 @@ export class RoomDO {
 
     const progressMap = await this.loadProgress();
     const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
+
+    // Live matches lazily load the current page's legal links before validating.
+    if (match.live === true && !match.links.some((a) => a.pageId === command.fromPageId)) {
+      const linkedPageIds = await this.loadPageLinks(match, command.fromPageId);
+      match.links.push({ pageId: command.fromPageId, linkedPageIds });
+      await this.ctx.storage.put("match", match);
+    }
+
     const snapshot = new LinkSnapshot(match.links);
     const result = applyMove(progress, command, snapshot, match.targetPageId);
 
@@ -372,6 +454,24 @@ export class RoomDO {
     const ranked = rankPlayers(results);
 
     await this.writeSettlement(meta, match, players, progressMap, navEvents, ranked, finishedAt);
+
+    // Daily-challenge matches submit each finisher's result (first ranks; PRD §3.1).
+    if (match.challengeId !== undefined && match.challengeId !== null) {
+      for (const [userId, record] of Object.entries(players)) {
+        const p = progressMap[record.playerId];
+        if (p !== undefined && p.finishedAt !== null) {
+          await submitDailyResult(this.env, {
+            challengeId: match.challengeId,
+            wikiLanguage: match.wikiLanguage,
+            userId,
+            matchId: match.matchId,
+            steps: p.steps,
+            elapsedMs: p.finishedAt - match.startedAt,
+            finished: true,
+          });
+        }
+      }
+    }
 
     meta.status = "finished";
     await this.ctx.storage.put("meta", meta);

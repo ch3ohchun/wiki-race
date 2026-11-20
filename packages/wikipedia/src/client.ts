@@ -129,4 +129,39 @@ export class WikipediaClient {
     if (first.kind !== "redirect") return first;
     return this.getArticle(first.to, maxRedirects - 1);
   }
+
+  private resolveUrl(titles: string[]): string {
+    const joined = titles.map((t) => t.replace(/ /g, "_")).join("|");
+    return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&titles=${encodeURIComponent(joined)}`;
+  }
+
+  /** Batch-resolve article titles to page ids (MediaWiki Action API). */
+  async resolveTitles(titles: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (titles.length === 0) return map;
+
+    const response = await this.options.fetch(this.resolveUrl(titles));
+    if (!response.ok) {
+      throw new WikipediaError(`Title resolution failed (${response.status})`);
+    }
+    const data = (await response.json()) as {
+      query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
+    };
+    for (const page of data.query?.pages ?? []) {
+      if (page.pageid !== undefined && page.missing !== true) {
+        map.set(normalizeTitle(page.title), page.pageid);
+      }
+    }
+    return map;
+  }
+
+  /** The page ids of an article's legal main-namespace links (for live play). */
+  async getArticleLinkIds(pageId: number): Promise<number[]> {
+    const result = await this.getArticleById(pageId);
+    if (result.kind !== "article") return [];
+    const resolved = await this.resolveTitles(result.article.links);
+    return result.article.links
+      .map((title) => resolved.get(normalizeTitle(title)))
+      .filter((id): id is number => id !== undefined);
+  }
 }
