@@ -114,7 +114,7 @@
 
 - [x] **T1.1 game-core 規則引擎**：純函式實作 PRD §4：合法導航判定（基於連結快照）、步數計算（含回頭 +1、刷新／重連 +0、redirect 不加步）、勝負判定（步數→耗時→伺服器完成時間）、60 秒收尾窗與 10 分鐘上限。
   驗收：§10.1 所列每個情境至少一個單元測試，全部通過。
-- [ ] **T1.2 D1 Schema 與 Migrations**：依 PRD §7 建立全部 11 張表、唯一鍵與索引的 migration（含 `(challenge_id,wiki_language)`、`(match_id,user_id,action_id)` 等唯一約束）。
+- [x] **T1.2 D1 Schema 與 Migrations**：依 PRD §7 建立全部 11 張表、唯一鍵與索引的 migration（含 `(challenge_id,wiki_language)`、`(match_id,user_id,action_id)` 等唯一約束）。
   驗收：本地 D1（miniflare）套用 migration 成功；唯一鍵衝突測試通過。
 - [ ] **T1.3 匿名 Session**：建立訪客：發 UUID + 隨機 token，只存 `token_hash`，以 HttpOnly Secure Cookie 下發；中介層驗證。不用 localStorage 當身份（PRD §2）。
   驗收：單元測試：無 cookie→新訪客；偽造 token→401；合法 token→解析出 user。
@@ -196,3 +196,4 @@
 - 2026-11-21 | T0.8 | Cloudflare staging 供裝：建立 D1（wikirace-staging）+ KV（CACHE）live；wrangler.toml 綁定 DB/CACHE/ROOM 並區分 default/staging/production；Queues/R2 標 BLOCKED（free plan）。deploy --env staging --dry-run 綠，並 live 部署 staging | 驗收全過：dry-run 綁定正確；live https://wikirace-api-staging.ch3ohchun.workers.dev /health=200 {"ok":true}、/nope=404
 - 2026-11-21 | PHASE-0-VERIFY | PASS | 獨立 general-purpose subagent 複查：pnpm run ci 全綠（52 tests）、staging dry-run 三綁定、protocol 17 訊息齊全對照 §6.3、RoomDO 兩 client 測試確實斷言雙方、sanitizer/mock 無真網路、無 skip/弱化測試、Queues/R2 確為 free plan 合法限制。零 issue
 - 2026-11-21 | T1.1 | @wikirace/game-core 純函式規則引擎：LinkSnapshot 合法導航、applyMove/replay 步數（回頭+1、refresh/reconnect+0、redirect 單步、actionId 冪等）、compareResults/rankPlayers 勝負（步數→耗時→伺服器時間、draw/dnf）+ leaderboard 排序、timing 60s 窗/10min 上限 | 驗收全過：typecheck 綠、test 26/26。§10.1 核心項（合法連結/步數/重複事件/勝負/排行榜排序）已涵蓋；日期時區→T2.1、Ghost 重播→T3.4、redirect→T0.6（已）
+- 2026-11-21 | T1.2 | D1 migration 0001：PRD §7 全 11 表 + 唯一鍵（challenge_localizations(challenge_id,wiki_language)、navigation_events(match_id,user_id,action_id)、match_players PK(match_id,user_id)、daily_results(challenge_id,wiki_language,user_id)、sessions token_hash、rooms invite）+ 索引。vitest 用 readD1Migrations/applyD1Migrations 套 schema | 驗收全過：wrangler d1 migrations apply --local 成功（23 cmds）、typecheck/lint 綠、api test 10/10（含 6 schema/unique）
