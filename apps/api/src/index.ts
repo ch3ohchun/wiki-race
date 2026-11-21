@@ -1,15 +1,18 @@
-import { WikipediaClient, normalizeTitle } from "@wikirace/wikipedia";
+import { WikipediaClient } from "@wikirace/wikipedia";
 import { isEventType, recordEvent } from "./analytics";
 import { handleArticle, retryingFetch } from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
+import { pickTwoDistinct, poolFor } from "./content";
+import { getDailyLeaderboard, getDailyPath, isChallengeEnded } from "./daily";
 import {
-  getDailyChallenge,
-  getDailyLeaderboard,
-  getDailyPath,
-  isChallengeEnded,
-} from "./daily";
+  LIVE_RULESET_VERSION,
+  ensureDailyChallenge,
+  makeLiveClient,
+  resolvePair,
+  resolveTitle,
+} from "./live";
 import type { Env } from "./env";
 import { findGhost } from "./ghost";
 import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
@@ -204,16 +207,22 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
   if (targetTitle === null) {
     return Response.json({ error: "unsupported_language", language }, { status: 404 });
   }
-  const startPageId = Number(url.searchParams.get("start"));
-  if (!Number.isInteger(startPageId) || startPageId <= 0) {
-    return Response.json({ error: "start_required" }, { status: 400 });
+  const client = makeLiveClient(language);
+
+  // Free start: an explicit ?start page id, else a random real article from the pool.
+  const startTitle = poolFor(language)[Math.floor(Math.random() * poolFor(language).length)]!;
+  const explicitStart = Number(url.searchParams.get("start"));
+  const startPageId =
+    Number.isInteger(explicitStart) && explicitStart > 0
+      ? explicitStart
+      : await resolveTitle(client, startTitle);
+  if (startPageId === null) {
+    return Response.json({ error: "start_unavailable", language }, { status: 503 });
   }
 
-  // Resolve the Politics title → page id; a missing article disables the mode.
-  const client = new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) });
-  const resolved = await client.resolveTitles([targetTitle]);
-  const targetPageId = resolved.get(normalizeTitle(targetTitle));
-  if (targetPageId === undefined) {
+  // Fixed target = the language's Politics article; a missing one disables the mode.
+  const targetPageId = await resolveTitle(client, targetTitle);
+  if (targetPageId === null) {
     return Response.json({ error: "politics_unavailable", language }, { status: 404 });
   }
 
@@ -236,7 +245,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
     }),
   );
   const data = (await res.json()) as Record<string, unknown>;
-  return Response.json({ roomId, mode: "politics", ...data });
+  return Response.json({ roomId, mode: "politics", targetTitle, ...data });
 }
 
 /** POST /api/daily/start — start a live solo-style match on today's challenge. */
@@ -248,7 +257,7 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const language = url.searchParams.get("lang") ?? "en";
   const date = new Date().toISOString().slice(0, 10);
-  const challenge = await getDailyChallenge(env, date, language);
+  const challenge = await ensureDailyChallenge(env, date, language);
   if (challenge === null) {
     return Response.json({ error: "unavailable", date, language }, { status: 404 });
   }
@@ -289,7 +298,47 @@ async function handleSoloStart(request: Request, env: Env): Promise<Response> {
   return Response.json({ roomId, ...data });
 }
 
-/** POST /api/solo/:roomId/navigate — validate one solo move server-side. */
+/** POST /api/solo/live — start a single-player live match on two random real articles. */
+async function handleSoloLiveStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const language = new URL(request.url).searchParams.get("lang") ?? "en";
+  const [startTitle, targetTitle] = pickTwoDistinct(poolFor(language), Math.random);
+  const pair = await resolvePair(makeLiveClient(language), startTitle, targetTitle);
+  if (pair === null) {
+    return Response.json({ error: "content_unavailable", language }, { status: 503 });
+  }
+
+  const roomId = crypto.randomUUID();
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/live/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        userId: user.id,
+        displayName: user.displayName,
+        challenge: {
+          challengeId: null,
+          startPageId: pair.startPageId,
+          targetPageId: pair.targetPageId,
+          wikiLanguage: language,
+          rulesetVersion: LIVE_RULESET_VERSION,
+        },
+      }),
+    }),
+  );
+  const data = (await res.json()) as Record<string, unknown>;
+  return Response.json({ roomId, mode: "solo", startTitle, targetTitle, ...data });
+}
+
+/**
+ * POST /api/solo/:roomId/navigate — validate one live move server-side. Shared
+ * by all single-player modes (solo/daily/politics). The client sends the clicked
+ * link's `toTitle` (+ `lang`); the server resolves it to a page id so the client
+ * never has to. An explicit `toPageId` is still accepted (e.g. puzzle solo).
+ */
 async function handleSoloNavigate(request: Request, env: Env, roomId: string): Promise<Response> {
   const user = await resolveSession(env, request, Date.now());
   if (user === null) {
@@ -299,7 +348,19 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
     actionId?: string;
     fromPageId?: number;
     toPageId?: number;
+    toTitle?: string;
+    lang?: string;
   };
+
+  let toPageId = body.toPageId;
+  if (toPageId === undefined && typeof body.toTitle === "string") {
+    const resolved = await resolveTitle(makeLiveClient(body.lang ?? "en"), body.toTitle);
+    if (resolved === null) {
+      return Response.json({ error: "unresolved_link", title: body.toTitle }, { status: 400 });
+    }
+    toPageId = resolved;
+  }
+
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/navigate`, {
@@ -308,7 +369,7 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
         userId: user.id,
         actionId: body.actionId ?? crypto.randomUUID(),
         fromPageId: body.fromPageId,
-        toPageId: body.toPageId,
+        toPageId,
       }),
     }),
   );
@@ -352,7 +413,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/daily") {
       const language = url.searchParams.get("lang") ?? "en";
       const utcDate = new Date().toISOString().slice(0, 10);
-      const challenge = await getDailyChallenge(env, utcDate, language);
+      const challenge = await ensureDailyChallenge(env, utcDate, language);
       if (challenge === null) {
         return Response.json({ available: false, date: utcDate, language });
       }
@@ -415,6 +476,10 @@ export default {
       return handlePoliticsStart(request, env);
     }
 
+    if (request.method === "POST" && url.pathname === "/api/solo/live") {
+      return handleSoloLiveStart(request, env);
+    }
+
     if (request.method === "POST" && url.pathname === "/api/solo") {
       return handleSoloStart(request, env);
     }
@@ -443,8 +508,8 @@ export default {
 
     const articleMatch = ARTICLE.exec(url.pathname);
     if (request.method === "GET" && articleMatch) {
-      return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u) =>
-        fetch(u),
+      return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u, init) =>
+        fetch(u, init),
       );
     }
 
