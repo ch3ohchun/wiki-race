@@ -121,6 +121,9 @@ function serialize(node: Node): string {
  * subset of article markup. Prevents XSS in externally-sourced Wikipedia HTML.
  */
 export function sanitizeHtml(html: string): string {
-  const root = parse(html, { comment: false });
+  // The REST `with_html` payload starts with a `<!DOCTYPE html>` declaration,
+  // which the parser surfaces as text and would render literally — drop it.
+  const withoutDoctype = html.replace(/<!DOCTYPE[^>]*>/gi, "");
+  const root = parse(withoutDoctype, { comment: false });
   return root.childNodes.map(serialize).join("");
 }

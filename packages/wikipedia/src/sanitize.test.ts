@@ -42,4 +42,10 @@ describe("sanitizeHtml", () => {
     const html = sanitizeHtml("<p>1 &lt; 2 &amp; 3 &gt; 0</p>");
     expect(html).toBe("<p>1 &lt; 2 &amp; 3 &gt; 0</p>");
   });
+
+  it("strips the leading <!DOCTYPE html> from REST with_html payloads", () => {
+    const html = sanitizeHtml('<!DOCTYPE html>\n<section><p>Body</p></section>');
+    expect(html).not.toContain("DOCTYPE");
+    expect(html).toContain("<section><p>Body</p></section>");
+  });
 });
