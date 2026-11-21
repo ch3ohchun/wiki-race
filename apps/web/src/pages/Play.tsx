@@ -1,7 +1,7 @@
 import { type ShareCardData, formatElapsed } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ApiError,
   type LiveMode,
@@ -14,10 +14,6 @@ import {
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { shareResultCard } from "../share/card-image";
-
-// The live modes play on English Wikipedia (reliable title resolution). The UI
-// locale is independent and can still be zh-TW.
-const WIKI_LANGUAGE = "en";
 
 export interface PlayDeps {
   ensureSession: typeof apiEnsureSession;
@@ -39,6 +35,9 @@ type Phase = "loading" | "playing" | "finished" | "error";
 
 export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: PlayDeps }) {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  // The Wikipedia content language (?wiki=en|zh), independent of the UI locale.
+  const wikiLanguage = searchParams.get("wiki") ?? "en";
   const [phase, setPhase] = useState<Phase>("loading");
   const [match, setMatch] = useState<StartResult | null>(null);
   const [article, setArticle] = useState<Article | null>(null);
@@ -54,7 +53,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     void (async () => {
       try {
         await deps.ensureSession();
-        const started = await deps.startMatch(mode, WIKI_LANGUAGE);
+        const started = await deps.startMatch(mode, wikiLanguage);
         const first = await deps.getArticle(started.wikiLanguage, started.startPageId);
         const target =
           started.targetTitle ??
@@ -76,7 +75,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     return () => {
       cancelled = true;
     };
-  }, [mode, deps]);
+  }, [mode, wikiLanguage, deps]);
 
   useEffect(() => {
     if (phase !== "playing") return;
@@ -156,7 +155,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
             {t("play.share")}
           </button>
           <Link
-            to={`/${mode}`}
+            to={`/${mode}?wiki=${wikiLanguage}`}
             reloadDocument
             className="rounded-lg border border-gray-300 px-4 py-2"
           >

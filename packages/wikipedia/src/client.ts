@@ -195,7 +195,9 @@ export class WikipediaClient {
 
   private resolveUrl(titles: string[]): string {
     const joined = titles.map((t) => t.replace(/ /g, "_")).join("|");
-    return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&titles=${encodeURIComponent(joined)}`;
+    // redirects=1 resolves redirect titles (e.g. zh traditional→simplified) to
+    // their canonical article, so start/target/link ids are always canonical.
+    return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&titles=${encodeURIComponent(joined)}`;
   }
 
   /**
@@ -210,12 +212,32 @@ export class WikipediaClient {
         throw new WikipediaError(`Title resolution failed (${response.status})`);
       }
       const data = (await response.json()) as {
-        query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
+        query?: {
+          pages?: Array<{ pageid?: number; title: string; missing?: boolean }>;
+          redirects?: Array<{ from: string; to: string }>;
+          normalized?: Array<{ from: string; to: string }>;
+        };
       };
+      // Chain each requested title through normalization + redirects to the
+      // canonical page title, then to its id. All keyed by normalizeTitle.
+      const norm = new Map(
+        (data.query?.normalized ?? []).map((n) => [normalizeTitle(n.from), normalizeTitle(n.to)]),
+      );
+      const redirect = new Map(
+        (data.query?.redirects ?? []).map((r) => [normalizeTitle(r.from), normalizeTitle(r.to)]),
+      );
+      const titleToId = new Map<string, number>();
       for (const page of data.query?.pages ?? []) {
         if (page.pageid !== undefined && page.missing !== true) {
-          map.set(normalizeTitle(page.title), page.pageid);
+          titleToId.set(normalizeTitle(page.title), page.pageid);
         }
+      }
+      for (const requested of chunk) {
+        let key = normalizeTitle(requested);
+        key = norm.get(key) ?? key;
+        key = redirect.get(key) ?? key;
+        const id = titleToId.get(key);
+        if (id !== undefined) map.set(normalizeTitle(requested), id);
       }
     }
     return map;

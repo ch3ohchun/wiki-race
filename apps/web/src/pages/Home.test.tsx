@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { Home } from "./Home";
@@ -12,32 +12,37 @@ function renderHome() {
 }
 
 describe("Home", () => {
-  it("renders the five game modes (default English)", () => {
+  it("renders the three single-player modes (default English)", () => {
     renderHome();
-    for (const label of [
-      "Daily Challenge",
-      "Friend Battle",
-      "Quick Match",
-      "Solo Challenge",
-      "All Roads Lead to Politics",
-    ]) {
+    for (const label of ["Daily Challenge", "Solo Challenge", "All Roads Lead to Politics"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
 
-  it("links the politics mode to its route", () => {
+  it("no longer offers the multiplayer modes", () => {
+    renderHome();
+    expect(screen.queryByText("Friend Battle")).toBeNull();
+    expect(screen.queryByText("Quick Match")).toBeNull();
+  });
+
+  it("links a mode to its route carrying the selected Wikipedia language", () => {
     renderHome();
     expect(screen.getByText("All Roads Lead to Politics").closest("a")).toHaveAttribute(
       "href",
-      "/politics",
+      "/politics?wiki=en",
     );
+    // Switch the Wikipedia content language → links carry wiki=zh.
+    const wikiNav = screen.getByRole("navigation", { name: "Wikipedia" });
+    fireEvent.click(within(wikiNav).getByText("中文"));
+    expect(screen.getByText("Solo Challenge").closest("a")).toHaveAttribute("href", "/solo?wiki=zh");
   });
 
-  it("switches the whole UI to zh-TW with no hardcoded English left", async () => {
+  it("switches the UI locale to zh-TW with no hardcoded English left in the mode cards", async () => {
     renderHome();
-    fireEvent.click(screen.getByText("中文"));
+    const uiNav = screen.getByRole("navigation", { name: "Language" });
+    fireEvent.click(within(uiNav).getByText("中文"));
 
-    for (const label of ["每日挑戰", "好友對戰", "快速配對", "單人挑戰", "條條大路通政治"]) {
+    for (const label of ["每日挑戰", "單人挑戰", "條條大路通政治"]) {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText("Daily Challenge")).toBeNull();

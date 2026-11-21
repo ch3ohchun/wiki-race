@@ -119,6 +119,24 @@ describe("title → page id resolution", () => {
     expect(calls.some((c) => c.url.includes("/page/by-id/"))).toBe(false);
   });
 
+  it("resolveTitles follows redirects to the canonical page id (zh traditional→simplified)", async () => {
+    const fetchFn = async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          query: {
+            redirects: [{ from: "哲學", to: "哲学" }],
+            pages: [{ pageid: 999, title: "哲学" }],
+          },
+        }),
+        text: async () => "",
+      }) as unknown as import("./client").WikiHttpResponse;
+    const client = new WikipediaClient({ language: "zh", fetch: fetchFn });
+    const map = await client.resolveTitles(["哲學"]);
+    expect(map.get("哲學")).toBe(999); // requested title → canonical id
+  });
+
   it("resolvePageIds maps ids to titles and skips missing ones", async () => {
     const client = createMockClient("en");
     const map = await client.resolvePageIds([200, 999999]);
