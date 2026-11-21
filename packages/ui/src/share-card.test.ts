@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CARD_DIMENSIONS, type ShareCardData, renderShareCardSvg } from "./share-card";
+import {
+  CARD_DIMENSIONS,
+  type ShareCardData,
+  cardPathItems,
+  renderShareCardSvg,
+} from "./share-card";
 
 const base: ShareCardData = {
   brand: "WikiRace",
@@ -47,18 +52,22 @@ describe("renderShareCardSvg", () => {
     expect(svg).not.toContain("<b>");
   });
 
-  it("renders the visited path on the card when provided", () => {
+  it("renders the visited path as a vertical list on the card", () => {
     const svg = renderShareCardSvg({ ...base, path: ["Philosophy", "Logic", "Politics"] }, "square");
-    expect(svg).toContain("Philosophy → Logic → Politics");
+    expect(svg).toContain(">Path<");
+    expect(svg).toContain("Logic"); // a path-only step (not the start/target)
   });
 
-  it("omits the path line (no arrow) when no path is given", () => {
-    expect(renderShareCardSvg(base, "square")).not.toContain("→");
+  it("omits the path label when no path is given", () => {
+    expect(renderShareCardSvg(base, "square")).not.toContain(">Path<");
   });
 
-  it("collapses a long path to start → … → end", () => {
-    const long = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "A Very Long Title Here"];
-    const svg = renderShareCardSvg({ ...base, path: long }, "square");
-    expect(svg).toContain("Alpha → … → A Very Long Title Here");
+  it("cardPathItems keeps the whole path when it fits", () => {
+    expect(cardPathItems(["A", "B", "C"], 10)).toEqual(["A", "B", "C"]);
+  });
+
+  it("cardPathItems keeps every 3rd step (capped) when the path is too long", () => {
+    const path = Array.from({ length: 20 }, (_, i) => `P${i + 1}`); // P1..P20
+    expect(cardPathItems(path, 4)).toEqual(["P3", "P6", "P9", "P12"]);
   });
 });

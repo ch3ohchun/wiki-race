@@ -32,11 +32,18 @@ export interface ShareCardData {
   path?: string[];
 }
 
-/** One-line path for the card; long paths collapse the middle. */
-export function formatCardPath(path: string[]): string {
-  const joined = path.join(" → ");
-  if (joined.length <= 56 || path.length < 3) return joined;
-  return `${path[0]} → … → ${path[path.length - 1]}`;
+/**
+ * Path items to show on the card. If the path is longer than what fits, keep
+ * only every 3rd step (3rd, 6th, 9th, 12th …) and then cap at the max.
+ */
+export function cardPathItems(path: string[], maxItems: number): string[] {
+  if (path.length <= maxItems) return path;
+  const everyThird = path.filter((_, i) => (i + 1) % 3 === 0);
+  return everyThird.slice(0, maxItems);
+}
+
+function truncateTitle(title: string, max: number): string {
+  return title.length > max ? `${title.slice(0, max - 1)}…` : title;
 }
 
 const XML_ESCAPES: Record<string, string> = {
@@ -66,25 +73,39 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
   const percentileLine =
     data.percentile === null
       ? ""
-      : `<text x="80" y="${height - 220}" font-size="36" fill="#3366cc" ${font}>Top ${data.percentile}%</text>`;
-  const pathLine =
-    data.path !== undefined && data.path.length > 0
-      ? `<text x="80" y="${height - 160}" font-size="30" fill="#64748b" ${font}>${escapeXml(formatCardPath(data.path))}</text>`
-      : "";
+      : `<text x="80" y="${height - 160}" font-size="36" fill="#3366cc" ${font}>Top ${data.percentile}%</text>`;
+
+  // Path: a vertical list down the right side; long paths keep every 3rd step.
+  const xRight = Math.round(width * 0.56);
+  const pathTop = 200;
+  const pathLineHeight = 44;
+  const maxPathItems = Math.max(1, Math.floor((height - pathTop - 120) / pathLineHeight));
+  const items =
+    data.path !== undefined && data.path.length > 0 ? cardPathItems(data.path, maxPathItems) : [];
+  const pathSvg =
+    items.length === 0
+      ? ""
+      : `<text x="${xRight}" y="${pathTop - 40}" font-size="28" fill="#94a3b8" ${font}>Path</text>` +
+        items
+          .map(
+            (title, i) =>
+              `<text x="${xRight}" y="${pathTop + i * pathLineHeight}" font-size="28" fill="#334155" ${font}>${escapeXml(truncateTitle(title, 20))}</text>`,
+          )
+          .join("\n  ");
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <rect width="100%" height="100%" fill="#ffffff"/>
   <rect x="18" y="18" width="${width - 36}" height="${height - 36}" rx="28" fill="none" stroke="#e2e8f0" stroke-width="4"/>
   <text x="80" y="150" font-size="64" font-weight="bold" fill="#0f172a" ${font}>${escapeXml(data.brand)}</text>
   <text x="80" y="212" font-size="34" fill="#64748b" ${font}>${escapeXml(data.challengeNumber)}</text>
-  <line x1="80" y1="250" x2="${width - 80}" y2="250" stroke="#e2e8f0" stroke-width="2"/>
-  <text x="80" y="346" font-size="48" fill="#0f172a" ${font}>${escapeXml(data.startTitle)}</text>
-  <text x="80" y="404" font-size="38" fill="#94a3b8" ${font}>to</text>
-  <text x="80" y="468" font-size="48" font-weight="bold" fill="#0f172a" ${font}>${escapeXml(data.targetTitle)}</text>
-  <text x="80" y="${height - 340}" font-size="40" fill="#334155" ${font}>${escapeXml(nickname)}</text>
-  <text x="80" y="${height - 280}" font-size="56" font-weight="bold" fill="#0f172a" ${font}>${data.steps} steps · ${formatElapsed(data.elapsedMs)}</text>
+  <line x1="80" y1="250" x2="${xRight - 40}" y2="250" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="80" y="346" font-size="44" fill="#0f172a" ${font}>${escapeXml(truncateTitle(data.startTitle, 18))}</text>
+  <text x="80" y="402" font-size="36" fill="#94a3b8" ${font}>to</text>
+  <text x="80" y="462" font-size="44" font-weight="bold" fill="#0f172a" ${font}>${escapeXml(truncateTitle(data.targetTitle, 18))}</text>
+  <text x="80" y="${height - 280}" font-size="38" fill="#334155" ${font}>${escapeXml(nickname)}</text>
+  <text x="80" y="${height - 220}" font-size="52" font-weight="bold" fill="#0f172a" ${font}>${data.steps} steps · ${formatElapsed(data.elapsedMs)}</text>
   ${percentileLine}
-  ${pathLine}
+  ${pathSvg}
   <text x="80" y="${height - 90}" font-size="30" fill="#94a3b8" ${font}>${escapeXml(data.challengeUrl)}</text>
 </svg>`;
 }

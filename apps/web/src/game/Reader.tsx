@@ -50,6 +50,16 @@ export function Reader({
     }
   }, [article.html, legalLinks]);
 
+  // Jump back to the top when the article changes, so a link clicked far down
+  // the page visibly lands on the new article (not mid-scroll).
+  useEffect(() => {
+    try {
+      window.scrollTo(0, 0);
+    } catch {
+      // jsdom / no window
+    }
+  }, [article.pageId]);
+
   function handleClick(event: MouseEvent<HTMLElement>) {
     const anchor = (event.target as HTMLElement).closest("a");
     if (anchor === null) return;
@@ -69,19 +79,20 @@ export function Reader({
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
-      <header className="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-gray-300 bg-white/95 py-2 text-sm backdrop-blur">
-        <span data-testid="reader-steps">
-          {t("play.steps")} <strong>{steps}</strong>
-        </span>
-        <span data-testid="reader-target">
-          {t("play.target")}: <strong>{targetTitle}</strong>
-        </span>
-        <span data-testid="reader-timer" className="tabular-nums">
-          {formatElapsed(elapsedMs)}
-        </span>
-      </header>
-
-      <div className="mb-3 h-[3px]">{loading && <div className="wiki-loading" />}</div>
+      <div className="sticky top-0 z-10 mb-4 bg-white/95 backdrop-blur">
+        <header className="flex items-center justify-between border-b border-gray-300 py-2 text-sm">
+          <span data-testid="reader-steps">
+            {t("play.steps")} <strong>{steps}</strong>
+          </span>
+          <span data-testid="reader-target">
+            {t("play.target")}: <strong>{targetTitle}</strong>
+          </span>
+          <span data-testid="reader-timer" className="tabular-nums">
+            {formatElapsed(elapsedMs)}
+          </span>
+        </header>
+        <div className="h-[3px]">{loading && <div className="wiki-loading" />}</div>
+      </div>
 
       <h1 className="wiki-title">{article.title}</h1>
 
