@@ -1,7 +1,12 @@
 import { env } from "cloudflare:test";
 import { type FetchLike, createMockFetch } from "@wikirace/wikipedia";
 import { describe, expect, it } from "vitest";
-import { type ArticleResponseBody, handleArticle } from "../src/article-proxy";
+import {
+  type ArticleResponseBody,
+  handleArticle,
+  isSupportedLanguage,
+  retryingFetch,
+} from "../src/article-proxy";
 
 async function body(res: Response): Promise<ArticleResponseBody> {
   return (await res.json()) as ArticleResponseBody;
@@ -67,5 +72,68 @@ describe("article proxy — GET /api/article/:lang/:pageId", () => {
     const second = await handleArticle(env, "en", 100, noUpstream);
     expect(second.status).toBe(200);
     expect(second.headers.get("X-Cache")).toBe("HIT");
+  });
+
+  it("still serves the article when the KV cache write fails", async () => {
+    const failingKv = {
+      get: async () => null,
+      put: async () => {
+        throw new Error("KV put() limit exceeded for the day.");
+      },
+    } as unknown as KVNamespace;
+    const res = await handleArticle({ ...env, CACHE: failingKv }, "en", 200, createMockFetch());
+    expect(res.status).toBe(200);
+    expect((await body(res)).title).toBe("Science");
+  });
+
+  it("still serves the article when the KV cache read fails", async () => {
+    const failingKv = {
+      get: async () => {
+        throw new Error("KV get() failed");
+      },
+      put: async () => undefined,
+    } as unknown as KVNamespace;
+    const res = await handleArticle({ ...env, CACHE: failingKv }, "en", 200, createMockFetch());
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("retryingFetch backoff", () => {
+  it("waits between retries, honoring a capped Retry-After", async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const base: FetchLike = async () => {
+      calls += 1;
+      return {
+        status: 429,
+        ok: false,
+        headers: { get: (n: string) => (n === "retry-after" && calls === 1 ? "60" : null) },
+        json: async () => ({}),
+        text: async () => "",
+      } as unknown as Awaited<ReturnType<FetchLike>>;
+    };
+    const res = await retryingFetch(base, 3, async (ms) => {
+      waits.push(ms);
+    })("https://x");
+    expect(res.status).toBe(429);
+    expect(calls).toBe(3);
+    // two waits (none after the last attempt): Retry-After 60s capped at 2s, then exponential 400ms
+    expect(waits).toEqual([2000, 400]);
+  });
+
+  it("does not wait when the first attempt succeeds", async () => {
+    const waits: number[] = [];
+    const base: FetchLike = async () => ({ status: 200, ok: true, json: async () => ({}), text: async () => "" });
+    await retryingFetch(base, 3, async (ms) => {
+      waits.push(ms);
+    })("https://x");
+    expect(waits).toEqual([]);
+  });
+});
+
+describe("language allowlist", () => {
+  it("accepts the served editions and rejects arbitrary ones", () => {
+    for (const l of ["en", "zh-tw", "zh-CN", "ja", "de"]) expect(isSupportedLanguage(l)).toBe(true);
+    for (const l of ["xx", "simple-wiki", "meta", "commons"]) expect(isSupportedLanguage(l)).toBe(false);
   });
 });

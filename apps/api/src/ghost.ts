@@ -12,6 +12,8 @@ interface GhostPathData {
   steps: GhostStep[];
 }
 
+const GHOST_TTL_SECONDS = 30 * 24 * 60 * 60;
+
 export type GhostVisibility = "public" | "official" | "private";
 
 export interface RecordGhostParams {
@@ -51,7 +53,9 @@ export async function recordGhost(
     targetPageId: params.targetPageId,
     steps: params.path,
   };
-  await env.CACHE.put(pathDataKey, JSON.stringify(pathData));
+  // Ghost paths are only useful while someone replays the same start→target pair;
+  // expire them so KV storage doesn't grow with every finished game.
+  await env.CACHE.put(pathDataKey, JSON.stringify(pathData), { expirationTtl: GHOST_TTL_SECONDS });
 
   await env.DB.prepare(
     "INSERT INTO ghost_records (id, source_match_id, wiki_language, start_page_id, target_page_id, ruleset_version, path_data_key, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?)",

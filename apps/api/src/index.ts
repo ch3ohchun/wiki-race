@@ -1,6 +1,6 @@
 import { WikipediaClient } from "@wikirace/wikipedia";
 import { isEventType, recordEvent } from "./analytics";
-import { handleArticle, retryingFetch } from "./article-proxy";
+import { handleArticle, isSupportedLanguage, retryingFetch } from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
@@ -409,12 +409,19 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
 
   // Bundle the next article in the same response to save a round-trip.
   if (ack.type === "NAVIGATION_ACK" && ack.payload?.currentPageId !== undefined) {
-    const articleRes = await handleArticle(env, body.lang ?? "en", ack.payload.currentPageId, (u, init) =>
-      fetch(u, init),
-    );
-    if (articleRes.ok) {
-      const article = await articleRes.json();
-      return Response.json({ ...ack, article });
+    // The move is already committed in the room, so a failure to bundle the next
+    // article must never turn the ACK into an error — the client fetches it itself.
+    try {
+      const lang = isSupportedLanguage(body.lang ?? "en") ? (body.lang ?? "en") : "en";
+      const articleRes = await handleArticle(env, lang, ack.payload.currentPageId, (u, init) =>
+        fetch(u, init),
+      );
+      if (articleRes.ok) {
+        const article = await articleRes.json();
+        return Response.json({ ...ack, article });
+      }
+    } catch {
+      // fall through to the bare ACK
     }
   }
   return Response.json(ack, { status: res.status });
@@ -568,6 +575,9 @@ export default {
 
     const articleMatch = ARTICLE.exec(url.pathname);
     if (request.method === "GET" && articleMatch) {
+      if (!isSupportedLanguage(articleMatch[1]!)) {
+        return Response.json({ error: "unsupported_language" }, { status: 404 });
+      }
       return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u, init) =>
         fetch(u, init),
       );
@@ -579,6 +589,9 @@ export default {
     const prefetchMatch = PREFETCH.exec(url.pathname);
     if (request.method === "GET" && prefetchMatch) {
       const lang = prefetchMatch[1]!.toLowerCase();
+      if (!isSupportedLanguage(lang)) {
+        return Response.json({ error: "unsupported_language" }, { status: 404 });
+      }
       let title: string;
       try {
         title = decodeURIComponent(prefetchMatch[2]!);

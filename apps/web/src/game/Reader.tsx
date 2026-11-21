@@ -29,7 +29,7 @@ export interface ReaderProps {
 }
 
 /** How many of a page's legal links to prefetch eagerly on render. */
-const EAGER_PREFETCH = 12;
+const EAGER_PREFETCH = 4;
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
