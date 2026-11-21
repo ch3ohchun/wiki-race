@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, ensureSession, getArticle, navigate, startMatch } from "./client";
+import {
+  ApiError,
+  ensureSession,
+  getArticle,
+  getSession,
+  matchJoin,
+  matchPoll,
+  navigate,
+  startMatch,
+} from "./client";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -79,5 +88,29 @@ describe("api client", () => {
 
   it("exposes ApiError for callers to branch on", () => {
     expect(new ApiError(503, "x")).toBeInstanceOf(Error);
+  });
+
+  it("getSession returns the user id and display name", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ user: { id: "u1", displayName: "Guest 7" } }));
+    const info = await getSession(fetchFn as unknown as typeof fetch);
+    expect(info).toEqual({ userId: "u1", displayName: "Guest 7" });
+  });
+
+  it("matchJoin posts to /api/match/join with the language and returns the result", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ status: "waiting", ticket: "t1" }));
+    const res = await matchJoin("zh-tw", fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/match/join?lang=zh-tw"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(res).toEqual({ status: "waiting", ticket: "t1" });
+  });
+
+  it("matchPoll posts the ticket to /api/match/poll", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ status: "matched", roomId: "r1" }));
+    const res = await matchPoll("t1", fetchFn as unknown as typeof fetch);
+    const init = (fetchFn.mock.calls[0] as unknown[])[1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({ ticket: "t1" });
+    expect(res).toEqual({ status: "matched", roomId: "r1" });
   });
 });

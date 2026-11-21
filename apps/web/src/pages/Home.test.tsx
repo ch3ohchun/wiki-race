@@ -12,17 +12,22 @@ function renderHome() {
 }
 
 describe("Home", () => {
-  it("renders the three single-player modes (default English)", () => {
+  it("renders the four modes (default English)", () => {
     renderHome();
-    for (const label of ["Daily Challenge", "Solo Challenge", "All Roads Lead to Politics"]) {
+    for (const label of [
+      "Daily Challenge",
+      "Quick Match",
+      "Solo Challenge",
+      "All Roads Lead to Politics",
+    ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
 
-  it("no longer offers the multiplayer modes", () => {
+  it("offers Quick Match but not the private Friend room", () => {
     renderHome();
+    expect(screen.getByText("Quick Match")).toBeInTheDocument();
     expect(screen.queryByText("Friend Battle")).toBeNull();
-    expect(screen.queryByText("Quick Match")).toBeNull();
   });
 
   it("links a mode to its route carrying the selected Wikipedia language", () => {
@@ -45,7 +50,7 @@ describe("Home", () => {
     const uiNav = screen.getByRole("navigation", { name: "Language" });
     fireEvent.click(within(uiNav).getByText("中文"));
 
-    for (const label of ["每日挑戰", "單人挑戰", "條條大路通政治"]) {
+    for (const label of ["每日挑戰", "快速配對", "單人挑戰", "條條大路通政治"]) {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText("Daily Challenge")).toBeNull();

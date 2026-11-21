@@ -49,6 +49,63 @@ export async function ensureSession(fetchFn: typeof fetch = fetch): Promise<void
   await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
 }
 
+export interface SessionInfo {
+  userId: string;
+  displayName: string;
+}
+
+/** Ensure a session and return the player's id + display name (for WS frames). */
+export async function getSession(fetchFn: typeof fetch = fetch): Promise<SessionInfo> {
+  const res = await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+  const data = (await res.json().catch(() => ({}))) as {
+    user?: { id?: string; displayName?: string };
+  };
+  return { userId: data.user?.id ?? "", displayName: data.user?.displayName ?? "Racer" };
+}
+
+export type MatchJoinResult =
+  | { status: "matched"; ticket: string; roomId: string }
+  | { status: "waiting"; ticket: string };
+
+export type MatchPollResult =
+  | { status: "matched"; roomId: string }
+  | { status: "waiting" }
+  | { status: "timeout"; fallback: string[] }
+  | { status: "expired" };
+
+export async function matchJoin(
+  language: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<MatchJoinResult> {
+  const res = await fetchFn(`${API_BASE}/api/match/join?lang=${encodeURIComponent(language)}`, {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  return (await res.json()) as MatchJoinResult;
+}
+
+export async function matchPoll(
+  ticket: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<MatchPollResult> {
+  const res = await fetchFn(`${API_BASE}/api/match/poll`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ticket }),
+  });
+  return (await res.json()) as MatchPollResult;
+}
+
+export async function matchCancel(ticket: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  await fetchFn(`${API_BASE}/api/match/cancel`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ticket }),
+  });
+}
+
 export async function startMatch(
   mode: LiveMode,
   language: string,

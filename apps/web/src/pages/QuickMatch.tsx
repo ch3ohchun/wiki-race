@@ -1,0 +1,280 @@
+import { formatElapsed } from "@wikirace/ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  getArticle as apiGetArticle,
+  getSession as apiGetSession,
+  matchCancel as apiMatchCancel,
+  matchJoin as apiMatchJoin,
+  matchPoll as apiMatchPoll,
+} from "../api/client";
+import { Reader } from "../game/Reader";
+import {
+  type PlayerSummary,
+  type ServerFrame,
+  buildFrame,
+  findOpponent,
+  findSelf,
+  roomSocketUrl,
+  uniqueRacerName,
+} from "../game/match-socket";
+import type { Article } from "../game/types";
+
+export interface QuickDeps {
+  getSession: typeof apiGetSession;
+  matchJoin: typeof apiMatchJoin;
+  matchPoll: typeof apiMatchPoll;
+  matchCancel: typeof apiMatchCancel;
+  getArticle: typeof apiGetArticle;
+  createSocket: (roomId: string) => WebSocket;
+}
+
+const defaultDeps: QuickDeps = {
+  getSession: apiGetSession,
+  matchJoin: apiMatchJoin,
+  matchPoll: apiMatchPoll,
+  matchCancel: apiMatchCancel,
+  getArticle: apiGetArticle,
+  createSocket: (roomId) => new WebSocket(roomSocketUrl(roomId)),
+};
+
+type Phase = "searching" | "timeout" | "playing" | "finished" | "error";
+const POLL_INTERVAL_MS = 1500;
+
+export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
+  const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const wikiLanguage = searchParams.get("wiki") ?? "en";
+
+  const [phase, setPhase] = useState<Phase>("searching");
+  const [article, setArticle] = useState<Article | null>(null);
+  const [targetTitle, setTargetTitle] = useState("");
+  const [mySteps, setMySteps] = useState(0);
+  const [oppSteps, setOppSteps] = useState(0);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [result, setResult] = useState<string>("draw");
+
+  const ws = useRef<WebSocket | null>(null);
+  const ticket = useRef<string | null>(null);
+  const userId = useRef("");
+  const myName = useRef("");
+  const myPlayerId = useRef<string | null>(null);
+  const oppPlayerId = useRef<string | null>(null);
+  const target = useRef<number | null>(null);
+  const startedAt = useRef(0);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelled = useRef(false);
+  const [restartKey, setRestartKey] = useState(0);
+
+  useEffect(() => {
+    if (phase !== "playing") return;
+    const id = setInterval(() => setElapsedMs(Date.now() - startedAt.current), 250);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  useEffect(() => {
+    cancelled.current = false;
+
+    function send(type: string, payload: unknown) {
+      ws.current?.send(buildFrame(type, userId.current, payload));
+    }
+
+    async function handleFrame(frame: ServerFrame) {
+      if (cancelled.current) return;
+      switch (frame.type) {
+        case "ROOM_SNAPSHOT": {
+          const players = (frame.payload.players as PlayerSummary[]) ?? [];
+          const self = findSelf(players, myName.current);
+          const opp = findOpponent(players, myName.current);
+          if (self) myPlayerId.current = self.playerId;
+          if (opp) {
+            oppPlayerId.current = opp.playerId;
+            setOppSteps(opp.steps);
+          }
+          break;
+        }
+        case "MATCH_STARTED": {
+          target.current = frame.payload.targetPageId as number;
+          startedAt.current = Date.now();
+          setPhase("playing");
+          const startPageId = frame.payload.startPageId as number;
+          const [first, targetArticle] = await Promise.all([
+            deps.getArticle(wikiLanguage, startPageId),
+            deps.getArticle(wikiLanguage, target.current),
+          ]);
+          if (cancelled.current) return;
+          setArticle(first);
+          setTargetTitle(targetArticle.title);
+          break;
+        }
+        case "NAVIGATION_ACK": {
+          setMySteps((frame.payload.steps as number) ?? 0);
+          const current = frame.payload.currentPageId as number;
+          if (current === target.current) return; // reached target; await MATCH_FINISHED
+          const next = await deps.getArticle(wikiLanguage, current);
+          if (!cancelled.current) setArticle(next);
+          break;
+        }
+        case "PLAYER_PROGRESS": {
+          if (frame.payload.playerId === oppPlayerId.current) {
+            setOppSteps((frame.payload.steps as number) ?? 0);
+          }
+          break;
+        }
+        case "MATCH_FINISHED": {
+          const results = (frame.payload.results as Array<{ playerId: string; result: string }>) ?? [];
+          const mine = results.find((r) => r.playerId === myPlayerId.current);
+          setResult(mine?.result ?? "draw");
+          setPhase("finished");
+          ws.current?.close();
+          break;
+        }
+      }
+    }
+
+    function connect(roomId: string) {
+      const socket = deps.createSocket(roomId);
+      ws.current = socket;
+      socket.addEventListener("open", () => {
+        send("JOIN_ROOM", { inviteCode: "", displayName: myName.current });
+        send("READY", { ready: true });
+      });
+      socket.addEventListener("message", (event) => {
+        void handleFrame(JSON.parse((event as MessageEvent).data as string) as ServerFrame);
+      });
+    }
+
+    function poll() {
+      pollTimer.current = setTimeout(async () => {
+        if (cancelled.current || ticket.current === null) return;
+        const r = await deps.matchPoll(ticket.current);
+        if (cancelled.current) return;
+        if (r.status === "matched") {
+          connect(r.roomId);
+        } else if (r.status === "timeout") {
+          setPhase("timeout");
+        } else if (r.status === "expired") {
+          void startSearch();
+        } else {
+          poll();
+        }
+      }, POLL_INTERVAL_MS);
+    }
+
+    async function startSearch() {
+      setPhase("searching");
+      const session = await deps.getSession();
+      if (cancelled.current) return;
+      userId.current = session.userId;
+      if (myName.current === "") myName.current = uniqueRacerName();
+      const join = await deps.matchJoin(wikiLanguage);
+      if (cancelled.current) return;
+      if (join.status === "matched") {
+        connect(join.roomId);
+      } else {
+        ticket.current = join.ticket;
+        poll();
+      }
+    }
+
+    void startSearch();
+
+    return () => {
+      cancelled.current = true;
+      if (pollTimer.current !== null) clearTimeout(pollTimer.current);
+      if (ticket.current !== null) void deps.matchCancel(ticket.current).catch(() => {});
+      ws.current?.close();
+    };
+  }, [deps, wikiLanguage, restartKey]);
+
+  function onNavigate(title: string) {
+    if (article === null) return;
+    ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
+  }
+
+  if (phase === "searching") {
+    return (
+      <Centered>
+        <p className="mb-4">{t("quick.searching")}</p>
+        <Link className="text-blue-600 underline" to="/">
+          {t("play.home")}
+        </Link>
+      </Centered>
+    );
+  }
+
+  if (phase === "timeout") {
+    return (
+      <Centered>
+        <p className="mb-4">{t("quick.timeout")}</p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              ticket.current = null;
+              setRestartKey((k) => k + 1);
+            }}
+            className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+          >
+            {t("quick.keepWaiting")}
+          </button>
+          <Link to={`/solo?wiki=${wikiLanguage}`} className="rounded-lg border border-gray-300 px-4 py-2">
+            {t("quick.switchSolo")}
+          </Link>
+        </div>
+      </Centered>
+    );
+  }
+
+  if (phase === "finished") {
+    const label = result === "win" ? t("quick.win") : result === "lose" ? t("quick.lose") : t("quick.draw");
+    return (
+      <Centered>
+        <h2 className="mb-2 text-2xl font-bold">{label}</h2>
+        <p className="mb-6 text-lg">
+          {t("quick.you")} {mySteps} · {t("quick.opponent")} {oppSteps} · {formatElapsed(elapsedMs)}
+        </p>
+        <div className="flex gap-3">
+          <Link to={`/quick?wiki=${wikiLanguage}`} reloadDocument className="rounded-lg bg-gray-900 px-4 py-2 text-white">
+            {t("play.again")}
+          </Link>
+          <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+            {t("play.home")}
+          </Link>
+        </div>
+      </Centered>
+    );
+  }
+
+  // playing
+  return (
+    <div>
+      <div className="flex items-center justify-between px-4 pt-3 text-sm">
+        <Link to="/" className="text-gray-500 hover:underline">
+          {t("play.back")}
+        </Link>
+        <span className="text-gray-600">
+          {t("quick.opponent")}: <strong>{oppSteps}</strong>
+        </span>
+      </div>
+      {article !== null && (
+        <Reader
+          article={article}
+          targetTitle={targetTitle}
+          steps={mySteps}
+          elapsedMs={elapsedMs}
+          onNavigate={onNavigate}
+        />
+      )}
+    </div>
+  );
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-4 py-12 text-center">
+      {children}
+    </main>
+  );
+}

@@ -3,10 +3,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
-const MODE_KEYS = ["daily", "solo", "politics"] as const;
+const MODE_KEYS = ["daily", "quick", "solo", "politics"] as const;
 
 const MODE_ROUTES: Record<(typeof MODE_KEYS)[number], string> = {
   daily: "/daily",
+  quick: "/quick",
   solo: "/solo",
   politics: "/politics",
 };

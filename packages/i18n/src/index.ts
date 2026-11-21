@@ -17,6 +17,7 @@ export const resources = {
       },
       modes: {
         daily: { title: "Daily Challenge", description: "One global start and target each day" },
+        quick: { title: "Quick Match", description: "Race a random opponent in real time" },
         solo: {
           title: "Solo Challenge",
           description: "Race between two random real articles",
@@ -25,6 +26,17 @@ export const resources = {
           title: "All Roads Lead to Politics",
           description: "Fixed target “Politics”, free start",
         },
+      },
+      quick: {
+        searching: "Finding an opponent…",
+        timeout: "No opponent found yet.",
+        keepWaiting: "Keep waiting",
+        switchSolo: "Play solo instead",
+        you: "You",
+        opponent: "Opponent",
+        win: "You won!",
+        lose: "You lost",
+        draw: "Draw",
       },
       play: {
         loading: "Starting your race…",
@@ -51,8 +63,20 @@ export const resources = {
       },
       modes: {
         daily: { title: "每日挑戰", description: "全球共同的每日起點與終點" },
+        quick: { title: "快速配對", description: "即時與隨機對手競賽" },
         solo: { title: "單人挑戰", description: "在兩篇隨機真實文章之間競賽" },
         politics: { title: "條條大路通政治", description: "固定終點「政治」，自由起點" },
+      },
+      quick: {
+        searching: "正在尋找對手…",
+        timeout: "目前還找不到對手。",
+        keepWaiting: "繼續等",
+        switchSolo: "改玩單人",
+        you: "你",
+        opponent: "對手",
+        win: "你贏了！",
+        lose: "你輸了",
+        draw: "平手",
       },
       play: {
         loading: "正在開始你的競賽…",

@@ -4,6 +4,7 @@ import { RouterProvider, createBrowserRouter } from "react-router-dom";
 import "./i18n";
 import { Home } from "./pages/Home";
 import { Play } from "./pages/Play";
+import { QuickMatch } from "./pages/QuickMatch";
 import "./index.css";
 
 const router = createBrowserRouter([
@@ -11,6 +12,7 @@ const router = createBrowserRouter([
   { path: "/solo", element: <Play mode="solo" /> },
   { path: "/daily", element: <Play mode="daily" /> },
   { path: "/politics", element: <Play mode="politics" /> },
+  { path: "/quick", element: <QuickMatch /> },
 ]);
 
 const rootElement = document.getElementById("root");
