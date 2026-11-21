@@ -199,7 +199,9 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       // The connection failed (e.g. the upgrade was rate-limited) or dropped
       // mid-race: show the error screen instead of "searching…" / a dead board.
       const onLost = () => {
-        if (!cancelled.current && !matchOver.current) setPhase("error");
+        // Only the live socket counts: a replaced/closed-by-us one may fire late.
+        if (ws.current !== socket || cancelled.current || matchOver.current) return;
+        setPhase("error");
       };
       socket.addEventListener("close", onLost);
       socket.addEventListener("error", onLost);
