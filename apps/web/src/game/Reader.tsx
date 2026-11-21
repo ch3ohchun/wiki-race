@@ -1,4 +1,5 @@
 import { type MouseEvent, useMemo } from "react";
+import "../styles/wiki-article.css";
 import type { Article } from "./types";
 import { normalizeWikiHref } from "./wiki-links";
 
@@ -39,8 +40,8 @@ export function Reader({ article, targetTitle, steps, elapsedMs, onNavigate }: R
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
-      <header className="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 text-sm">
+    <div className="mx-auto max-w-4xl px-4 py-6">
+      <header className="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-gray-300 bg-white/95 py-2 text-sm backdrop-blur">
         <span data-testid="reader-steps">
           步數 <strong>{steps}</strong>
         </span>
@@ -52,12 +53,12 @@ export function Reader({ article, targetTitle, steps, elapsedMs, onNavigate }: R
         </span>
       </header>
 
-      <h1 className="mb-4 text-2xl font-bold">{article.title}</h1>
+      <h1 className="wiki-title">{article.title}</h1>
 
       {/* article.html is sanitized server-side (@wikirace/wikipedia). */}
       <article
         data-testid="reader-article"
-        className="prose max-w-none"
+        className="wiki-article"
         onClick={handleClick}
         dangerouslySetInnerHTML={{ __html: article.html }}
       />

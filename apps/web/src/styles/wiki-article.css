@@ -1,0 +1,235 @@
+/*
+ * Approximate the Wikipedia (Vector) article look for the sanitized REST HTML.
+ * The sanitizer preserves class/id, so Wikipedia's own class names (.infobox,
+ * .thumb, .hatnote, .navbox, .wikitable, .reflist…) can be targeted directly.
+ * System fonts only (incl. CJK) — no external font loads.
+ */
+
+.wiki-article {
+  font-family:
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans",
+    "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: #202122;
+  word-wrap: break-word;
+}
+.wiki-article::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+/* Page title (rendered by the Reader just above the article body). */
+.wiki-title {
+  font-family: "Linux Libertine", Georgia, "Times New Roman", serif;
+  font-size: 1.9rem;
+  font-weight: normal;
+  line-height: 1.3;
+  margin: 0 0 0.2em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid #a2a9b1;
+}
+
+/* Links — Wikipedia blue. */
+.wiki-article a {
+  color: #3366cc;
+  text-decoration: none;
+}
+.wiki-article a:hover {
+  text-decoration: underline;
+}
+
+.wiki-article p {
+  margin: 0.5em 0 1em;
+}
+
+/* Section headings. */
+.wiki-article h2 {
+  font-family: "Linux Libertine", Georgia, "Times New Roman", serif;
+  font-size: 1.5rem;
+  font-weight: normal;
+  margin: 1em 0 0.3em;
+  padding-bottom: 0.17em;
+  border-bottom: 1px solid #a2a9b1;
+}
+.wiki-article h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0.9em 0 0.25em;
+}
+.wiki-article h4,
+.wiki-article h5,
+.wiki-article h6 {
+  font-weight: 700;
+  margin: 0.8em 0 0.2em;
+}
+
+.wiki-article ul,
+.wiki-article ol {
+  margin: 0.3em 0 1em 1.6em;
+}
+.wiki-article li {
+  margin-bottom: 0.1em;
+}
+.wiki-article dl {
+  margin: 0.4em 0;
+}
+.wiki-article dd {
+  margin-left: 1.6em;
+}
+
+.wiki-article img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Thumbnails / figures. */
+.wiki-article .thumb,
+.wiki-article figure {
+  margin: 0.5em 0 1.3em;
+}
+.wiki-article .thumbinner,
+.wiki-article figure {
+  display: table;
+  border: 1px solid #c8ccd1;
+  background: #f8f9fa;
+  padding: 3px;
+  font-size: 0.85rem;
+  text-align: center;
+  max-width: 100%;
+}
+.wiki-article .thumbcaption,
+.wiki-article figcaption {
+  display: table-caption;
+  caption-side: bottom;
+  padding: 4px 6px;
+  text-align: left;
+  color: #54595d;
+  line-height: 1.4;
+}
+.wiki-article .tright,
+.wiki-article .mw-halign-right {
+  float: right;
+  clear: right;
+  margin-left: 1.4em;
+}
+.wiki-article .tleft,
+.wiki-article .mw-halign-left {
+  float: left;
+  clear: left;
+  margin-right: 1.4em;
+}
+
+/* Infobox. */
+.wiki-article .infobox {
+  float: right;
+  clear: right;
+  width: 22em;
+  max-width: 60%;
+  margin: 0 0 1em 1.4em;
+  border: 1px solid #a2a9b1;
+  background: #f8f9fa;
+  padding: 3px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.wiki-article .infobox caption,
+.wiki-article .infobox-above,
+.wiki-article .infobox-title {
+  font-weight: 700;
+  font-size: 1.1em;
+  text-align: center;
+  padding: 5px 4px;
+}
+.wiki-article .infobox th,
+.wiki-article .infobox td {
+  padding: 3px 6px;
+  vertical-align: top;
+  text-align: left;
+}
+
+/* Hatnotes / disambiguation links. */
+.wiki-article .hatnote,
+.wiki-article .dablink {
+  font-style: italic;
+  color: #54595d;
+  padding-left: 1.6em;
+  margin-bottom: 0.5em;
+}
+
+/* Tables. */
+.wiki-article table.wikitable {
+  border-collapse: collapse;
+  margin: 1em 0;
+  background: #f8f9fa;
+  border: 1px solid #a2a9b1;
+  font-size: 0.9rem;
+}
+.wiki-article table.wikitable > * > tr > th {
+  background: #eaecf0;
+  font-weight: 700;
+}
+.wiki-article table.wikitable > * > tr > th,
+.wiki-article table.wikitable > * > tr > td {
+  border: 1px solid #a2a9b1;
+  padding: 0.3em 0.6em;
+}
+
+/* References. */
+.wiki-article .reflist,
+.wiki-article .references,
+.wiki-article ol.references {
+  font-size: 0.85rem;
+  color: #202122;
+}
+.wiki-article sup.reference {
+  font-size: 0.75em;
+}
+
+/* Navboxes — compact bordered box. */
+.wiki-article .navbox,
+.wiki-article .vertical-navbox {
+  clear: both;
+  margin: 1em 0;
+  border: 1px solid #a2a9b1;
+  background: #fdfdfd;
+  padding: 2px;
+  font-size: 0.82rem;
+}
+.wiki-article .navbox-title,
+.wiki-article .navbox th {
+  background: #ccf;
+  text-align: center;
+  font-weight: 700;
+  padding: 2px 4px;
+}
+
+.wiki-article blockquote {
+  margin: 1em 0;
+  padding: 0.2em 1em;
+  border-left: 3px solid #c8ccd1;
+  color: #54595d;
+}
+
+/* Hide edit-section links and print-only noise. */
+.wiki-article .mw-editsection,
+.wiki-article .noprint,
+.wiki-article .mw-empty-elt {
+  display: none;
+}
+
+/* Narrow screens: let boxes go full width instead of floating. */
+@media (max-width: 640px) {
+  .wiki-article .infobox,
+  .wiki-article .thumb,
+  .wiki-article .tright,
+  .wiki-article .tleft,
+  .wiki-article .mw-halign-right,
+  .wiki-article .mw-halign-left {
+    float: none;
+    width: auto;
+    max-width: 100%;
+    margin: 1em 0;
+  }
+}
