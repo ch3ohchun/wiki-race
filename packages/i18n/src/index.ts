@@ -61,6 +61,9 @@ export const resources = {
         back: "← Home",
         comingSoon: "This mode is coming soon.",
       },
+      attribution: { prefix: "Content from Wikipedia:" },
+      disclaimer:
+        "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text and images are from Wikipedia, licensed under CC BY-SA 4.0.",
     },
   },
   "zh-TW": {
@@ -100,6 +103,9 @@ export const resources = {
         back: "← 回首頁",
         comingSoon: "這個模式即將推出。",
       },
+      attribution: { prefix: "內容取自維基百科：" },
+      disclaimer:
+        "WikiRace 是非官方的愛好者專案，與維基媒體基金會無關聯，亦未獲其背書。文章文字與圖片取自維基百科，採 CC BY-SA 4.0 授權。",
     },
   },
   "zh-CN": {
@@ -139,6 +145,9 @@ export const resources = {
         back: "← 回首页",
         comingSoon: "这个模式即将推出。",
       },
+      attribution: { prefix: "内容取自维基百科：" },
+      disclaimer:
+        "WikiRace 是非官方的爱好者项目，与维基媒体基金会无关联，亦未获其背书。文章文字与图片取自维基百科，采 CC BY-SA 4.0 授权。",
     },
   },
 } as const;

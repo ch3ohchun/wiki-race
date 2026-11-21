@@ -59,7 +59,7 @@ describe("Play (live single-player loop)", () => {
     );
 
     // First article rendered.
-    await screen.findByText("Start");
+    await screen.findByRole("heading", { name: "Start" });
     expect(deps.ensureSession).toHaveBeenCalled();
     expect(deps.startMatch).toHaveBeenCalledWith("solo", "en");
 

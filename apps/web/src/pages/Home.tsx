@@ -57,6 +57,10 @@ export function Home() {
           </li>
         ))}
       </ul>
+
+      <footer className="mt-12 border-t border-gray-200 pt-4 text-xs leading-relaxed text-gray-400">
+        {t("disclaimer")}
+      </footer>
     </main>
   );
 }

@@ -93,6 +93,33 @@ export function Reader({
         onClick={handleClick}
         dangerouslySetInnerHTML={{ __html: article.html }}
       />
+
+      {/* CC BY-SA attribution + source link (license compliance). */}
+      <footer
+        data-testid="reader-attribution"
+        className="mt-10 border-t border-gray-200 pt-3 text-xs text-gray-500"
+      >
+        {t("attribution.prefix")}{" "}
+        <a
+          href={`https://${article.language}.wikipedia.org/wiki/${encodeURIComponent(
+            article.title.replace(/ /g, "_"),
+          )}`}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="text-blue-700 underline"
+        >
+          {article.title}
+        </a>{" "}
+        ·{" "}
+        <a
+          href="https://creativecommons.org/licenses/by-sa/4.0/"
+          target="_blank"
+          rel="noreferrer noopener"
+          className="text-blue-700 underline"
+        >
+          CC BY-SA 4.0
+        </a>
+      </footer>
     </div>
   );
 }
