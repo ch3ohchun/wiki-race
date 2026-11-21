@@ -60,6 +60,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const [finalPath, setFinalPath] = useState<string[]>([]);
   const path = useRef<string[]>([]);
   const targetTitleRef = useRef("");
+  const pendingDisplay = useRef("");
 
   const ws = useRef<WebSocket | null>(null);
   const ticket = useRef<string | null>(null);
@@ -119,14 +120,15 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         case "NAVIGATION_ACK": {
           setMySteps((frame.payload.steps as number) ?? 0);
           const current = frame.payload.currentPageId as number;
+          // Record the page reached using the link's visible (display) text.
+          path.current = [...path.current, pendingDisplay.current || targetTitleRef.current];
           if (current === target.current) {
-            setFinalPath([...path.current, targetTitleRef.current]);
+            setFinalPath([...path.current]);
             setNavigating(false);
             return; // reached target; await MATCH_FINISHED
           }
           const next = await deps.getArticle(wikiLanguage, current);
           if (!cancelled.current) {
-            path.current = [...path.current, next.title];
             setArticle(next);
             setNavigating(false);
           }
@@ -204,9 +206,10 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
     };
   }, [deps, wikiLanguage, restartKey]);
 
-  function onNavigate(title: string) {
+  function onNavigate(title: string, displayTitle: string) {
     if (article === null || navigating) return;
     setNavigating(true);
+    pendingDisplay.current = displayTitle;
     ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
   }
 

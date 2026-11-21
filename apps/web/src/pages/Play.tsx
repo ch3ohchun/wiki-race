@@ -13,7 +13,7 @@ import {
 } from "../api/client";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
-import { getPlayerName } from "../lib/player";
+import { type BestRecord, getPlayerName, updateBest } from "../lib/player";
 import { ResultScreen } from "./ResultScreen";
 
 export interface PlayDeps {
@@ -46,6 +46,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [errorCode, setErrorCode] = useState("");
   const [navigating, setNavigating] = useState(false);
   const [finalPath, setFinalPath] = useState<string[]>([]);
+  const [bestResult, setBestResult] = useState<BestRecord | null>(null);
+  const [newBest, setNewBest] = useState(false);
   const startedAt = useRef(0);
   const path = useRef<string[]>([]);
 
@@ -87,7 +89,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }, [phase]);
 
   const onNavigate = useCallback(
-    async (title: string) => {
+    async (title: string, displayTitle: string) => {
       if (match === null || article === null || navigating) return;
       setNavigating(true);
       try {
@@ -101,21 +103,27 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         }
         setSteps(ack.payload.steps ?? steps);
         const current = ack.payload.currentPageId;
+        // Record the page reached using the link's visible (display-variant) text.
+        path.current = [...path.current, displayTitle];
         if (current === match.targetPageId) {
-          setElapsedMs(Date.now() - startedAt.current);
-          setFinalPath([...path.current, targetTitle]);
+          const elapsed = Date.now() - startedAt.current;
+          const finalSteps = ack.payload.steps ?? steps;
+          setElapsedMs(elapsed);
+          setFinalPath([...path.current]);
+          const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
+          setBestResult(best);
+          setNewBest(isNewBest);
           setPhase("finished");
           return;
         }
         // Use the article bundled with the ACK when present (one fewer round-trip).
         const next = ack.article ?? (await deps.getArticle(match.wikiLanguage, current));
-        path.current = [...path.current, next.title];
         setArticle(next);
       } finally {
         setNavigating(false);
       }
     },
-    [match, article, steps, deps, navigating, targetTitle],
+    [match, article, steps, deps, navigating],
   );
 
   if (phase === "loading") {
@@ -156,6 +164,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         path={finalPath}
         shareData={shareData}
         celebrate
+        best={bestResult}
+        isNewBest={newBest}
       >
         <Link
           to={`/${mode}?wiki=${wikiLanguage}`}

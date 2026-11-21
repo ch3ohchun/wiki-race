@@ -19,3 +19,38 @@ export function setPlayerName(name: string): void {
     // ignore (private mode / storage disabled)
   }
 }
+
+export interface BestRecord {
+  steps: number;
+  elapsedMs: number;
+}
+
+/** The player's personal best for a mode (fewest steps, then fastest). */
+export function getBest(mode: string): BestRecord | null {
+  try {
+    const raw = localStorage.getItem(`wikirace:best:${mode}`);
+    return raw === null ? null : (JSON.parse(raw) as BestRecord);
+  } catch {
+    return null;
+  }
+}
+
+/** Record a finish; returns the (possibly updated) best and whether it's new. */
+export function updateBest(
+  mode: string,
+  steps: number,
+  elapsedMs: number,
+): { best: BestRecord; isNewBest: boolean } {
+  const prev = getBest(mode);
+  const isNewBest =
+    prev === null || steps < prev.steps || (steps === prev.steps && elapsedMs < prev.elapsedMs);
+  const best = isNewBest ? { steps, elapsedMs } : prev;
+  if (isNewBest) {
+    try {
+      localStorage.setItem(`wikirace:best:${mode}`, JSON.stringify(best));
+    } catch {
+      // ignore
+    }
+  }
+  return { best, isNewBest };
+}

@@ -66,6 +66,8 @@ export const resources = {
         back: "← Home",
         comingSoon: "This mode is coming soon.",
         path: "Your path",
+        best: "Your best",
+        newBest: "New personal best!",
       },
       attribution: { prefix: "Content from Wikipedia:" },
       disclaimer:
@@ -126,6 +128,8 @@ export const resources = {
         back: "← 回首頁",
         comingSoon: "這個模式即將推出。",
         path: "你的路徑",
+        best: "你的最佳",
+        newBest: "個人新紀錄！",
       },
       attribution: { prefix: "內容取自維基百科：" },
       disclaimer:
@@ -185,6 +189,8 @@ export const resources = {
         back: "← 回首页",
         comingSoon: "这个模式即将推出。",
         path: "你的路径",
+        best: "你的最佳",
+        newBest: "个人新纪录！",
       },
       attribution: { prefix: "内容取自维基百科：" },
       disclaimer:

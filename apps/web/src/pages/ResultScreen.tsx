@@ -12,6 +12,9 @@ export interface ResultScreenProps {
   path: string[];
   shareData: ShareCardData;
   celebrate?: boolean;
+  /** The player's personal best for this mode (shown below the stats). */
+  best?: { steps: number; elapsedMs: number } | null;
+  isNewBest?: boolean;
   /** Action buttons (play again / home). */
   children?: ReactNode;
 }
@@ -23,6 +26,8 @@ export function ResultScreen({
   path,
   shareData,
   celebrate = false,
+  best = null,
+  isNewBest = false,
   children,
 }: ResultScreenProps) {
   const { t } = useTranslation();
@@ -36,7 +41,16 @@ export function ResultScreen({
       {shareData.title !== undefined && shareData.title !== "" && (
         <p className="mb-2 text-lg font-semibold text-blue-700">「{shareData.title}」</p>
       )}
-      <p className="mb-5 text-lg">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
+      <p className="mb-2 text-lg">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
+      {isNewBest ? (
+        <p className="mb-5 text-sm font-semibold text-amber-600">★ {t("play.newBest")}</p>
+      ) : (
+        best !== null && (
+          <p className="mb-5 text-sm text-gray-500">
+            {t("play.best")}: {t("play.result", { steps: best.steps, time: formatElapsed(best.elapsedMs) })}
+          </p>
+        )
+      )}
 
       {path.length > 0 && (
         <div data-testid="result-path" className="mx-auto mb-6 max-w-xl text-sm text-gray-600">

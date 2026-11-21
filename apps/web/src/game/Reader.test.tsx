@@ -35,7 +35,7 @@ describe("Reader", () => {
   it("emits NAVIGATE for a legal snapshot link", () => {
     const onNavigate = renderReader();
     fireEvent.click(screen.getByText("Science"));
-    expect(onNavigate).toHaveBeenCalledWith("Science");
+    expect(onNavigate).toHaveBeenCalledWith("Science", "Science");
   });
 
   it("blocks a link that is not in the snapshot", () => {

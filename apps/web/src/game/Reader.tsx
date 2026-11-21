@@ -9,8 +9,12 @@ export interface ReaderProps {
   targetTitle: string;
   steps: number;
   elapsedMs: number;
-  /** Called with the destination title when a legal in-snapshot link is clicked. */
-  onNavigate: (title: string) => void;
+  /**
+   * Called when a legal in-snapshot link is clicked, with the canonical title
+   * (for navigation) and the link's visible text (the display-variant title,
+   * used for the path so e.g. Traditional Chinese stays Traditional).
+   */
+  onNavigate: (title: string, displayTitle: string) => void;
   /** Show a loading bar while the next article is being fetched. */
   loading?: boolean;
 }
@@ -72,7 +76,8 @@ export function Reader({
 
     const title = normalizeWikiHref(href);
     if (title !== null && legalLinks.has(title)) {
-      onNavigate(title);
+      const display = (anchor.textContent ?? "").trim();
+      onNavigate(title, display === "" ? title : display);
     }
     // Otherwise the link is external / namespaced / not in the snapshot — blocked.
   }
