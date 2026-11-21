@@ -55,7 +55,7 @@ jobs:
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && vars.DEPLOY_PRODUCTION == 'true' }}
         working-directory: apps/api
         run: |
-          npx wrangler d1 migrations apply wikirace-production --remote
+          npx wrangler d1 migrations apply wikirace-production --remote --env production
           npx wrangler deploy --env production
 
       - name: Deploy skipped — token not configured
