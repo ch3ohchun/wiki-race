@@ -29,6 +29,9 @@ importers:
       '@wikirace/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@wikirace/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@wikirace/wikipedia':
         specifier: workspace:*
         version: link:../../packages/wikipedia
@@ -54,6 +57,9 @@ importers:
       '@wikirace/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@wikirace/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       i18next:
         specifier: ^24.2.0
         version: 24.2.3(typescript@5.9.3)
@@ -138,7 +144,14 @@ importers:
         specifier: ^4.1.0
         version: 4.1.12(jsdom@31.0.1)(vite@8.3.8(esbuild@0.28.2)(jiti@2.7.0))
 
-  packages/ui: {}
+  packages/ui:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(jsdom@31.0.1)(vite@8.3.8(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/wikipedia:
     dependencies:

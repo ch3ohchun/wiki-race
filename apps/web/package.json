@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@wikirace/i18n": "workspace:*",
+    "@wikirace/ui": "workspace:*",
     "i18next": "^24.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

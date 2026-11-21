@@ -20,7 +20,7 @@
 | 7 | 同一操作不會重複計步 | ✅ |
 | 8 | 排行榜排序符合既定規則 | ✅ |
 | 9 | 不同語言版本的排行榜相互獨立 | ✅ |
-| 10 | 可以產生三種比例的分享圖卡 | ⚠️ SVG + 3 ratios done; PNG/R2 ⏸ |
+| 10 | 可以產生三種比例的分享圖卡 | ✅ 3-ratio PNG (client-side) + SVG |
 | 11 | 分享連結可以進入正確的挑戰 | ✅ |
 | 12 | CI/CD 可部署 Staging 與 Production | ✅ both live-deployed via CI |
 | 13 | 法律／授權／隱私／Wikimedia API 政策檢查 | ⚠️ privacy + UA done; legal sign-off ⏸ |
@@ -100,14 +100,17 @@ another's board.
 
 - Evidence: `apps/api/test/leaderboard.test.ts` → "isolates leaderboards per language".
 
-## 10. 可以產生三種比例的分享圖卡 — ⚠️ partial
+## 10. 可以產生三種比例的分享圖卡 — ✅
 
 All three aspect ratios (1080² square, 1080×1350 portrait, 1080×1920 story) are
-generated as SVG with every field, and recorded in `share_cards`.
+produced as real PNGs: the card is rendered as SVG by the shared renderer and
+rasterized to PNG **in the browser** (canvas), then shared via the Web Share API
+with a download fallback — no server CPU, so it stays on the free plan.
 
-- `apps/api/src/share-card.ts` (`renderShareCardSvg`, `generateShareCards`).
-- Evidence: `apps/api/test/share-card.test.ts` → "renders all three formats with correct dimensions and all fields", "records all three formats in share_cards".
-- ⏸ **BLOCKED**: PNG rasterization + R2 upload + async Queue worker require Workers Paid / R2 activation (free plan). Tracked in plan.md BLOCKED list; SVG path is the interim deliverable.
+- Shared renderer: `packages/ui/src/share-card.ts` (`renderShareCardSvg`, `CARD_DIMENSIONS`); server records in `share_cards` via `apps/api/src/share-card.ts`.
+- Client pipeline: `apps/web/src/share/card-image.ts` (`rasterizeSvgToPng`, `shareResultCard`).
+- Evidence: `packages/ui/src/share-card.test.ts` → "renders each format at its exact dimensions with all fields"; `apps/web/src/share/card-image.test.ts` → "rasterizes at the format's dimensions and shares a PNG file", "downloads the PNG when sharing is unavailable"; `apps/api/test/share-card.test.ts` → "records all three formats in share_cards".
+- Note (future enhancement, not required by §12.10): server-side PNG pre-generation to R2 for crawler OG-preview images would need Workers Paid (10 ms CPU can't rasterize) + R2; deferred by design.
 
 ## 11. 分享連結可以進入正確的挑戰 — ✅
 
@@ -167,9 +170,9 @@ Data-consistency invariants hold under fault injection; scale testing is partial
 
 ## Summary
 
-- **Fully met (11/14):** 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12.
-- **Partial, remainder BLOCKED (3/14):** 10 (PNG/R2), 13 (legal sign-off;
-  User-Agent delivered in T4.8), 14 (500+/SLO).
+- **Fully met (12/14):** 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12.
+- **Partial, remainder BLOCKED (2/14):** 13 (legal sign-off; User-Agent
+  delivered in T4.8), 14 (500+/SLO load env + free-plan p95).
 - No **unresolved data-consistency** issue: every consistency invariant in §12.14
   has a passing test. Remaining gaps are external-resource (free plan), scale
   environment, performance tuning, or human/legal sign-off — all tracked in
