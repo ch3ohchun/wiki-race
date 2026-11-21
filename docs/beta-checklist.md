@@ -22,7 +22,7 @@
 | 9 | 不同語言版本的排行榜相互獨立 | ✅ |
 | 10 | 可以產生三種比例的分享圖卡 | ⚠️ SVG + 3 ratios done; PNG/R2 ⏸ |
 | 11 | 分享連結可以進入正確的挑戰 | ✅ |
-| 12 | CI/CD 可部署 Staging 與 Production | ⚠️ staging live; production ⏸ |
+| 12 | CI/CD 可部署 Staging 與 Production | ✅ both live-deployed via CI |
 | 13 | 法律／授權／隱私／Wikimedia API 政策檢查 | ⚠️ privacy + UA done; legal sign-off ⏸ |
 | 14 | 可靠性測試通過，無未解決重大一致性問題 | ⚠️ invariants pass; 500+/SLO ⏸ |
 
@@ -117,15 +117,15 @@ anonymized referral params; deep-links resolve to the right challenge by date.
 - `apps/api/src/challenge-page.ts`, `GET /c/:date`; `apps/web/src/share/share.ts`.
 - Evidence: `apps/api/test/challenge-page.test.ts` → "includes Open Graph and Twitter Card meta", "serves an HTML page with OG meta"; `apps/web/src/share/share.test.ts` (referral + Web Share fallback).
 
-## 12. CI/CD 可部署 Staging 與 Production — ⚠️ partial
+## 12. CI/CD 可部署 Staging 與 Production — ✅
 
-Deploy pipeline exists and staging is proven live; production deploy is wired but
-gated on credentials.
+Both deploy paths are proven live through GitHub Actions with the real
+`CLOUDFLARE_API_TOKEN` (2026-11-21).
 
-- `.github/workflows/deploy.yml` (PR→staging preview, main→production; verify + migration gate before deploy).
-- Evidence: workflow YAML parses; `wrangler deploy --env staging --dry-run` clean; staging live at `https://wikirace-api-staging.ch3ohchun.workers.dev` (T0.8/T4.x redeploys).
-- Migration backward-compat gate: `apps/api/scripts/check-migrations.mjs` + `apps/api/scripts/check-migrations.test.mjs` (7 cases).
-- ⏸ **BLOCKED**: production live deploy needs the `CLOUDFLARE_API_TOKEN` secret and provisioned prod D1/KV. Steps skip cleanly until then. Tracked in plan.md BLOCKED list.
+- `.github/workflows/deploy.yml` (PR→staging preview, main→production; verify + migration gate before deploy; production additionally gated on the `DEPLOY_PRODUCTION` repo variable).
+- Evidence (staging): PR #1 run executed `wrangler deploy --env staging` → `Deployed wikirace-api-staging` (Version 7fbd665e); `https://wikirace-api-staging.ch3ohchun.workers.dev/health` = 200.
+- Evidence (production): merge to main executed `wrangler deploy --env production` → `Deployed wikirace-api-production` (Version 1dd9244e); `https://wikirace-api-production.ch3ohchun.workers.dev/health` = 200 and `/api/session` = 200 (D1-backed). Prod D1 `wikirace-production` + KV `production-CACHE` provisioned and migrated.
+- Migration backward-compat gate: `apps/api/scripts/check-migrations.mjs` + `apps/api/scripts/check-migrations.test.mjs` (7 cases) runs before every deploy.
 
 ## 13. 法律／授權／隱私／Wikimedia API 政策檢查 — ⚠️ partial
 
@@ -167,9 +167,9 @@ Data-consistency invariants hold under fault injection; scale testing is partial
 
 ## Summary
 
-- **Fully met (10/14):** 1, 2, 3, 4, 5, 6, 7, 8, 9, 11.
-- **Partial, remainder BLOCKED (4/14):** 10 (PNG/R2), 12 (prod deploy),
-  13 (legal sign-off; User-Agent delivered in T4.8), 14 (500+/SLO).
+- **Fully met (11/14):** 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12.
+- **Partial, remainder BLOCKED (3/14):** 10 (PNG/R2), 13 (legal sign-off;
+  User-Agent delivered in T4.8), 14 (500+/SLO).
 - No **unresolved data-consistency** issue: every consistency invariant in §12.14
   has a passing test. Remaining gaps are external-resource (free plan), scale
   environment, performance tuning, or human/legal sign-off — all tracked in
