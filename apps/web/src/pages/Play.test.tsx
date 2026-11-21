@@ -191,4 +191,45 @@ describe("Play (live single-player loop)", () => {
     expect(screen.queryByRole("heading", { name: "Mid" })).toBeNull();
     _resetPrefetch();
   });
+
+  it("renders the server-bundled start article without fetching it", async () => {
+    const deps = makeDeps();
+    deps.startMatch = vi.fn(async () => ({
+      roomId: "r",
+      matchId: "m",
+      startPageId: 1,
+      targetPageId: 9,
+      wikiLanguage: "en",
+      targetTitle: "Politics",
+      startArticle: start,
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="daily" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    expect(deps.getArticle).not.toHaveBeenCalled();
+  });
+
+  it("retries loading the next article after an accepted move (no desync on a blip)", async () => {
+    _resetPrefetch();
+    const deps = makeDeps();
+    let failures = 1;
+    deps.getArticle = vi.fn(async (_lang: string, id: number) => {
+      if (id === 2 && failures > 0) {
+        failures -= 1;
+        throw new Error("blip");
+      }
+      return id === 2 ? mid : start;
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" }, { timeout: 3000 });
+  });
 });

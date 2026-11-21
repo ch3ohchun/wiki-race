@@ -62,4 +62,86 @@ describe("Reader", () => {
     expect(screen.getByTestId("reader-target")).toHaveTextContent("Politics");
     expect(screen.getByTestId("reader-timer")).toHaveTextContent("01:05");
   });
+
+  describe("prefetch", () => {
+    // 8 distinct legal links, each appearing once, plus a duplicate of the first.
+    const titles = ["L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"];
+    const many: Article = {
+      ...article,
+      html: titles.map((t) => `<a href="./${t}">${t}</a>`).join(" ") + ' <a href="./L1">again</a>',
+      links: titles,
+    };
+
+    /** Minimal IntersectionObserver stand-in the test can drive. */
+    class FakeObserver {
+      static last: FakeObserver | null = null;
+      observed = new Set<Element>();
+      constructor(private readonly cb: IntersectionObserverCallback) {
+        FakeObserver.last = this;
+      }
+      observe(el: Element) {
+        this.observed.add(el);
+      }
+      unobserve(el: Element) {
+        this.observed.delete(el);
+      }
+      disconnect() {
+        this.observed.clear();
+      }
+      show(el: Element, visible = true) {
+        this.cb(
+          [{ target: el, isIntersecting: visible } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+    }
+
+    function renderMany(onPrefetch: (title: string, urgent?: boolean) => void) {
+      render(
+        <Reader
+          article={many}
+          targetTitle="T"
+          steps={0}
+          elapsedMs={0}
+          onNavigate={vi.fn()}
+          onPrefetch={onPrefetch}
+        />,
+      );
+    }
+
+    it("warms the first 4 distinct legal links eagerly, and hovered links urgently", () => {
+      vi.stubGlobal("IntersectionObserver", undefined);
+      const onPrefetch = vi.fn();
+      renderMany(onPrefetch);
+      expect(onPrefetch.mock.calls.map((c) => c[0])).toEqual(["L1", "L2", "L3", "L4"]);
+      fireEvent.mouseOver(screen.getByText("L7"));
+      expect(onPrefetch).toHaveBeenLastCalledWith("L7", true);
+      vi.unstubAllGlobals();
+    });
+
+    it("warms a link that stays in view, not one scrolled straight past", () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("IntersectionObserver", FakeObserver);
+      const onPrefetch = vi.fn();
+      renderMany(onPrefetch);
+      const io = FakeObserver.last!;
+      // eager links aren't watched; the rest are
+      expect([...io.observed].map((e) => e.textContent)).toEqual(["L5", "L6", "L7", "L8"]);
+
+      const l5 = screen.getByText("L5");
+      const l6 = screen.getByText("L6");
+      io.show(l5); // stays visible
+      io.show(l6);
+      vi.advanceTimersByTime(200);
+      io.show(l6, false); // scrolled past before the dwell time
+      vi.advanceTimersByTime(1000);
+
+      const warmed = onPrefetch.mock.calls.map((c) => c[0]);
+      expect(warmed).toContain("L5");
+      expect(warmed).not.toContain("L6");
+      expect(io.observed.has(l5)).toBe(false); // warmed once, then unobserved
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+  });
 });

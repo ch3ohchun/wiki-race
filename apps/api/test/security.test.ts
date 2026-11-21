@@ -2,7 +2,7 @@ import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { isAnomalousResult } from "../src/anti-cheat";
 import { getDailyLeaderboard, submitDailyResult } from "../src/daily";
-import { checkRateLimit } from "../src/rate-limit";
+import { allowRequest, routeLimit } from "../src/rate-limit";
 
 async function seedUser(id: string): Promise<void> {
   await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
@@ -18,20 +18,59 @@ async function seedMatch(id: string): Promise<void> {
 }
 
 describe("rate limiting", () => {
-  it("allows up to the limit then blocks", async () => {
-    const key = `t-${crypto.randomUUID()}`;
-    expect((await checkRateLimit(env, key, 3, 60_000)).allowed).toBe(true);
-    expect((await checkRateLimit(env, key, 3, 60_000)).allowed).toBe(true);
-    expect((await checkRateLimit(env, key, 3, 60_000)).allowed).toBe(true);
-    expect((await checkRateLimit(env, key, 3, 60_000)).allowed).toBe(false);
+  function fakeLimiter(limit: number) {
+    const counts = new Map<string, number>();
+    const keys: string[] = [];
+    const binding = {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        const n = (counts.get(key) ?? 0) + 1;
+        counts.set(key, n);
+        return { success: n <= limit };
+      },
+    } as unknown as RateLimit;
+    return { binding, keys };
+  }
+  const withIp = (ip: string) => new Request("https://x/", { headers: { "CF-Connecting-IP": ip } });
+
+  it("allows up to the limit then blocks, per group and IP", async () => {
+    const { binding, keys } = fakeLimiter(2);
+    const e = { ...env, RL_NORMAL: binding };
+    expect(await allowRequest(e, withIp("1.1.1.1"), "normal", "start")).toBe(true);
+    expect(await allowRequest(e, withIp("1.1.1.1"), "normal", "start")).toBe(true);
+    expect(await allowRequest(e, withIp("1.1.1.1"), "normal", "start")).toBe(false);
+    // other IP and other group have their own counters
+    expect(await allowRequest(e, withIp("2.2.2.2"), "normal", "start")).toBe(true);
+    expect(await allowRequest(e, withIp("1.1.1.1"), "normal", "events")).toBe(true);
+    expect(keys[0]).toBe("start:1.1.1.1");
   });
 
-  it("resets in a new window and isolates keys", async () => {
-    const key = `t-${crypto.randomUUID()}`;
-    expect((await checkRateLimit(env, key, 1, 1000, 1000)).allowed).toBe(true);
-    expect((await checkRateLimit(env, key, 1, 1000, 1000)).allowed).toBe(false);
-    expect((await checkRateLimit(env, key, 1, 1000, 5000)).allowed).toBe(true); // new window
-    expect((await checkRateLimit(env, `other-${key}`, 1, 1000, 1000)).allowed).toBe(true);
+  it("fails open: no client IP, no binding, or a limiter error never blocks a player", async () => {
+    const { binding } = fakeLimiter(0);
+    expect(await allowRequest({ ...env, RL_NORMAL: binding }, new Request("https://x/"), "normal", "g")).toBe(true);
+    const { RL_NORMAL: _unused, ...noBinding } = { ...env, RL_NORMAL: binding };
+    expect(await allowRequest(noBinding, withIp("1.1.1.1"), "normal", "g")).toBe(true);
+    const broken = { limit: async () => { throw new Error("down"); } } as unknown as RateLimit;
+    expect(await allowRequest({ ...env, RL_NORMAL: broken }, withIp("1.1.1.1"), "normal", "g")).toBe(true);
+  });
+
+  it("classifies routes into tiers", () => {
+    expect(routeLimit("GET", "/health")).toBeNull();
+    expect(routeLimit("GET", "/api/session")).toBeNull();
+    expect(routeLimit("GET", "/assets/index.js")).toBeNull();
+    expect(routeLimit("POST", "/api/rooms/join")).toEqual({ tier: "strict", group: "join" });
+    expect(routeLimit("POST", "/api/solo/live")).toEqual({ tier: "normal", group: "start" });
+    expect(routeLimit("POST", "/api/events")).toEqual({ tier: "normal", group: "events" });
+    expect(routeLimit("GET", "/api/prefetch/en/Science")).toEqual({ tier: "heavy", group: "read" });
+    expect(routeLimit("GET", "/api/article/en/123")).toEqual({ tier: "heavy", group: "read" });
+    expect(routeLimit("POST", "/api/match/poll")).toEqual({ tier: "heavy", group: "poll" });
+    expect(
+      routeLimit("POST", "/api/solo/0b6a1c1e-1111-4222-8333-444455556666/navigate"),
+    ).toEqual({ tier: "heavy", group: "nav" });
+    expect(
+      routeLimit("GET", "/rooms/0b6a1c1e-1111-4222-8333-444455556666/connect"),
+    ).toEqual({ tier: "normal", group: "ws" });
+    expect(routeLimit("GET", "/api/daily/percentile")).toEqual({ tier: "heavy", group: "meta" });
   });
 });
 

@@ -86,6 +86,32 @@ describe("api client", () => {
     );
   });
 
+  it("ensureSession checks the session once per page load", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({}));
+    await ensureSession(fetchFn as unknown as typeof fetch);
+    await ensureSession(fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ensureSession retries once on 401 (dead cookie cleared by the server)", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: "invalid_session" }, 401))
+      .mockResolvedValueOnce(jsonResponse({ user: { id: "new" } }));
+    await ensureSession(fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("ensureSession does not memoize a network failure", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(jsonResponse({}));
+    await expect(ensureSession(fetchFn as unknown as typeof fetch)).rejects.toThrow("offline");
+    await ensureSession(fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it("exposes ApiError for callers to branch on", () => {
     expect(new ApiError(503, "x")).toBeInstanceOf(Error);
   });

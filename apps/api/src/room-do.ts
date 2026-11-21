@@ -19,6 +19,7 @@ import type { Env } from "./env";
 import { recordGhost } from "./ghost";
 import { type MetricInput, emitMetric } from "./metrics";
 import { hashInviteCode } from "./rooms";
+import { resolveTitleCached } from "./title-cache";
 
 /** Countdown before an agreed match officially begins. */
 const COUNTDOWN_MS = 3000;
@@ -165,12 +166,8 @@ export class RoomDO {
   /** Resolve a clicked link title to its page id (injected resolver, else live). */
   private async resolveToPageId(match: MatchConfig, title: string): Promise<number | null> {
     if (this.titleResolver !== null) return await this.titleResolver(title);
-    const client = new WikipediaClient({
-      ...wikiTarget(match.wikiLanguage),
-      fetch: retryingFetch((u, init) => fetch(u, init)),
-    });
-    const map = await client.resolveTitles([title]);
-    return map.get(normalizeTitle(title)) ?? null;
+    // Cached: usually already resolved by the client's prefetch of this link.
+    return resolveTitleCached(this.env, match.wikiLanguage, title);
   }
 
   async fetch(request: Request): Promise<Response> {

@@ -11,6 +11,8 @@ export interface StartResult {
   wikiLanguage: string;
   startTitle?: string;
   targetTitle?: string;
+  /** The start article, bundled by the server so the game can render at once. */
+  startArticle?: Article | null;
 }
 
 export interface NavResult {
@@ -46,9 +48,27 @@ export class ApiError extends Error {
   }
 }
 
-/** Ensure an anonymous session cookie exists (no-op if already set). */
-export async function ensureSession(fetchFn: typeof fetch = fetch): Promise<void> {
-  await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+// One session check per page load (per fetch implementation, so tests stay
+// independent): later games skip the round-trip.
+const sessionReady = new WeakMap<typeof fetch, Promise<void>>();
+
+/**
+ * Ensure an anonymous session cookie exists. A 401 means the cookie is dead (the
+ * server clears it in that response), so one retry gets a fresh guest session.
+ */
+export function ensureSession(fetchFn: typeof fetch = fetch): Promise<void> {
+  const cached = sessionReady.get(fetchFn);
+  if (cached !== undefined) return cached;
+  const ready = (async () => {
+    const res = await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+    if (res.status === 401) {
+      await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+    }
+  })();
+  sessionReady.set(fetchFn, ready);
+  // Don't memoize a failure: the next game start tries again.
+  ready.catch(() => sessionReady.delete(fetchFn));
+  return ready;
 }
 
 export interface SessionInfo {

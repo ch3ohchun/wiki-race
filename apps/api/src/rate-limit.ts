@@ -1,35 +1,86 @@
 import type { Env } from "./env";
 
-export interface RateLimitResult {
-  allowed: boolean;
-  count: number;
-  limit: number;
+/**
+ * Per-IP rate limiting on Cloudflare's Rate Limiting binding (wrangler.toml
+ * `[[ratelimits]]`). Unlike the old KV counter it costs no KV write per request
+ * and is atomic per location. Three tiers, each a fixed limit per 60s:
+ *
+ * - strict  (10/min)   — invite-code guessing
+ * - normal  (60/min)   — creating things: guest sessions, games, rooms, events
+ * - heavy   (1200/min) — gameplay reads: articles, prefetch, moves, queue polls
+ *
+ * Limits are per IP and generous on purpose: a school or office NAT can put
+ * dozens of real players behind one address, and the goal is only to stop
+ * scripted abuse, never to throttle a real game.
+ */
+export type LimitTier = "strict" | "normal" | "heavy";
+
+export interface RouteLimit {
+  tier: LimitTier;
+  /** Separate counter per route group, so e.g. polling never eats the article budget. */
+  group: string;
+}
+
+const ROOM_CONNECT = /^\/rooms\/[0-9a-f-]{36}\/connect$/i;
+const SOLO_NAVIGATE = /^\/api\/solo\/[0-9a-f-]{36}\/navigate$/i;
+const START_PATHS = new Set([
+  "/api/rooms",
+  "/api/match/join",
+  "/api/daily/start",
+  "/api/politics/start",
+  "/api/solo/live",
+  "/api/solo",
+]);
+
+/** Which limit applies to a request, or null for unlimited (health, static). */
+export function routeLimit(method: string, pathname: string): RouteLimit | null {
+  if (pathname === "/health") return null;
+  if (method === "POST" && pathname === "/api/rooms/join") return { tier: "strict", group: "join" };
+  if (method === "POST" && pathname === "/api/events") return { tier: "normal", group: "events" };
+  if (method === "POST" && START_PATHS.has(pathname)) return { tier: "normal", group: "start" };
+  if (ROOM_CONNECT.test(pathname)) return { tier: "normal", group: "ws" };
+  if (method === "POST" && SOLO_NAVIGATE.test(pathname)) return { tier: "heavy", group: "nav" };
+  if (method === "POST" && pathname.startsWith("/api/match/")) return { tier: "heavy", group: "poll" };
+  if (pathname.startsWith("/api/article/") || pathname.startsWith("/api/prefetch/")) {
+    return { tier: "heavy", group: "read" };
+  }
+  // /api/session is limited inside its handler (only guest creation costs anything).
+  if (pathname === "/api/session") return null;
+  if (pathname.startsWith("/api/") || pathname.startsWith("/c/")) return { tier: "heavy", group: "meta" };
+  return null;
+}
+
+function bindingFor(env: Env, tier: LimitTier): RateLimit | undefined {
+  if (tier === "strict") return env.RL_STRICT;
+  if (tier === "normal") return env.RL_NORMAL;
+  return env.RL_HEAVY;
 }
 
 /**
- * Fixed-window rate limiter backed by KV. Approximate (KV increments aren't
- * atomic) but sufficient to blunt abuse — brute-forcing invite codes, API/WS
- * floods, bot bulk submissions (PRD §9.3).
+ * True if the request may proceed. Fails open: no binding configured, no client
+ * IP (only possible outside Cloudflare, e.g. tests), or a limiter error never
+ * blocks a player.
  */
-export async function checkRateLimit(
+export async function allowRequest(
   env: Env,
-  key: string,
-  limit: number,
-  windowMs: number,
-  now = Date.now(),
-): Promise<RateLimitResult> {
-  const window = Math.floor(now / windowMs);
-  const kvKey = `rl:${key}:${window}`;
-  const current = Number((await env.CACHE.get(kvKey)) ?? "0");
-  const count = current + 1;
-  // KV min TTL is 60s; the window key rotates anyway, so a longer TTL is harmless.
-  await env.CACHE.put(kvKey, String(count), {
-    expirationTtl: Math.max(60, Math.ceil(windowMs / 1000) + 60),
-  });
-  return { allowed: count <= limit, count, limit };
+  request: Request,
+  tier: LimitTier,
+  group: string,
+): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP");
+  const binding = bindingFor(env, tier);
+  if (ip === null || binding === undefined) return true;
+  try {
+    return (await binding.limit({ key: `${group}:${ip}` })).success;
+  } catch {
+    return true;
+  }
 }
 
-/** Client IP for rate-limit bucketing (Cloudflare header), or a fallback. */
-export function clientIp(request: Request): string {
-  return request.headers.get("CF-Connecting-IP") ?? "unknown";
+/** The 429 sent when a limit is hit. */
+export function rateLimited(): Response {
+  return Response.json(
+    { error: "rate_limited" },
+    { status: 429, headers: { "Retry-After": "60" } },
+  );
 }

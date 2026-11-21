@@ -32,6 +32,11 @@ describe("GET /api/session (anonymous session)", () => {
       headers: { Cookie: "wr_session=forged0000000000000000000000000000" },
     });
     expect(res.status).toBe(401);
+    // ...but the dead cookie is cleared, so the client's retry gets a fresh guest
+    // instead of being stuck on 401 forever.
+    const clear = res.headers.get("Set-Cookie") ?? "";
+    expect(clear).toContain("wr_session=;");
+    expect(clear).toContain("Max-Age=0");
   });
 
   it("resolves the same user for a valid session cookie", async () => {

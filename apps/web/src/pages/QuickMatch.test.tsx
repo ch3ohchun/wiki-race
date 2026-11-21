@@ -112,3 +112,19 @@ describe("QuickMatch result card", () => {
     expect(svg).not.toContain("Not reached");
   });
 });
+
+describe("QuickMatch move errors", () => {
+  it("unfreezes the board when the server rejects a move", async () => {
+    const socket = await startRace();
+    fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
+    const navigates = () => socket.sent.filter((f) => f.type === "NAVIGATE").length;
+    expect(navigates()).toBe(1);
+    // While a move is pending, further clicks are ignored...
+    fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
+    expect(navigates()).toBe(1);
+    // ...until the server answers. An ERROR must release the board.
+    await socket.push("ERROR", { code: "UPSTREAM_ERROR", message: "Failed to resolve link" });
+    fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
+    expect(navigates()).toBe(2);
+  });
+});

@@ -1,6 +1,7 @@
 import { pickTwoDistinct, poolFor } from "./content";
 import type { Env } from "./env";
-import { LIVE_RULESET_VERSION, makeLiveClient, resolvePair } from "./live";
+import { LIVE_RULESET_VERSION } from "./live";
+import { resolvePairCached } from "./title-cache";
 
 interface LiveChallenge {
   startPageId: number;
@@ -261,11 +262,10 @@ export class MatchmakerDO {
 
   /** Two random real articles → a live challenge (lazy link loading). */
   private async buildLiveChallenge(language: string): Promise<LiveChallenge | null> {
-    const client = makeLiveClient(language);
     const pool = poolFor(language);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [startTitle, targetTitle] = pickTwoDistinct(pool, Math.random);
-      const pair = await resolvePair(client, startTitle, targetTitle);
+      const pair = await resolvePairCached(this.env, language, startTitle, targetTitle);
       if (pair !== null) {
         return {
           startPageId: pair.startPageId,

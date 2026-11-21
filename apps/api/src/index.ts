@@ -1,6 +1,11 @@
 import { WikipediaClient } from "@wikirace/wikipedia";
 import { isEventType, recordEvent } from "./analytics";
-import { handleArticle, isSupportedLanguage, retryingFetch } from "./article-proxy";
+import {
+  type ArticleResponseBody,
+  handleArticle,
+  isSupportedLanguage,
+  retryingFetch,
+} from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
 import { getScheduledChallenge } from "./challenge-schedule";
 import { publishDailyChallenge } from "./challenges";
@@ -10,24 +15,56 @@ import {
   LIVE_RULESET_VERSION,
   SUPPORTED_DAILY_LANGUAGES,
   ensureDailyChallenge,
-  makeLiveClient,
-  resolvePair,
-  resolveTitle,
 } from "./live";
 import type { Env } from "./env";
 import { findGhost } from "./ghost";
 import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
-import { checkRateLimit, clientIp } from "./rate-limit";
+import { allowRequest, rateLimited, routeLimit } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { dailyPercentile, politicsPercentile } from "./stats";
-import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
+import {
+  SESSION_COOKIE,
+  buildSessionCookie,
+  createGuestSession,
+  parseCookies,
+  resolveSession,
+} from "./session";
+import { resolvePairCached, resolveTitleCached } from "./title-cache";
 
 export { RoomDO } from "./room-do";
 export { MatchmakerDO } from "./matchmaker-do";
 
 function matchmakerStub(env: Env) {
   return env.MATCHMAKER.get(env.MATCHMAKER.idFromName("global"));
+}
+
+/** A query-string wiki language, or null when it isn't one the app serves. */
+function langParam(url: URL): string | null {
+  const language = (url.searchParams.get("lang") ?? "en").toLowerCase();
+  return isSupportedLanguage(language) ? language : null;
+}
+
+function unsupportedLanguage(): Response {
+  return Response.json({ error: "unsupported_language" }, { status: 400 });
+}
+
+/**
+ * The article body for a page via the shared article cache, or null on any
+ * failure. Used to bundle the first article into a game-start response so the
+ * client doesn't need another round-trip before it can render.
+ */
+async function articleOrNull(
+  env: Env,
+  language: string,
+  pageId: number,
+): Promise<ArticleResponseBody | null> {
+  try {
+    const res = await handleArticle(env, language, pageId, (u, init) => fetch(u, init));
+    return res.ok ? ((await res.json()) as ArticleResponseBody) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function relay(stub: DurableObjectStub, path: string, payload: unknown): Promise<Response> {
@@ -46,7 +83,8 @@ async function handleMatchJoin(request: Request, env: Env): Promise<Response> {
   if (user === null) {
     return Response.json({ error: "unauthenticated" }, { status: 401 });
   }
-  const language = new URL(request.url).searchParams.get("lang") ?? "en";
+  const language = langParam(new URL(request.url));
+  if (language === null) return unsupportedLanguage();
   return relay(matchmakerStub(env), "/join", {
     language,
     userId: user.id,
@@ -78,7 +116,7 @@ async function warmPredictable(env: Env, date: string): Promise<void> {
       }
       const politicsTarget = getPoliticsTarget(lang);
       if (politicsTarget !== null) {
-        const id = await resolveTitle(makeLiveClient(lang), politicsTarget);
+        const id = await resolveTitleCached(env, lang, politicsTarget);
         if (id !== null) await handleArticle(env, lang, id, upstream);
       }
     } catch {
@@ -109,24 +147,26 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
   const token = parseCookies(request.headers.get("Cookie"))[SESSION_COOKIE];
 
   if (token === undefined || token === "") {
+    // Only guest creation writes to D1, so only it is rate limited.
+    if (!(await allowRequest(env, request, "normal", "guest"))) return rateLimited();
     const guest = await createGuestSession(env, now);
     return Response.json({ user: guest.user }, { headers: { "Set-Cookie": guest.setCookie } });
   }
 
   const user = await resolveSession(env, request, now);
   if (user === null) {
-    return Response.json({ error: "invalid_session" }, { status: 401 });
+    // Not silently turned into a new guest — but clear the dead cookie, so the
+    // client's retry gets a fresh session instead of being stuck on 401 forever.
+    return Response.json(
+      { error: "invalid_session" },
+      { status: 401, headers: { "Set-Cookie": buildSessionCookie("", 0) } },
+    );
   }
   return Response.json({ user });
 }
 
 /** POST /api/events — record a funnel analytics event (PRD §5.3). */
 async function handleEvent(request: Request, env: Env): Promise<Response> {
-  // Bot bulk-submission limit.
-  const rl = await checkRateLimit(env, `events:${clientIp(request)}`, 60, 60_000);
-  if (!rl.allowed) {
-    return Response.json({ error: "rate_limited" }, { status: 429 });
-  }
   const body = (await request.json().catch(() => ({}))) as {
     type?: string;
     sessionId?: string;
@@ -232,26 +272,27 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
     return Response.json({ error: "unauthenticated" }, { status: 401 });
   }
   const url = new URL(request.url);
-  const language = url.searchParams.get("lang") ?? "en";
+  const language = langParam(url);
+  if (language === null) return unsupportedLanguage();
   const targetTitle = getPoliticsTarget(language);
   if (targetTitle === null) {
     return Response.json({ error: "unsupported_language", language }, { status: 404 });
   }
-  const client = makeLiveClient(language);
 
   // Free start: an explicit ?start page id, else a random real article from the pool.
+  // Start + target resolve together (cached), not one live lookup after another.
   const startTitle = poolFor(language)[Math.floor(Math.random() * poolFor(language).length)]!;
   const explicitStart = Number(url.searchParams.get("start"));
-  const startPageId =
+  const [startPageId, targetPageId] = await Promise.all([
     Number.isInteger(explicitStart) && explicitStart > 0
-      ? explicitStart
-      : await resolveTitle(client, startTitle);
+      ? Promise.resolve(explicitStart)
+      : resolveTitleCached(env, language, startTitle),
+    resolveTitleCached(env, language, targetTitle),
+  ]);
   if (startPageId === null) {
     return Response.json({ error: "start_unavailable", language }, { status: 503 });
   }
-
   // Fixed target = the language's Politics article; a missing one disables the mode.
-  const targetPageId = await resolveTitle(client, targetTitle);
   if (targetPageId === null) {
     return Response.json({ error: "politics_unavailable", language }, { status: 404 });
   }
@@ -275,8 +316,11 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const data = (await res.json()) as Record<string, unknown>;
-  return Response.json({ roomId, mode: "politics", targetTitle, ...data });
+  const [data, startArticle] = await Promise.all([
+    res.json() as Promise<Record<string, unknown>>,
+    articleOrNull(env, language, startPageId),
+  ]);
+  return Response.json({ roomId, mode: "politics", targetTitle, ...data, startArticle });
 }
 
 /** POST /api/daily/start — start a live solo-style match on today's challenge. */
@@ -285,8 +329,8 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
   if (user === null) {
     return Response.json({ error: "unauthenticated" }, { status: 401 });
   }
-  const url = new URL(request.url);
-  const language = url.searchParams.get("lang") ?? "en";
+  const language = langParam(new URL(request.url));
+  if (language === null) return unsupportedLanguage();
   const date = new Date().toISOString().slice(0, 10);
   const challenge = await ensureDailyChallenge(env, date, language);
   if (challenge === null) {
@@ -305,8 +349,19 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
       }),
     }),
   );
-  const data = (await res.json()) as Record<string, unknown>;
-  return Response.json({ roomId, ...data });
+  // Bundle the start article and the target's title (both pre-warmed by the cron),
+  // so the client can render immediately instead of fetching two whole articles.
+  const [data, startArticle, targetArticle] = await Promise.all([
+    res.json() as Promise<Record<string, unknown>>,
+    articleOrNull(env, language, challenge.startPageId),
+    articleOrNull(env, language, challenge.targetPageId),
+  ]);
+  return Response.json({
+    roomId,
+    ...data,
+    startArticle,
+    ...(targetArticle !== null ? { targetTitle: targetArticle.title } : {}),
+  });
 }
 
 /** POST /api/solo — start a single-player match (no WebSocket opponent). */
@@ -339,9 +394,10 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
   if (user === null) {
     return Response.json({ error: "unauthenticated" }, { status: 401 });
   }
-  const language = new URL(request.url).searchParams.get("lang") ?? "en";
+  const language = langParam(new URL(request.url));
+  if (language === null) return unsupportedLanguage();
   const [startTitle, targetTitle] = pickTwoDistinct(poolFor(language), Math.random);
-  const pair = await resolvePair(makeLiveClient(language), startTitle, targetTitle);
+  const pair = await resolvePairCached(env, language, startTitle, targetTitle);
   if (pair === null) {
     return Response.json({ error: "content_unavailable", language }, { status: 503 });
   }
@@ -365,8 +421,11 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const data = (await res.json()) as Record<string, unknown>;
-  return Response.json({ roomId, mode: "solo", startTitle, targetTitle, ...data });
+  const [data, startArticle] = await Promise.all([
+    res.json() as Promise<Record<string, unknown>>,
+    articleOrNull(env, language, pair.startPageId),
+  ]);
+  return Response.json({ roomId, mode: "solo", startTitle, targetTitle, ...data, startArticle });
 }
 
 /**
@@ -430,11 +489,7 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
 /** POST /api/rooms/join — resolve an invite code to a room id. */
 async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
-  // Invite-code enumeration protection: cap attempts per IP.
-  const rl = await checkRateLimit(env, `join:${clientIp(request)}`, 10, 60_000, now);
-  if (!rl.allowed) {
-    return Response.json({ error: "rate_limited" }, { status: 429 });
-  }
+  // Invite-code enumeration protection: the router caps attempts per IP (strict tier).
   const body = (await request.json().catch(() => ({}))) as { inviteCode?: string };
   if (body.inviteCode === undefined || body.inviteCode === "") {
     return Response.json({ error: "missing_invite" }, { status: 400 });
@@ -452,6 +507,12 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({ ok: true });
+    }
+
+    // Per-IP abuse limits (generous — see rate-limit.ts). Fails open.
+    const limit = routeLimit(request.method, url.pathname);
+    if (limit !== null && !(await allowRequest(env, request, limit.tier, limit.group))) {
+      return rateLimited();
     }
 
     if (request.method === "GET" && url.pathname === "/api/session") {
@@ -598,7 +659,7 @@ export default {
       } catch {
         title = prefetchMatch[2]!;
       }
-      const pageId = await resolveTitle(makeLiveClient(lang), title);
+      const pageId = await resolveTitleCached(env, lang, title);
       if (pageId === null) {
         return Response.json({ error: "unresolved" }, { status: 404 });
       }

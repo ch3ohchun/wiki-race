@@ -24,12 +24,29 @@ export interface ReaderProps {
   ghost?: { stepIndex: number; bestSteps: number } | null;
   /** Give up the current game (shown as a button in the sticky header). */
   onGiveUp?: () => void;
-  /** Warm a legal link (prefetch) — called for the first few on render and on hover. */
-  onPrefetch?: (title: string) => void;
+  /**
+   * Warm a legal link (prefetch): the first few on render, links that stay in
+   * view while the player reads, and — `urgent` — any link they hover.
+   */
+  onPrefetch?: (title: string, urgent?: boolean) => void;
 }
 
 /** How many of a page's legal links to prefetch eagerly on render. */
 const EAGER_PREFETCH = 4;
+/**
+ * Links the player is looking at get warmed once they've been on screen this
+ * long (scrolling past doesn't count). This is what makes taps fast on phones,
+ * which have no hover.
+ */
+const VIEWPORT_DWELL_MS = 500;
+/** Cap on in-view prefetches per article, so a long scroll can't fan out unbounded. */
+const VIEWPORT_PREFETCH_BUDGET = 16;
+
+function legalTitleOf(anchor: Element, legalLinks: Set<string>): string | null {
+  const href = anchor.getAttribute("href");
+  const title = href === null ? null : normalizeWikiHref(href);
+  return title !== null && legalLinks.has(title) ? title : null;
+}
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -60,21 +77,60 @@ export function Reader({
   useEffect(() => {
     const root = articleRef.current;
     if (root === null) return;
-    let eager = 0;
+    const warmed = new Set<string>();
+    const watch: Element[] = [];
     for (const anchor of Array.from(root.querySelectorAll("a"))) {
-      const href = anchor.getAttribute("href");
-      const title = href === null ? null : normalizeWikiHref(href);
-      if (title !== null && legalLinks.has(title)) {
-        anchor.classList.add("wiki-link");
-        // Warm the first few legal links eagerly; the rest warm on hover.
-        if (onPrefetch !== undefined && eager < EAGER_PREFETCH) {
-          onPrefetch(title);
-          eager += 1;
-        }
-      } else {
+      const title = legalTitleOf(anchor, legalLinks);
+      if (title === null) {
         anchor.classList.remove("wiki-link");
+        continue;
+      }
+      anchor.classList.add("wiki-link");
+      if (onPrefetch === undefined || warmed.has(title)) continue;
+      // Warm the first few distinct legal links now; the rest when seen or hovered.
+      if (warmed.size < EAGER_PREFETCH) {
+        warmed.add(title);
+        onPrefetch(title);
+      } else {
+        watch.push(anchor);
       }
     }
+
+    if (onPrefetch === undefined || watch.length === 0 || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    let budget = VIEWPORT_PREFETCH_BUDGET;
+    const timers = new Map<Element, ReturnType<typeof setTimeout>>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const el = entry.target;
+        if (!entry.isIntersecting) {
+          const pending = timers.get(el);
+          if (pending !== undefined) clearTimeout(pending);
+          timers.delete(el);
+          continue;
+        }
+        if (timers.has(el)) continue;
+        timers.set(
+          el,
+          setTimeout(() => {
+            timers.delete(el);
+            observer.unobserve(el);
+            const title = legalTitleOf(el, legalLinks);
+            if (budget <= 0 || title === null || warmed.has(title)) return;
+            warmed.add(title);
+            budget -= 1;
+            onPrefetch(title);
+            if (budget <= 0) observer.disconnect();
+          }, VIEWPORT_DWELL_MS),
+        );
+      }
+    });
+    for (const anchor of watch) observer.observe(anchor);
+    return () => {
+      observer.disconnect();
+      for (const pending of timers.values()) clearTimeout(pending);
+    };
   }, [article.html, legalLinks, onPrefetch]);
 
   // Jump back to the top when the article changes, so a link clicked far down
@@ -105,14 +161,13 @@ export function Reader({
     // Otherwise the link is external / namespaced / not in the snapshot — blocked.
   }
 
-  // Hovering a legal link warms it (prefetch) so the click is near-instant.
+  // Hovering a legal link warms it first (urgent) so the click is near-instant.
   function handleMouseOver(event: MouseEvent<HTMLElement>) {
     if (onPrefetch === undefined) return;
     const anchor = (event.target as HTMLElement).closest("a");
     if (anchor === null) return;
-    const href = anchor.getAttribute("href");
-    const title = href === null ? null : normalizeWikiHref(href);
-    if (title !== null && legalLinks.has(title)) onPrefetch(title);
+    const title = legalTitleOf(anchor, legalLinks);
+    if (title !== null) onPrefetch(title, true);
   }
 
   return (

@@ -9,4 +9,8 @@ export interface Env {
   CACHE: KVNamespace;
   /** "true" on live envs → the daily cron pre-warms shared pages. Unset in tests. */
   WARM_ON_CRON?: string;
+  /** Rate Limiting bindings (wrangler.toml [[ratelimits]]) — see rate-limit.ts. */
+  RL_STRICT?: RateLimit;
+  RL_NORMAL?: RateLimit;
+  RL_HEAVY?: RateLimit;
 }

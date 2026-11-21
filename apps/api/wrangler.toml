@@ -42,6 +42,23 @@ database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
 binding = "CACHE"
 id = "9c10d6f94fdb498d80a0575713c5a88c"
 
+# Per-IP abuse limits (src/rate-limit.ts). namespace_id is account-wide, so each
+# environment gets its own ids and staging traffic never counts against prod.
+[[ratelimits]]
+name = "RL_STRICT"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "RL_NORMAL"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "RL_HEAVY"
+namespace_id = "1003"
+simple = { limit = 1200, period = 60 }
+
 # The built SPA (apps/web/dist) is served from the same Worker as the API (same
 # origin → session cookies + fetch work without CORS). Configured per live
 # environment (staging/production) below, not in the default/test env so the
@@ -94,6 +111,23 @@ database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
 binding = "CACHE"
 id = "9c10d6f94fdb498d80a0575713c5a88c"
 
+# Per-IP abuse limits (src/rate-limit.ts). namespace_id is account-wide, so each
+# environment gets its own ids and staging traffic never counts against prod.
+[[env.staging.ratelimits]]
+name = "RL_STRICT"
+namespace_id = "2001"
+simple = { limit = 10, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "RL_NORMAL"
+namespace_id = "2002"
+simple = { limit = 60, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "RL_HEAVY"
+namespace_id = "2003"
+simple = { limit = 1200, period = 60 }
+
 [env.staging.assets]
 directory = "../web/dist"
 binding = "ASSETS"
@@ -137,6 +171,23 @@ database_id = "a2001831-4f2d-4bd2-b9ea-14d8d530f993"
 [[env.production.kv_namespaces]]
 binding = "CACHE"
 id = "e028297feff94049b945ad61c159a182"
+
+# Per-IP abuse limits (src/rate-limit.ts). namespace_id is account-wide, so each
+# environment gets its own ids and staging traffic never counts against prod.
+[[env.production.ratelimits]]
+name = "RL_STRICT"
+namespace_id = "3001"
+simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "RL_NORMAL"
+namespace_id = "3002"
+simple = { limit = 60, period = 60 }
+
+[[env.production.ratelimits]]
+name = "RL_HEAVY"
+namespace_id = "3003"
+simple = { limit = 1200, period = 60 }
 
 [env.production.assets]
 directory = "../web/dist"

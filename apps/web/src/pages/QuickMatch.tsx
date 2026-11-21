@@ -12,7 +12,8 @@ import {
   matchJoin as apiMatchJoin,
   matchPoll as apiMatchPoll,
 } from "../api/client";
-import { prefetch } from "../game/prefetch";
+import { cancelQueued, getPrefetched, prefetch } from "../game/prefetch";
+import { withRetry } from "../lib/retry";
 import { Reader } from "../game/Reader";
 import {
   type PlayerSummary,
@@ -65,6 +66,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const path = useRef<string[]>([]);
   const targetTitleRef = useRef("");
   const pendingDisplay = useRef("");
+  const pendingTitle = useRef("");
 
   const ws = useRef<WebSocket | null>(null);
   const ticket = useRef<string | null>(null);
@@ -110,10 +112,18 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           startedAt.current = Date.now();
           setPhase("playing");
           const startPageId = frame.payload.startPageId as number;
-          const [first, targetArticle] = await Promise.all([
-            deps.getArticle(wikiLanguage, startPageId),
-            deps.getArticle(wikiLanguage, target.current),
-          ]);
+          const targetPageId = target.current;
+          let first: Article;
+          let targetArticle: Article;
+          try {
+            [first, targetArticle] = await Promise.all([
+              withRetry(() => deps.getArticle(wikiLanguage, startPageId)),
+              withRetry(() => deps.getArticle(wikiLanguage, targetPageId)),
+            ]);
+          } catch {
+            if (!cancelled.current) setPhase("error");
+            return;
+          }
           if (cancelled.current) return;
           setArticle(first);
           setTargetTitle(targetArticle.title);
@@ -132,11 +142,26 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
             setNavigating(false);
             return; // reached target; await MATCH_FINISHED
           }
-          const next = await deps.getArticle(wikiLanguage, current);
-          if (!cancelled.current) {
-            setArticle(next);
-            setNavigating(false);
+          // Use the prefetched copy when it is the page we landed on (instant), else
+          // fetch it — retrying, since the move already counted on the server.
+          const pre = getPrefetched(wikiLanguage, pendingTitle.current);
+          try {
+            const next =
+              pre !== null && pre.pageId === current
+                ? pre
+                : await withRetry(() => deps.getArticle(wikiLanguage, current));
+            if (!cancelled.current) setArticle(next);
+          } catch {
+            if (!cancelled.current) setPhase("error");
+          } finally {
+            if (!cancelled.current) setNavigating(false);
           }
+          break;
+        }
+        case "ERROR": {
+          // A rejected move (e.g. the server couldn't reach Wikipedia): let the
+          // player click again instead of freezing the board for the whole match.
+          setNavigating(false);
           break;
         }
         case "PLAYER_PROGRESS": {
@@ -216,12 +241,19 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   function onNavigate(title: string, displayTitle: string) {
     if (article === null || navigating) return;
     setNavigating(true);
+    cancelQueued();
     pendingDisplay.current = displayTitle;
+    pendingTitle.current = title;
     ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
   }
 
   // Warm legal links (server KV cache) so the next article loads fast after the ACK.
-  const onPrefetch = useCallback((title: string) => prefetch(wikiLanguage, title), [wikiLanguage]);
+  const onPrefetch = useCallback(
+    (title: string, urgent?: boolean) => {
+      void prefetch(wikiLanguage, title, undefined, { urgent: urgent === true });
+    },
+    [wikiLanguage],
+  );
 
   if (phase === "searching") {
     return (
@@ -296,6 +328,17 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           {t("play.home")}
         </Link>
       </ResultScreen>
+    );
+  }
+
+  if (phase === "error") {
+    return (
+      <Centered>
+        <p className="mb-4">{t("play.error")}</p>
+        <Link className="text-blue-600 underline" to="/">
+          {t("play.home")}
+        </Link>
+      </Centered>
     );
   }
 

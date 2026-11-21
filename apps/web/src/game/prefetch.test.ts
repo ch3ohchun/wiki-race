@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { _resetPrefetch, getPrefetched, prefetch } from "./prefetch";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { _resetPrefetch, cancelQueued, getPrefetched, prefetch } from "./prefetch";
 
 const article = (pageId: number, title: string) => ({
   pageId, title, language: "en", html: "", links: [], revisionId: 1, redirectedFrom: null,
@@ -49,5 +49,41 @@ describe("prefetch", () => {
     const notOk = (async () => ({ ok: false, json: async () => ({}) }) as unknown as Response) as unknown as typeof fetch;
     await prefetch("en", "Missing", notOk);
     expect(getPrefetched("en", "Missing")).toBeNull();
+  });
+
+  it("cancelQueued drops not-yet-started prefetches (in-flight ones finish)", async () => {
+    const started: string[] = [];
+    const never = new Promise<never>(() => {});
+    const slow = (async (url: string) => {
+      started.push(decodeURIComponent(String(url).split("/").pop() ?? ""));
+      return never;
+    }) as unknown as typeof fetch;
+    // 4 run at once (MAX_CONCURRENT); the 5th and 6th wait in the queue.
+    for (const t of ["A", "B", "C", "D", "E", "F"]) void prefetch("en", t, slow);
+    expect(started).toEqual(["A", "B", "C", "D"]);
+    const dropped = prefetch("en", "E", slow); // de-duped: the queued promise
+    cancelQueued();
+    await dropped; // settles once dropped
+    expect(started).toEqual(["A", "B", "C", "D"]);
+    _resetPrefetch();
+  });
+
+  it("urgent prefetches jump the queue", async () => {
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const gated = (async (url: string) => {
+      started.push(decodeURIComponent(String(url).split("/").pop() ?? ""));
+      await gate;
+      return { ok: false, json: async () => ({}) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    for (const t of ["A", "B", "C", "D", "E", "F"]) void prefetch("en", t, gated);
+    void prefetch("en", "Hovered", gated, { urgent: true });
+    release();
+    await vi.waitFor(() => expect(started.length).toBeGreaterThanOrEqual(5));
+    expect(started[4]).toBe("Hovered");
+    _resetPrefetch();
   });
 });

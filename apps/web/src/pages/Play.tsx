@@ -13,7 +13,8 @@ import {
   startMatch as apiStartMatch,
 } from "../api/client";
 import { type GhostStep, createGhostReplay } from "../game/ghost";
-import { getPrefetched, prefetch } from "../game/prefetch";
+import { cancelQueued, getPrefetched, prefetch } from "../game/prefetch";
+import { withRetry } from "../lib/retry";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
@@ -71,10 +72,16 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       try {
         await deps.ensureSession();
         const started = await deps.startMatch(mode, wikiLanguage);
-        const first = await deps.getArticle(started.wikiLanguage, started.startPageId);
-        const target =
+        // The server bundles the start article (and the target's title), so a
+        // game normally starts after this one request; fall back to fetching.
+        const [first, target] = await Promise.all([
+          started.startArticle ??
+            withRetry(() => deps.getArticle(started.wikiLanguage, started.startPageId)),
           started.targetTitle ??
-          (await deps.getArticle(started.wikiLanguage, started.targetPageId)).title;
+            withRetry(() => deps.getArticle(started.wikiLanguage, started.targetPageId)).then(
+              (a) => a.title,
+            ),
+        ]);
         if (cancelled) return;
         setMatch(started);
         setArticle(first);
@@ -127,71 +134,88 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     async (title: string, displayTitle: string) => {
       if (match === null || article === null || navigating) return;
       setNavigating(true);
+      // Leaving this page: its not-yet-started prefetches are no longer useful and
+      // must not delay the next page's.
+      cancelQueued();
       // Optimistic render: if we prefetched this link, show it immediately while
       // the server confirms the move — the click feels instant.
       const previous = article;
       const pre = getPrefetched(match.wikiLanguage, title);
       if (pre !== null) setArticle(pre);
+
+      let ack: Awaited<ReturnType<PlayDeps["navigate"]>>;
       try {
-        const ack = await deps.navigate(match.roomId, {
+        ack = await deps.navigate(match.roomId, {
           fromPageId: article.pageId,
           toTitle: title,
           language: match.wikiLanguage,
         });
-        if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
-          if (pre !== null) setArticle(previous); // move rejected — undo optimistic render
-          return; // illegal/blocked move — Reader already gates, so this is rare
-        }
-        setSteps(ack.payload.steps ?? steps);
-        const current = ack.payload.currentPageId;
-        // Record the page reached using the link's visible (display-variant) text.
-        path.current = [...path.current, displayTitle];
-        timeline.current = [
-          ...timeline.current,
-          { toPageId: current, relativeMs: Date.now() - startedAt.current },
-        ];
-        if (current === match.targetPageId) {
-          const elapsed = Date.now() - startedAt.current;
-          const finalSteps = ack.payload.steps ?? steps;
-          setElapsedMs(elapsed);
-          setFinalPath([...path.current]);
-          // Save this run as your ghost if it beats your previous best route.
-          saveGhostRun(ghostStorageKey.current, { steps: finalSteps, path: timeline.current });
-          const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
-          setBestResult(best);
-          setNewBest(isNewBest);
-          setPhase("finished");
-          // "Beat X% of players" — only where there's a shared pool (politics/daily).
-          if (mode === "politics" || mode === "daily") {
-            void deps
-              .getPercentile(mode, match.wikiLanguage, finalSteps)
-              .then((p) => setPercentile(p));
-          }
-          return;
-        }
-        // Prefer the prefetched article (already shown), else the ACK's bundled
-        // one, else fetch. One fewer round-trip when prefetched or bundled.
-        const next =
-          pre !== null && pre.pageId === current
-            ? pre
-            : (ack.article ?? (await deps.getArticle(match.wikiLanguage, current)));
-        setArticle(next);
       } catch {
         // Network error / non-JSON error page (e.g. a throttled 429). The server did
         // not record this move, so undo the optimistic render — otherwise the next
         // click would send a stale fromPageId and every later move would be rejected.
         if (pre !== null) setArticle(previous);
+        setNavigating(false);
+        return;
+      }
+
+      if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
+        if (pre !== null) setArticle(previous); // move rejected — undo optimistic render
+        setNavigating(false);
+        return; // illegal/blocked move — Reader already gates, so this is rare
+      }
+      setSteps(ack.payload.steps ?? steps);
+      const current = ack.payload.currentPageId;
+      // Record the page reached using the link's visible (display-variant) text.
+      path.current = [...path.current, displayTitle];
+      timeline.current = [
+        ...timeline.current,
+        { toPageId: current, relativeMs: Date.now() - startedAt.current },
+      ];
+      if (current === match.targetPageId) {
+        const elapsed = Date.now() - startedAt.current;
+        const finalSteps = ack.payload.steps ?? steps;
+        setElapsedMs(elapsed);
+        setFinalPath([...path.current]);
+        // Save this run as your ghost if it beats your previous best route.
+        saveGhostRun(ghostStorageKey.current, { steps: finalSteps, path: timeline.current });
+        const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
+        setBestResult(best);
+        setNewBest(isNewBest);
+        setPhase("finished");
+        setNavigating(false);
+        // "Beat X% of players" — only where there's a shared pool (politics/daily).
+        if (mode === "politics" || mode === "daily") {
+          void deps
+            .getPercentile(mode, match.wikiLanguage, finalSteps)
+            .then((p) => setPercentile(p));
+        }
+        return;
+      }
+
+      // The move is committed server-side. Prefer the prefetched article (already
+      // shown), else the ACK's bundled one, else fetch it (retrying, since staying
+      // on the old page would desync every later move).
+      try {
+        const next =
+          pre !== null && pre.pageId === current
+            ? pre
+            : (ack.article ?? (await withRetry(() => deps.getArticle(match.wikiLanguage, current))));
+        setArticle(next);
+      } catch {
+        setErrorCode("article_failed");
+        setPhase("error");
       } finally {
         setNavigating(false);
       }
     },
-    [match, article, steps, deps, navigating],
+    [match, article, steps, deps, navigating, mode],
   );
 
   const onPrefetch = useCallback(
-    (title: string) => {
+    (title: string, urgent?: boolean) => {
       const lang = match?.wikiLanguage;
-      if (lang !== undefined) prefetch(lang, title);
+      if (lang !== undefined) prefetch(lang, title, undefined, { urgent: urgent === true });
     },
     [match],
   );
