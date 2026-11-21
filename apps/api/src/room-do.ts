@@ -12,7 +12,7 @@ import {
 } from "@wikirace/game-core";
 import { parseClientMessage } from "@wikirace/protocol";
 import type { PlayerSummary, RoomStatus, ServerMessage } from "@wikirace/protocol";
-import { WikipediaClient } from "@wikirace/wikipedia";
+import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
 import { retryingFetch } from "./article-proxy";
 import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
@@ -62,6 +62,8 @@ interface Challenge {
   wikiLanguage: string;
   rulesetVersion: string;
   links: ArticleLinks[];
+  /** Live matches (real articles, lazy link loading) set this; puzzles don't. */
+  live?: boolean;
 }
 
 interface RoomInit {
@@ -99,6 +101,8 @@ export class RoomDO {
   private linkLoader: ((pageId: number) => Promise<number[]>) | null = null;
   /** SLO metric sink; defaults to structured log emission, overridable in tests. */
   private metricSink: (input: MetricInput) => void = emitMetric;
+  /** Injectable title→pageId resolver for WS navigate-by-title (live matches). */
+  private titleResolver: ((title: string) => Promise<number | null>) | null = null;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -111,6 +115,21 @@ export class RoomDO {
 
   setMetricSink(sink: (input: MetricInput) => void): void {
     this.metricSink = sink;
+  }
+
+  setTitleResolver(resolver: (title: string) => Promise<number | null>): void {
+    this.titleResolver = resolver;
+  }
+
+  /** Resolve a clicked link title to its page id (injected resolver, else live). */
+  private async resolveToPageId(match: MatchConfig, title: string): Promise<number | null> {
+    if (this.titleResolver !== null) return await this.titleResolver(title);
+    const client = new WikipediaClient({
+      ...wikiTarget(match.wikiLanguage),
+      fetch: retryingFetch((u, init) => fetch(u, init)),
+    });
+    const map = await client.resolveTitles([title]);
+    return map.get(normalizeTitle(title)) ?? null;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -243,10 +262,35 @@ export class RoomDO {
           await this.sendError(ws, "NOT_JOINED", "Join the room before navigating");
           break;
         }
+        // The destination is a page id, or a title the server resolves (live).
+        let toPageId = parsed.payload.toPageId;
+        if (toPageId === undefined && parsed.payload.toTitle !== undefined) {
+          const match = await this.ctx.storage.get<MatchConfig>("match");
+          if (match === undefined) {
+            await this.sendError(ws, "NO_MATCH", "No match in progress");
+            break;
+          }
+          let resolved: number | null;
+          try {
+            resolved = await this.resolveToPageId(match, parsed.payload.toTitle);
+          } catch {
+            await this.sendError(ws, "UPSTREAM_ERROR", "Failed to resolve link");
+            break;
+          }
+          if (resolved === null) {
+            await this.sendError(ws, "UNRESOLVED_LINK", "Could not resolve link");
+            break;
+          }
+          toPageId = resolved;
+        }
+        if (toPageId === undefined) {
+          await this.sendError(ws, "BAD_MESSAGE", "NAVIGATE needs toPageId or toTitle");
+          break;
+        }
         const response = await this.handleNavigate(attachment.userId, {
           actionId: parsed.actionId,
           fromPageId: parsed.payload.fromPageId,
-          toPageId: parsed.payload.toPageId,
+          toPageId,
           serverTime: Date.now(),
         });
         ws.send(JSON.stringify(response));
@@ -826,6 +870,7 @@ export class RoomDO {
       wikiLanguage: room.challenge.wikiLanguage,
       links: room.challenge.links,
       startedAt,
+      ...(room.challenge.live === true ? { live: true } : {}),
     });
     await this.broadcastMatchStarted(room.challenge, startedAt);
   }

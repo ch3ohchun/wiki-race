@@ -1,5 +1,15 @@
+import { pickTwoDistinct, poolFor } from "./content";
 import type { Env } from "./env";
-import { getPuzzle } from "./puzzles";
+import { LIVE_RULESET_VERSION, makeLiveClient, resolvePair } from "./live";
+
+interface LiveChallenge {
+  startPageId: number;
+  targetPageId: number;
+  wikiLanguage: string;
+  rulesetVersion: string;
+  links: never[];
+  live: true;
+}
 
 /** Wait before offering Ghost/Solo fallback. */
 const TIMEOUT_MS = 30_000;
@@ -194,10 +204,14 @@ export class MatchmakerDO {
   private async createRoom(language: string): Promise<string> {
     if (this.roomFactory !== null) return this.roomFactory(language);
 
+    const challenge = await this.buildLiveChallenge(language);
+    if (challenge === null) {
+      throw new Error(`could not build a live challenge for "${language}"`);
+    }
+
     const roomId = crypto.randomUUID();
     const now = Date.now();
     const expiresAt = now + ROOM_TTL_MS;
-    const puzzle = getPuzzle("demo-en");
 
     // A D1 rooms row so match settlement's room_id FK holds. No real invite code
     // for public rooms; the hash column just needs to be unique.
@@ -216,10 +230,31 @@ export class MatchmakerDO {
           hostUserId: null,
           roomType: "quick",
           expiresAt,
-          challenge: puzzle,
+          challenge,
         }),
       }),
     );
     return roomId;
+  }
+
+  /** Two random real articles → a live challenge (lazy link loading). */
+  private async buildLiveChallenge(language: string): Promise<LiveChallenge | null> {
+    const client = makeLiveClient(language);
+    const pool = poolFor(language);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const [startTitle, targetTitle] = pickTwoDistinct(pool, Math.random);
+      const pair = await resolvePair(client, startTitle, targetTitle);
+      if (pair !== null) {
+        return {
+          startPageId: pair.startPageId,
+          targetPageId: pair.targetPageId,
+          wikiLanguage: language,
+          rulesetVersion: LIVE_RULESET_VERSION,
+          links: [],
+          live: true,
+        };
+      }
+    }
+    return null;
   }
 }

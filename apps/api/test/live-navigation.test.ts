@@ -110,4 +110,43 @@ describe("live match lazy link engine", () => {
       .first<{ steps: number }>();
     expect(row?.steps).toBe(2);
   });
+
+  it("resolves a NAVIGATE sent by link title over the WebSocket (quick-match path)", async () => {
+    await seedUser("wst-u");
+    const graph: Record<number, number[]> = { 1: [2], 2: [] };
+    const titles: Record<string, number> = { "Node Two": 2 };
+
+    await runInDurableObject(stubFor("wst-room"), async (instance, state) => {
+      const room = instance as unknown as RoomDO;
+      room.setLinkLoader(async (pageId) => graph[pageId] ?? []);
+      room.setTitleResolver(async (t) => titles[t] ?? null);
+      await room.ensurePlayer("wst-u", "U");
+      await room.startLiveMatch({
+        startPageId: 1,
+        targetPageId: 2,
+        rulesetVersion: "v1",
+        wikiLanguage: "en",
+      });
+
+      const pair = new WebSocketPair();
+      const server = pair[1];
+      state.acceptWebSocket(server);
+      const frame = (type: string, payload: unknown) =>
+        JSON.stringify({
+          type,
+          protocolVersion: 1,
+          matchId: crypto.randomUUID(),
+          playerSession: "wst-u",
+          actionId: crypto.randomUUID(),
+          expectedStateVersion: 0,
+          payload,
+        });
+      await room.webSocketMessage(server, frame("JOIN_ROOM", { inviteCode: "", displayName: "U" }));
+      await room.webSocketMessage(server, frame("NAVIGATE", { fromPageId: 1, toTitle: "Node Two" }));
+
+      const progress = await room.getProgress("wst-u");
+      expect(progress?.currentPageId).toBe(2); // title resolved → moved to page 2
+      expect(progress?.steps).toBe(1);
+    });
+  });
 });

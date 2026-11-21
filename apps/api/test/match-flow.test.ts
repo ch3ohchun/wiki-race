@@ -1,9 +1,58 @@
-import { SELF } from "cloudflare:test";
+import { SELF, env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import type { MatchmakerDO } from "../src/matchmaker-do";
 
 interface Msg {
   type: string;
   payload: Record<string, unknown>;
+}
+
+const DEMO_CHALLENGE = {
+  startPageId: 1,
+  targetPageId: 4,
+  wikiLanguage: "en",
+  rulesetVersion: "v1",
+  links: [
+    { pageId: 1, linkedPageIds: [2, 3] },
+    { pageId: 2, linkedPageIds: [1, 4] },
+    { pageId: 3, linkedPageIds: [4] },
+    { pageId: 4, linkedPageIds: [] },
+  ],
+};
+
+/**
+ * Inject a deterministic room factory into the matchmaker singleton so the
+ * matched flow is testable without hitting real Wikipedia (production builds a
+ * live real-article challenge instead).
+ */
+async function injectDemoRoomFactory(): Promise<void> {
+  const mm = env.MATCHMAKER.get(env.MATCHMAKER.idFromName("global"));
+  await runInDurableObject(mm, (instance) => {
+    (instance as unknown as MatchmakerDO).setRoomFactory(async () => {
+      const roomId = crypto.randomUUID();
+      const now = Date.now();
+      const expiresAt = now + 3_600_000;
+      await env.DB.prepare(
+        "INSERT INTO rooms (id, invite_code_hash, room_type, host_user_id, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)",
+      )
+        .bind(roomId, `public:${roomId}`, "quick", null, "open", now, expiresAt)
+        .run();
+      const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+      await stub.fetch(
+        new Request(`https://room/${roomId}/init`, {
+          method: "POST",
+          body: JSON.stringify({
+            inviteCodeHash: "",
+            hostUserId: null,
+            roomType: "quick",
+            expiresAt,
+            challenge: DEMO_CHALLENGE,
+          }),
+        }),
+      );
+      return roomId;
+    });
+  });
 }
 
 async function session(): Promise<{ cookie: string; userId: string }> {
@@ -67,6 +116,7 @@ function frame(type: string, roomId: string, userId: string, payload: unknown): 
 
 describe("matched game full flow", () => {
   it("queue → matched room → ready → play → finish", async () => {
+    await injectDemoRoomFactory();
     const alice = await session();
     const bob = await session();
 

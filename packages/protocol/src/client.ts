@@ -35,7 +35,10 @@ export const navigateMessage = z.object({
   ...clientEnvelope,
   payload: z.object({
     fromPageId: pageId,
-    toPageId: pageId,
+    // The destination is either a resolved page id or a link title the server
+    // resolves (live matches). At least one is required.
+    toPageId: pageId.optional(),
+    toTitle: z.string().min(1).optional(),
   }),
 });
 
