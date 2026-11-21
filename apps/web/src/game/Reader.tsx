@@ -17,6 +17,11 @@ export interface ReaderProps {
   onNavigate: (title: string, displayTitle: string) => void;
   /** Show a loading bar while the next article is being fetched. */
   loading?: boolean;
+  /**
+   * Your past-best run replaying alongside you: `stepIndex` is where that run
+   * was at this moment, `bestSteps` its final total. Null when there's no ghost.
+   */
+  ghost?: { stepIndex: number; bestSteps: number } | null;
 }
 
 function formatElapsed(ms: number): string {
@@ -33,6 +38,7 @@ export function Reader({
   elapsedMs,
   onNavigate,
   loading = false,
+  ghost = null,
 }: ReaderProps) {
   const { t } = useTranslation();
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
@@ -96,6 +102,24 @@ export function Reader({
             {formatElapsed(elapsedMs)}
           </span>
         </header>
+        {ghost !== null && (
+          <div
+            data-testid="reader-ghost"
+            className="flex items-center justify-between py-1 text-xs text-gray-500"
+          >
+            <span>
+              👻 {t("play.ghost")}: <strong className="tabular-nums">{ghost.stepIndex}</strong> /{" "}
+              {ghost.bestSteps}
+            </span>
+            <span
+              className={
+                steps >= ghost.stepIndex ? "font-medium text-green-600" : "text-amber-600"
+              }
+            >
+              {steps >= ghost.stepIndex ? t("play.ghostAhead") : t("play.ghostBehind")}
+            </span>
+          </div>
+        )}
         <div className="h-[3px]">{loading && <div className="wiki-loading" />}</div>
       </div>
 

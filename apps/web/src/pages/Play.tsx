@@ -12,8 +12,10 @@ import {
   navigate as apiNavigate,
   startMatch as apiStartMatch,
 } from "../api/client";
+import { type GhostStep, createGhostReplay } from "../game/ghost";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
+import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
 import { type BestRecord, getPlayerName, updateBest } from "../lib/player";
 import { ResultScreen } from "./ResultScreen";
 
@@ -52,8 +54,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [bestResult, setBestResult] = useState<BestRecord | null>(null);
   const [newBest, setNewBest] = useState(false);
   const [percentile, setPercentile] = useState<number | null>(null);
+  const [ghost, setGhost] = useState<GhostRun | null>(null);
+  const [ghostStep, setGhostStep] = useState(0);
   const startedAt = useRef(0);
   const path = useRef<string[]>([]);
+  // The current run's timeline (toPageId + ms-since-start), saved as your ghost.
+  const timeline = useRef<GhostStep[]>([]);
+  const ghostStorageKey = useRef<string>("");
 
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +79,15 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         setTargetTitle(target);
         setSteps(0);
         path.current = [first.title];
+        timeline.current = [];
+        ghostStorageKey.current = ghostKey(
+          mode,
+          started.wikiLanguage,
+          started.startPageId,
+          started.targetPageId,
+        );
+        setGhost(getGhostRun(ghostStorageKey.current));
+        setGhostStep(0);
         startedAt.current = Date.now();
         setElapsedMs(0);
         setPhase("playing");
@@ -92,6 +108,19 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     return () => clearInterval(id);
   }, [phase]);
 
+  // Replay your best run as a "ghost", on its original timeline, so you can
+  // race your past self (most useful on the Daily's fixed route).
+  useEffect(() => {
+    if (phase !== "playing" || ghost === null || match === null) return;
+    const replay = createGhostReplay(
+      ghost.path,
+      match.startPageId,
+      match.targetPageId,
+      (state) => setGhostStep(state.stepIndex),
+    );
+    return () => replay.stop();
+  }, [phase, ghost, match]);
+
   const onNavigate = useCallback(
     async (title: string, displayTitle: string) => {
       if (match === null || article === null || navigating) return;
@@ -109,11 +138,17 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         const current = ack.payload.currentPageId;
         // Record the page reached using the link's visible (display-variant) text.
         path.current = [...path.current, displayTitle];
+        timeline.current = [
+          ...timeline.current,
+          { toPageId: current, relativeMs: Date.now() - startedAt.current },
+        ];
         if (current === match.targetPageId) {
           const elapsed = Date.now() - startedAt.current;
           const finalSteps = ack.payload.steps ?? steps;
           setElapsedMs(elapsed);
           setFinalPath([...path.current]);
+          // Save this run as your ghost if it beats your previous best route.
+          saveGhostRun(ghostStorageKey.current, { steps: finalSteps, path: timeline.current });
           const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
           setBestResult(best);
           setNewBest(isNewBest);
@@ -207,6 +242,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           elapsedMs={elapsedMs}
           onNavigate={onNavigate}
           loading={navigating}
+          ghost={ghost !== null ? { stepIndex: ghostStep, bestSteps: ghost.steps } : null}
         />
       )}
     </div>

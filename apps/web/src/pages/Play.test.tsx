@@ -79,6 +79,28 @@ describe("Play (live single-player loop)", () => {
     expect(path).toHaveTextContent("Politics");
   });
 
+  it("shows a ghost of your past-best run on the same route", async () => {
+    localStorage.clear();
+    // Seed a best run for this exact puzzle (solo / en / start 1 → target 9).
+    localStorage.setItem(
+      "wikirace:ghost:solo:en:1:9",
+      JSON.stringify({ steps: 2, path: [{ toPageId: 9, relativeMs: 999_000 }] }),
+    );
+    const deps = makeDeps();
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Start" });
+    // The ghost replays from step 0 immediately; the HUD shows its pace + final.
+    const ghost = await screen.findByTestId("reader-ghost");
+    expect(ghost).toHaveTextContent("0");
+    expect(ghost).toHaveTextContent("2");
+    localStorage.clear();
+  });
+
   it("shows an error state when starting the mode fails", async () => {
     const deps = makeDeps();
     deps.startMatch = vi.fn(async () => {
