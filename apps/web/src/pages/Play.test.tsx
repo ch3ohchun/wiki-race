@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { _resetPrefetch, prefetch } from "../game/prefetch";
 import type { Article } from "../game/types";
 import { Play, type PlayDeps } from "./Play";
 
@@ -167,5 +168,27 @@ describe("Play (live single-player loop)", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Could not start this mode. Please try again.");
+  });
+
+  it("undoes the optimistic render when the move request fails (no desync)", async () => {
+    _resetPrefetch();
+    // Warm "Mid" so the click renders it optimistically before the server answers.
+    await prefetch("en", "Mid", (async () => ({ ok: true, json: async () => mid }) as unknown as Response) as unknown as typeof fetch);
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async () => {
+      throw new SyntaxError("Unexpected token 'E', \"Error 1027\" is not valid JSON");
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await vi.waitFor(() => expect(deps.navigate).toHaveBeenCalled());
+    // Rolled back to the article the server still considers current.
+    await screen.findByRole("heading", { name: "Start" });
+    expect(screen.queryByRole("heading", { name: "Mid" })).toBeNull();
+    _resetPrefetch();
   });
 });

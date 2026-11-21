@@ -68,4 +68,29 @@ describe("matchmaking queue", () => {
       expect((await mm.poll(first.ticket, 1300)).status).toBe("matched");
     });
   });
+
+  it("never pairs a player with someone who stopped polling (closed the tab)", async () => {
+    await withMm("mm-stale", async (mm) => {
+      mm.setRoomFactory(async () => "room-stale");
+      const gone = await mm.join("en", "gone", "Gone", 1000); // never polls again
+      // 10s later (> STALE_MS) a new player arrives: must NOT be matched to "gone".
+      const fresh = await mm.join("en", "fresh", "Fresh", 11_000);
+      expect(fresh.status).toBe("waiting");
+      expect(gone.status).toBe("waiting");
+    });
+  });
+
+  it("keeps pairing a player who is still polling", async () => {
+    await withMm("mm-alive", async (mm) => {
+      mm.setRoomFactory(async () => "room-alive");
+      const a = await mm.join("en", "a", "A", 1000);
+      if (a.status !== "waiting") throw new Error("expected waiting");
+      // A keeps polling every ~1.5s, so is still present at t=11s.
+      for (let t = 2500; t <= 10_000; t += 1500) {
+        expect((await mm.poll(a.ticket, t)).status).toBe("waiting");
+      }
+      const b = await mm.join("en", "b", "B", 11_000);
+      expect(b).toEqual({ status: "matched", ticket: expect.any(String), roomId: "room-alive" });
+    });
+  });
 });

@@ -15,6 +15,13 @@ interface LiveChallenge {
 const TIMEOUT_MS = 30_000;
 /** Abandoned queue entries / stale results are cleaned up after this. */
 const EXPIRY_MS = 120_000;
+/**
+ * A queued player is only matchable if they were seen (joined or polled) this
+ * recently. The client polls every ~1.5s, so a player who closed the tab stops
+ * being offered as an opponent within seconds instead of after EXPIRY_MS —
+ * otherwise the next player lands in a room with nobody in it.
+ */
+const STALE_MS = 6_000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
 interface QueueEntry {
@@ -45,6 +52,13 @@ export type PollResult =
  * wait it offers a Ghost/Solo fallback instead.
  */
 export class MatchmakerDO {
+  /**
+   * ticket → last time that player polled. In-memory on purpose: it only has to
+   * outlive the few seconds between polls, and an actively-polled DO stays alive.
+   * After an eviction the map is empty and entries fall back to `joinedAt`.
+   */
+  private readonly lastSeen = new Map<string, number>();
+
   /** Injectable for tests; production creates a public RoomDO. */
   private roomFactory: ((language: string) => Promise<string>) | null = null;
 
@@ -94,10 +108,12 @@ export class MatchmakerDO {
     // Duplicate-join protection: one queue entry per user.
     const existing = this.findUserTicket(queues, userId);
     if (existing !== null) {
+      this.lastSeen.set(existing, now); // a re-join counts as being present
       return { status: "waiting", ticket: existing };
     }
 
-    const queue = queues[language] ?? [];
+    // Drop players who stopped polling (closed the tab) so nobody is matched to a ghost.
+    const queue = (queues[language] ?? []).filter((e) => this.isFresh(e, now));
     const opponent = queue.find((e) => e.userId !== userId);
     if (opponent !== undefined) {
       queues[language] = queue.filter((e) => e.ticket !== opponent.ticket);
@@ -114,6 +130,7 @@ export class MatchmakerDO {
 
     const ticket = crypto.randomUUID();
     queue.push({ ticket, userId, displayName, joinedAt: now });
+    this.lastSeen.set(ticket, now);
     queues[language] = queue;
     await this.ctx.storage.put("queues", queues);
     return { status: "waiting", ticket };
@@ -132,6 +149,7 @@ export class MatchmakerDO {
     if (entry === null) {
       return { status: "expired" };
     }
+    this.lastSeen.set(ticket, now);
     if (now - entry.joinedAt > TIMEOUT_MS) {
       this.removeTicket(queues, ticket);
       await this.ctx.storage.put("queues", queues);
@@ -154,6 +172,10 @@ export class MatchmakerDO {
 
   private async loadResults(): Promise<Record<string, MatchResult>> {
     return (await this.ctx.storage.get<Record<string, MatchResult>>("results")) ?? {};
+  }
+
+  private isFresh(entry: QueueEntry, now: number): boolean {
+    return now - (this.lastSeen.get(entry.ticket) ?? entry.joinedAt) <= STALE_MS;
   }
 
   private findUserTicket(queues: Record<string, QueueEntry[]>, userId: string): string | null {

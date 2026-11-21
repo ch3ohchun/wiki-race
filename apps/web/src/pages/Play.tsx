@@ -176,6 +176,11 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
             ? pre
             : (ack.article ?? (await deps.getArticle(match.wikiLanguage, current)));
         setArticle(next);
+      } catch {
+        // Network error / non-JSON error page (e.g. a throttled 429). The server did
+        // not record this move, so undo the optimistic render — otherwise the next
+        // click would send a stale fromPageId and every later move would be rejected.
+        if (pre !== null) setArticle(previous);
       } finally {
         setNavigating(false);
       }
