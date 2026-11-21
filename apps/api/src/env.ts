@@ -7,4 +7,6 @@ export interface Env {
   DB: D1Database;
   /** KV cache for eventually-consistent article/snapshot data. */
   CACHE: KVNamespace;
+  /** "true" on live envs → the daily cron pre-warms shared pages. Unset in tests. */
+  WARM_ON_CRON?: string;
 }

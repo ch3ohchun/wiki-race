@@ -1,7 +1,10 @@
 import { type FetchLike, WikipediaClient, wikiTarget } from "@wikirace/wikipedia";
 import type { Env } from "./env";
 
-const CACHE_TTL_SECONDS = 3600;
+// 24h: article link-graphs change slowly, and a long TTL means the first visitor
+// to a page warms it for everyone else all day (free-plan KV allows ~1k writes/day,
+// so re-fetching the same hub repeatedly would be wasteful) — see warmPredictable.
+const CACHE_TTL_SECONDS = 86_400;
 const MAX_ATTEMPTS = 3;
 
 export interface ArticleResponseBody {

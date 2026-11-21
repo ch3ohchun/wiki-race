@@ -8,6 +8,7 @@ import { pickTwoDistinct, poolFor } from "./content";
 import { getDailyLeaderboard, getDailyPath, isChallengeEnded } from "./daily";
 import {
   LIVE_RULESET_VERSION,
+  SUPPORTED_DAILY_LANGUAGES,
   ensureDailyChallenge,
   makeLiveClient,
   resolvePair,
@@ -57,6 +58,33 @@ async function handleMatchJoin(request: Request, env: Env): Promise<Response> {
 async function handleMatchPoll(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as { ticket?: string };
   return relay(matchmakerStub(env), "/poll", { ticket: body.ticket ?? "" });
+}
+
+/**
+ * Warm the highest-overlap pages into the KV article cache: today's Daily
+ * start + target, and the Politics target, for every supported language. These
+ * are hit by every Daily/Politics player, so warming them (a handful of KV
+ * writes) is the best cache spend on the free plan. Random Solo/Quick starts are
+ * left to per-session prefetch. Best-effort — failures are ignored.
+ */
+async function warmPredictable(env: Env, date: string): Promise<void> {
+  const upstream = (u: string, init?: Parameters<typeof fetch>[1]) => fetch(u, init);
+  for (const lang of SUPPORTED_DAILY_LANGUAGES) {
+    try {
+      const daily = await ensureDailyChallenge(env, date, lang);
+      if (daily !== null) {
+        await handleArticle(env, lang, daily.startPageId, upstream);
+        await handleArticle(env, lang, daily.targetPageId, upstream);
+      }
+      const politicsTarget = getPoliticsTarget(lang);
+      if (politicsTarget !== null) {
+        const id = await resolveTitle(makeLiveClient(lang), politicsTarget);
+        if (id !== null) await handleArticle(env, lang, id, upstream);
+      }
+    } catch {
+      // best-effort; a cold page just stays cold until first play
+    }
+  }
 }
 
 /** POST /api/match/cancel — leave the queue. */
@@ -581,11 +609,19 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     const date = new Date(controller.scheduledTime).toISOString().slice(0, 10);
     const definition = getScheduledChallenge(date);
-    if (definition === null) return;
-    await publishDailyChallenge(
-      env,
-      definition,
-      (language) => new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) }),
-    );
+    if (definition !== null) {
+      await publishDailyChallenge(
+        env,
+        definition,
+        (language) =>
+          new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) }),
+      );
+    }
+    // Live only (WARM_ON_CRON unset in tests → no network): pre-create today's
+    // Daily and warm the pages every player hits — the Daily start/target and the
+    // Politics target — so the first players of the day don't wait on a cold fetch.
+    if (env.WARM_ON_CRON === "true") {
+      await warmPredictable(env, date);
+    }
   },
 } satisfies ExportedHandler<Env>;
