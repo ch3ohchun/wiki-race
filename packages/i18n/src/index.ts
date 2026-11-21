@@ -1,6 +1,17 @@
-export const SUPPORTED_LOCALES = ["en", "zh-TW"] as const;
+export const SUPPORTED_LOCALES = ["en", "zh-TW", "zh-CN"] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
+
+/**
+ * One language choice drives both the UI locale and the Wikipedia content
+ * language — English players see English Wikipedia, 繁體 players see Traditional
+ * Chinese Wikipedia, 简体 players see Simplified. No second picker.
+ */
+export const WIKI_LANGUAGE_FOR_LOCALE: Record<string, string> = {
+  en: "en",
+  "zh-TW": "zh-tw",
+  "zh-CN": "zh-cn",
+};
 
 /**
  * UI translations. The UI locale is INDEPENDENT of the Wikipedia language a
@@ -13,7 +24,6 @@ export const resources = {
         title: "WikiRace",
         subtitle: "Reach the target article using only in-article Wikipedia links.",
         language: "Language",
-        wiki: "Wikipedia",
       },
       modes: {
         daily: { title: "Daily Challenge", description: "One global start and target each day" },
@@ -59,7 +69,6 @@ export const resources = {
         title: "WikiRace",
         subtitle: "從一篇維基百科文章，只靠內部連結抵達目標。",
         language: "語言",
-        wiki: "維基百科",
       },
       modes: {
         daily: { title: "每日挑戰", description: "全球共同的每日起點與終點" },
@@ -90,6 +99,45 @@ export const resources = {
         error: "無法開始這個模式，請再試一次。",
         back: "← 回首頁",
         comingSoon: "這個模式即將推出。",
+      },
+    },
+  },
+  "zh-CN": {
+    translation: {
+      home: {
+        title: "WikiRace",
+        subtitle: "从一篇维基百科文章，只靠内部链接抵达目标。",
+        language: "语言",
+      },
+      modes: {
+        daily: { title: "每日挑战", description: "全球共同的每日起点与终点" },
+        quick: { title: "快速配对", description: "即时与随机对手竞赛" },
+        solo: { title: "单人挑战", description: "在两篇随机真实文章之间竞赛" },
+        politics: { title: "条条大路通政治", description: "固定终点「政治」，自由起点" },
+      },
+      quick: {
+        searching: "正在寻找对手…",
+        timeout: "目前还找不到对手。",
+        keepWaiting: "继续等",
+        switchSolo: "改玩单人",
+        you: "你",
+        opponent: "对手",
+        win: "你赢了！",
+        lose: "你输了",
+        draw: "平手",
+      },
+      play: {
+        loading: "正在开始你的比赛…",
+        target: "目标",
+        steps: "步数",
+        finished: "你抵达终点了！",
+        result: "{{steps}} 步 · {{time}}",
+        share: "分享",
+        again: "再玩一次",
+        home: "回首页",
+        error: "无法开始这个模式，请再试一次。",
+        back: "← 回首页",
+        comingSoon: "这个模式即将推出。",
       },
     },
   },

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { Home } from "./Home";
@@ -30,30 +30,26 @@ describe("Home", () => {
     expect(screen.queryByText("Friend Battle")).toBeNull();
   });
 
-  it("links a mode to its route carrying the selected Wikipedia language", () => {
+  it("defaults mode links to English Wikipedia", () => {
     renderHome();
     expect(screen.getByText("All Roads Lead to Politics").closest("a")).toHaveAttribute(
       "href",
       "/politics?wiki=en",
     );
-    // Switch the Wikipedia content language → links carry the variant code.
-    const wikiNav = screen.getByRole("navigation", { name: "Wikipedia" });
-    fireEvent.click(within(wikiNav).getByText("繁體"));
-    expect(screen.getByText("Solo Challenge").closest("a")).toHaveAttribute(
-      "href",
-      "/solo?wiki=zh-tw",
-    );
   });
 
-  it("switches the UI locale to zh-TW with no hardcoded English left in the mode cards", async () => {
+  it("one language choice switches the UI and Wikipedia language together", async () => {
     renderHome();
-    const uiNav = screen.getByRole("navigation", { name: "Language" });
-    fireEvent.click(within(uiNav).getByText("中文"));
 
-    for (const label of ["每日挑戰", "快速配對", "單人挑戰", "條條大路通政治"]) {
-      expect(await screen.findByText(label)).toBeInTheDocument();
-    }
-    expect(screen.queryByText("Daily Challenge")).toBeNull();
-    expect(screen.queryByText("All Roads Lead to Politics")).toBeNull();
+    // 繁體 → Traditional UI + zh-tw Wikipedia links.
+    fireEvent.click(screen.getByText("繁體"));
+    const soloTw = await screen.findByText("單人挑戰");
+    expect(soloTw.closest("a")).toHaveAttribute("href", "/solo?wiki=zh-tw");
+    expect(screen.queryByText("Solo Challenge")).toBeNull();
+
+    // 简体 → Simplified UI + zh-cn Wikipedia links.
+    fireEvent.click(screen.getByText("简体"));
+    const soloCn = await screen.findByText("单人挑战");
+    expect(soloCn.closest("a")).toHaveAttribute("href", "/solo?wiki=zh-cn");
   });
 });

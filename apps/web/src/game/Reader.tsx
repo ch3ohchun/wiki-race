@@ -1,4 +1,4 @@
-import { type MouseEvent, useMemo } from "react";
+import { type MouseEvent, useEffect, useMemo, useRef } from "react";
 import "../styles/wiki-article.css";
 import type { Article } from "./types";
 import { normalizeWikiHref } from "./wiki-links";
@@ -10,6 +10,8 @@ export interface ReaderProps {
   elapsedMs: number;
   /** Called with the destination title when a legal in-snapshot link is clicked. */
   onNavigate: (title: string) => void;
+  /** Show a loading bar while the next article is being fetched. */
+  loading?: boolean;
 }
 
 function formatElapsed(ms: number): string {
@@ -19,8 +21,32 @@ function formatElapsed(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-export function Reader({ article, targetTitle, steps, elapsedMs, onNavigate }: ReaderProps) {
+export function Reader({
+  article,
+  targetTitle,
+  steps,
+  elapsedMs,
+  onNavigate,
+  loading = false,
+}: ReaderProps) {
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
+  const articleRef = useRef<HTMLElement>(null);
+
+  // Tag only legal (in-snapshot) links so just those render as blue clickable
+  // links; the rest of the article text stays plain, like following real links.
+  useEffect(() => {
+    const root = articleRef.current;
+    if (root === null) return;
+    for (const anchor of Array.from(root.querySelectorAll("a"))) {
+      const href = anchor.getAttribute("href");
+      const title = href === null ? null : normalizeWikiHref(href);
+      if (title !== null && legalLinks.has(title)) {
+        anchor.classList.add("wiki-link");
+      } else {
+        anchor.classList.remove("wiki-link");
+      }
+    }
+  }, [article.html, legalLinks]);
 
   function handleClick(event: MouseEvent<HTMLElement>) {
     const anchor = (event.target as HTMLElement).closest("a");
@@ -53,10 +79,13 @@ export function Reader({ article, targetTitle, steps, elapsedMs, onNavigate }: R
         </span>
       </header>
 
+      <div className="mb-3 h-[3px]">{loading && <div className="wiki-loading" />}</div>
+
       <h1 className="wiki-title">{article.title}</h1>
 
       {/* article.html is sanitized server-side (@wikirace/wikipedia). */}
       <article
+        ref={articleRef}
         data-testid="reader-article"
         className="wiki-article"
         onClick={handleClick}

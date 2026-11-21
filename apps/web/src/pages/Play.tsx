@@ -45,6 +45,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [steps, setSteps] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [errorCode, setErrorCode] = useState("");
+  const [navigating, setNavigating] = useState(false);
   const startedAt = useRef(0);
 
   useEffect(() => {
@@ -85,26 +86,31 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
 
   const onNavigate = useCallback(
     async (title: string) => {
-      if (match === null || article === null) return;
-      const ack = await deps.navigate(match.roomId, {
-        fromPageId: article.pageId,
-        toTitle: title,
-        language: match.wikiLanguage,
-      });
-      if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
-        return; // illegal/blocked move — Reader already gates, so this is rare
+      if (match === null || article === null || navigating) return;
+      setNavigating(true);
+      try {
+        const ack = await deps.navigate(match.roomId, {
+          fromPageId: article.pageId,
+          toTitle: title,
+          language: match.wikiLanguage,
+        });
+        if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
+          return; // illegal/blocked move — Reader already gates, so this is rare
+        }
+        setSteps(ack.payload.steps ?? steps);
+        const current = ack.payload.currentPageId;
+        if (current === match.targetPageId) {
+          setElapsedMs(Date.now() - startedAt.current);
+          setPhase("finished");
+          return;
+        }
+        const next = await deps.getArticle(match.wikiLanguage, current);
+        setArticle(next);
+      } finally {
+        setNavigating(false);
       }
-      setSteps(ack.payload.steps ?? steps);
-      const current = ack.payload.currentPageId;
-      if (current === match.targetPageId) {
-        setElapsedMs(Date.now() - startedAt.current);
-        setPhase("finished");
-        return;
-      }
-      const next = await deps.getArticle(match.wikiLanguage, current);
-      setArticle(next);
     },
-    [match, article, steps, deps],
+    [match, article, steps, deps, navigating],
   );
 
   const onShare = useCallback(() => {
@@ -184,6 +190,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           steps={steps}
           elapsedMs={elapsedMs}
           onNavigate={onNavigate}
+          loading={navigating}
         />
       )}
     </div>

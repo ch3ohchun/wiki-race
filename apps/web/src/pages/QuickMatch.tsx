@@ -54,6 +54,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const [oppSteps, setOppSteps] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [result, setResult] = useState<string>("draw");
+  const [navigating, setNavigating] = useState(false);
 
   const ws = useRef<WebSocket | null>(null);
   const ticket = useRef<string | null>(null);
@@ -111,9 +112,15 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         case "NAVIGATION_ACK": {
           setMySteps((frame.payload.steps as number) ?? 0);
           const current = frame.payload.currentPageId as number;
-          if (current === target.current) return; // reached target; await MATCH_FINISHED
+          if (current === target.current) {
+            setNavigating(false);
+            return; // reached target; await MATCH_FINISHED
+          }
           const next = await deps.getArticle(wikiLanguage, current);
-          if (!cancelled.current) setArticle(next);
+          if (!cancelled.current) {
+            setArticle(next);
+            setNavigating(false);
+          }
           break;
         }
         case "PLAYER_PROGRESS": {
@@ -189,7 +196,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   }, [deps, wikiLanguage, restartKey]);
 
   function onNavigate(title: string) {
-    if (article === null) return;
+    if (article === null || navigating) return;
+    setNavigating(true);
     ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
   }
 
@@ -265,6 +273,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           steps={mySteps}
           elapsedMs={elapsedMs}
           onNavigate={onNavigate}
+          loading={navigating}
         />
       )}
     </div>
