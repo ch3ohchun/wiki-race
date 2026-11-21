@@ -9,10 +9,13 @@ export const POLITICS_TARGETS: Record<string, string> = {
   en: "Politics",
   zh: "政治",
   "zh-tw": "政治",
+  "zh-cn": "政治",
 };
 
 export function getPoliticsTarget(language: string): string | null {
-  return POLITICS_TARGETS[language.toLowerCase()] ?? null;
+  const code = language.toLowerCase();
+  if (code.startsWith("zh")) return "政治"; // all Chinese variants share the target
+  return POLITICS_TARGETS[code] ?? null;
 }
 
 export const POLITICS_RULESET_VERSION = "v1";

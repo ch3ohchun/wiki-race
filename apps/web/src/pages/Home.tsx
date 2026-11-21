@@ -16,10 +16,11 @@ const LOCALE_LABELS: Record<string, string> = {
   "zh-TW": "中文",
 };
 
-/** Wikipedia content language (independent of the UI locale). */
+/** Wikipedia content language + script variant (independent of the UI locale). */
 const WIKI_LANGUAGES: { code: string; label: string }[] = [
   { code: "en", label: "English" },
-  { code: "zh", label: "中文" },
+  { code: "zh-tw", label: "繁體" },
+  { code: "zh-cn", label: "简体" },
 ];
 
 export function Home() {

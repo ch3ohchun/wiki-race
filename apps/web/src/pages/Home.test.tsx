@@ -31,10 +31,13 @@ describe("Home", () => {
       "href",
       "/politics?wiki=en",
     );
-    // Switch the Wikipedia content language → links carry wiki=zh.
+    // Switch the Wikipedia content language → links carry the variant code.
     const wikiNav = screen.getByRole("navigation", { name: "Wikipedia" });
-    fireEvent.click(within(wikiNav).getByText("中文"));
-    expect(screen.getByText("Solo Challenge").closest("a")).toHaveAttribute("href", "/solo?wiki=zh");
+    fireEvent.click(within(wikiNav).getByText("繁體"));
+    expect(screen.getByText("Solo Challenge").closest("a")).toHaveAttribute(
+      "href",
+      "/solo?wiki=zh-tw",
+    );
   });
 
   it("switches the UI locale to zh-TW with no hardcoded English left in the mode cards", async () => {

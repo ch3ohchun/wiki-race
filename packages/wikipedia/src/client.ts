@@ -56,6 +56,25 @@ export interface WikipediaClientOptions {
   fetch: FetchLike;
   /** Descriptive User-Agent for upstream requests (Wikimedia API policy). */
   userAgent?: string;
+  /**
+   * Language variant for script conversion of the *displayed* article (e.g.
+   * "zh-tw"/"zh-cn"). Sent as Accept-Language on the article fetch only — link
+   * resolution stays canonical so navigation is unaffected.
+   */
+  variant?: string;
+}
+
+/**
+ * Map an app wiki-language code to a Wikipedia API host + display variant.
+ * Chinese is always served from zh.wikipedia.org; the variant controls
+ * traditional/simplified conversion of the rendered text.
+ */
+export function wikiTarget(code: string): { language: string; variant?: string } {
+  const c = code.toLowerCase();
+  if (c === "zh-tw" || c === "zh-hant") return { language: "zh", variant: "zh-tw" };
+  if (c === "zh-cn" || c === "zh-hans") return { language: "zh", variant: "zh-cn" };
+  if (c.startsWith("zh")) return { language: "zh" };
+  return { language: c };
 }
 
 export class WikipediaError extends Error {}
@@ -103,6 +122,16 @@ export class WikipediaClient {
     return { headers: { "User-Agent": this.userAgent, "Api-User-Agent": this.userAgent } };
   }
 
+  /** Article-fetch init: adds Accept-Language for variant (script) conversion. */
+  private restRequestInit(): WikiRequestInit {
+    const init = this.requestInit();
+    const variant = this.options.variant;
+    if (variant !== undefined && init.headers !== undefined) {
+      init.headers["Accept-Language"] = variant;
+    }
+    return init;
+  }
+
   private articleUrl(title: string): string {
     const encoded = encodeURIComponent(title.replace(/ /g, "_"));
     return `https://${this.options.language}.wikipedia.org/w/rest.php/v1/page/${encoded}/with_html`;
@@ -133,7 +162,7 @@ export class WikipediaClient {
   }
 
   private async fetchUrl(url: string, label: string): Promise<FetchResult> {
-    const response = await this.options.fetch(url, this.requestInit());
+    const response = await this.options.fetch(url, this.restRequestInit());
     if (response.status === 404) {
       return { kind: "not_found", title: label };
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_USER_AGENT, WikipediaClient, type WikiRequestInit } from "./client";
+import { DEFAULT_USER_AGENT, WikipediaClient, type WikiRequestInit, wikiTarget } from "./client";
 import { extractInternalLinks, normalizeInternalTitle } from "./links";
 import { createMockClient, createMockFetch } from "./mock";
 
@@ -82,6 +82,15 @@ describe("WikipediaClient", () => {
   });
 });
 
+describe("wikiTarget", () => {
+  it("maps app wiki codes to a Wikipedia host + display variant", () => {
+    expect(wikiTarget("en")).toEqual({ language: "en" });
+    expect(wikiTarget("zh-tw")).toEqual({ language: "zh", variant: "zh-tw" });
+    expect(wikiTarget("zh-cn")).toEqual({ language: "zh", variant: "zh-cn" });
+    expect(wikiTarget("zh")).toEqual({ language: "zh" });
+  });
+});
+
 describe("title → page id resolution", () => {
   it("resolves known titles, skips missing ones", async () => {
     const client = createMockClient("en");
@@ -154,6 +163,16 @@ describe("User-Agent (Wikimedia API policy)", () => {
     for (const call of calls) {
       expect(call.init?.headers?.["User-Agent"]).toBe(DEFAULT_USER_AGENT);
     }
+  });
+
+  it("sends the display variant as Accept-Language on the article fetch only (not resolution)", async () => {
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "zh", variant: "zh-tw", fetch });
+    await client.fetchRawById(200); // resolvePageIds (Action API) → fetchRaw (REST)
+    const rest = calls.find((c) => c.url.includes("/with_html"));
+    const resolve = calls.find((c) => c.url.includes("/w/api.php"));
+    expect(rest?.init?.headers?.["Accept-Language"]).toBe("zh-tw");
+    expect(resolve?.init?.headers?.["Accept-Language"]).toBeUndefined();
   });
 
   it("sends the User-Agent on Action API title resolution, and honors an override", async () => {

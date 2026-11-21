@@ -1,4 +1,4 @@
-import { WikipediaClient, normalizeTitle } from "@wikirace/wikipedia";
+import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
 import { retryingFetch } from "./article-proxy";
 import { type ChallengeDefinition, publishDailyChallenge } from "./challenges";
 import { dateSeededIndices, poolFor } from "./content";
@@ -6,12 +6,18 @@ import { type DailyChallenge, getDailyChallenge } from "./daily";
 import type { Env } from "./env";
 
 /** Wikipedia languages the Daily challenge is published for (parallel pools). */
-export const SUPPORTED_DAILY_LANGUAGES = ["en", "zh"];
+export const SUPPORTED_DAILY_LANGUAGES = ["en", "zh-tw", "zh-cn"];
 export const LIVE_RULESET_VERSION = "v1";
 
-/** A Wikipedia client that forwards the descriptive User-Agent (PRD §6.5 / T4.8). */
-export function makeLiveClient(language: string): WikipediaClient {
-  return new WikipediaClient({ language, fetch: retryingFetch((u, init) => fetch(u, init)) });
+/**
+ * A Wikipedia client for an app wiki-language code (en / zh-tw / zh-cn), with the
+ * descriptive User-Agent (T4.8) and, for Chinese, the display variant.
+ */
+export function makeLiveClient(code: string): WikipediaClient {
+  return new WikipediaClient({
+    ...wikiTarget(code),
+    fetch: retryingFetch((u, init) => fetch(u, init)),
+  });
 }
 
 /** Resolve a single article title to its page id (null if missing). */

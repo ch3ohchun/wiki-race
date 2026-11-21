@@ -1,4 +1,4 @@
-import { type FetchLike, WikipediaClient } from "@wikirace/wikipedia";
+import { type FetchLike, WikipediaClient, wikiTarget } from "@wikirace/wikipedia";
 import type { Env } from "./env";
 
 const CACHE_TTL_SECONDS = 3600;
@@ -47,7 +47,9 @@ export async function handleArticle(
     });
   }
 
-  const client = new WikipediaClient({ language, fetch: retryingFetch(upstream) });
+  // Map the app code (e.g. zh-tw) → zh host + display variant; cache stays keyed
+  // by the app code so traditional/simplified are cached separately.
+  const client = new WikipediaClient({ ...wikiTarget(language), fetch: retryingFetch(upstream) });
 
   let result;
   try {
