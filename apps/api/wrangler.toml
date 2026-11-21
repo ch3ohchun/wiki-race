@@ -85,7 +85,7 @@ database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
 binding = "CACHE"
 id = "9c10d6f94fdb498d80a0575713c5a88c"
 
-# --- Production (resources provisioned when the account is upgraded) ---
+# --- Production (live on *.workers.dev) ---
 [env.production]
 name = "wikirace-api-production"
 workers_dev = true
@@ -109,3 +109,12 @@ new_sqlite_classes = ["RoomDO"]
 [[env.production.migrations]]
 tag = "v2"
 new_sqlite_classes = ["MatchmakerDO"]
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "wikirace-production"
+database_id = "a2001831-4f2d-4bd2-b9ea-14d8d530f993"
+
+[[env.production.kv_namespaces]]
+binding = "CACHE"
+id = "e028297feff94049b945ad61c159a182"

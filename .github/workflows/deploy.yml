@@ -3,11 +3,14 @@ name: Deploy
 # PR → staging preview; merge to main → production. Both run the full verify
 # suite and the migration backward-compatibility gate first. The live deploy
 # steps are gated on the CLOUDFLARE_API_TOKEN secret: until it is provided they
-# skip cleanly (BLOCKED), so the workflow stays valid and green.
+# skip cleanly (BLOCKED), so the workflow stays valid and green. The production
+# step additionally requires the `DEPLOY_PRODUCTION` repo variable to be "true",
+# so merges to main stay green until prod D1/KV are provisioned and bound.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # Never run two deploys to the same target concurrently.
 concurrency:
@@ -49,10 +52,10 @@ jobs:
           npx wrangler deploy --env staging
 
       - name: Deploy production
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && vars.DEPLOY_PRODUCTION == 'true' }}
         working-directory: apps/api
         run: |
-          npx wrangler d1 migrations apply wikirace-production --remote
+          npx wrangler d1 migrations apply wikirace-production --remote --env production
           npx wrangler deploy --env production
 
       - name: Deploy skipped — token not configured
