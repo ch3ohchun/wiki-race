@@ -17,9 +17,13 @@ import { makeLiveClient } from "./live";
  */
 const FOUND_TTL_SECONDS = 30 * 24 * 60 * 60;
 
-/** Control characters, BOM and other invisible format chars never occur in real titles. */
+/**
+ * Control characters, BOM, zero-width space and direction marks never occur in
+ * real titles. ZWNJ/ZWJ (U+200C/U+200D) are allowed: some scripts and emoji
+ * sequences legitimately use them.
+ */
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
-const INVALID_TITLE = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\ufeff]/;
+const INVALID_TITLE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\ufeff]/;
 
 function isPlausibleTitle(title: string): boolean {
   return title !== "" && title === title.trim() && !INVALID_TITLE.test(title);

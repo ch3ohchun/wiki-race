@@ -47,6 +47,13 @@ describe("title → page id cache", () => {
     expect(await resolveTitleCached(env, "t6", "Science", client)).toBe(200);
   });
 
+  it("does not reject titles that legitimately contain ZWJ/ZWNJ", async () => {
+    const { client, counter } = countingClient();
+    await resolveTitleCached(env, "t7", "Family \u200d emoji", client);
+    await resolveTitleCached(env, "t7", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", client);
+    expect(counter.calls).toBe(2); // looked up, not rejected up front
+  });
+
   it("only sends the uncached titles upstream", async () => {
     const { client, counter } = countingClient();
     await resolveTitleCached(env, "t3", "Science", client);
