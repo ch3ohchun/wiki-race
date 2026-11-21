@@ -1,7 +1,7 @@
 import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
 import { retryingFetch } from "./article-proxy";
 import { type ChallengeDefinition, publishDailyChallenge } from "./challenges";
-import { dateSeededIndices, poolFor } from "./content";
+import { DAILY_CONCEPTS, dateSeededIndices } from "./content";
 import { type DailyChallenge, getDailyChallenge } from "./daily";
 import type { Env } from "./env";
 
@@ -53,13 +53,18 @@ export async function ensureDailyChallenge(
   const existing = await getDailyChallenge(env, date, language);
   if (existing !== null) return existing;
 
-  const enPool = poolFor("en");
-  const [i, j] = dateSeededIndices(enPool.length, date);
+  // The daily publishes the SAME concept across languages, so it draws from the
+  // aligned (en, zh) concept list — not the big per-language random pools.
+  const [i, j] = dateSeededIndices(DAILY_CONCEPTS.length, date);
+  const startConcept = DAILY_CONCEPTS[i]!;
+  const targetConcept = DAILY_CONCEPTS[j]!;
 
   const localizations = [];
   for (const lang of SUPPORTED_DAILY_LANGUAGES) {
-    const pool = poolFor(lang);
-    const pair = await resolvePair(makeLiveClient(lang), pool[i]!, pool[j]!);
+    const isZh = lang.toLowerCase().startsWith("zh");
+    const startTitle = isZh ? startConcept.zh : startConcept.en;
+    const targetTitle = isZh ? targetConcept.zh : targetConcept.en;
+    const pair = await resolvePair(makeLiveClient(lang), startTitle, targetTitle);
     if (pair === null) continue;
     localizations.push({
       wikiLanguage: lang,
@@ -72,8 +77,8 @@ export async function ensureDailyChallenge(
 
   const definition: ChallengeDefinition = {
     challengeDate: date,
-    startConceptId: enPool[i]!,
-    targetConceptId: enPool[j]!,
+    startConceptId: startConcept.en,
+    targetConceptId: targetConcept.en,
     localizations,
   };
   await publishDailyChallenge(env, definition, makeLiveClient);

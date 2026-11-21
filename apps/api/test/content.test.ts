@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_CONCEPTS,
   START_POOL,
   dateSeededPair,
   hashString,
@@ -39,6 +40,23 @@ describe("content pool", () => {
     expect(a).toEqual(b); // stable for the same date
     expect(a[0]).not.toBe(a[1]); // distinct start/target
     expect(a).not.toEqual(c); // different date → (very likely) different pair
+  });
+
+  it("has a large zh pool and a smaller curated en pool", () => {
+    expect(START_POOL.zh!.length).toBeGreaterThan(500);
+    expect(new Set(START_POOL.zh).size).toBe(START_POOL.zh!.length); // de-duplicated
+    expect(START_POOL.en!.length).toBeGreaterThanOrEqual(40);
+  });
+
+  it("DAILY_CONCEPTS are aligned, distinct, and non-empty per language", () => {
+    expect(DAILY_CONCEPTS.length).toBeGreaterThanOrEqual(20);
+    for (const c of DAILY_CONCEPTS) {
+      expect(c.en.length).toBeGreaterThan(0);
+      expect(c.zh.length).toBeGreaterThan(0);
+    }
+    // en keys are unique so dateSeededIndices maps to a stable concept.
+    const enKeys = DAILY_CONCEPTS.map((c) => c.en);
+    expect(new Set(enKeys).size).toBe(enKeys.length);
   });
 
   it("hashString is stable and unsigned", () => {
