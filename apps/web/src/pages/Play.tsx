@@ -145,6 +145,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       elapsedMs,
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
+      path: finalPath,
     };
     return (
       <ResultScreen

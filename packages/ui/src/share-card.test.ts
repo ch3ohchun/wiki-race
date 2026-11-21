@@ -47,8 +47,18 @@ describe("renderShareCardSvg", () => {
     expect(svg).not.toContain("<b>");
   });
 
-  it("never leaks a navigation path field", () => {
-    const svg = renderShareCardSvg(base, "story");
-    expect(svg.toLowerCase()).not.toContain("path");
+  it("renders the visited path on the card when provided", () => {
+    const svg = renderShareCardSvg({ ...base, path: ["Philosophy", "Logic", "Politics"] }, "square");
+    expect(svg).toContain("Philosophy → Logic → Politics");
+  });
+
+  it("omits the path line (no arrow) when no path is given", () => {
+    expect(renderShareCardSvg(base, "square")).not.toContain("→");
+  });
+
+  it("collapses a long path to start → … → end", () => {
+    const long = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "A Very Long Title Here"];
+    const svg = renderShareCardSvg({ ...base, path: long }, "square");
+    expect(svg).toContain("Alpha → … → A Very Long Title Here");
   });
 });

@@ -256,6 +256,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       elapsedMs,
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
+      path: finalPath,
     };
     return (
       <ResultScreen

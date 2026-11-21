@@ -26,7 +26,10 @@ export function Home() {
   const [name, setName] = useState(getPlayerName());
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-12">
+    <main className="mx-auto max-w-2xl px-4 py-8">
+      <p className="mb-6 rounded-md bg-amber-50 px-3 py-2 text-xs leading-relaxed text-gray-500">
+        {t("disclaimer")}
+      </p>
       <div className="mb-2 flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">{t("home.title")}</h1>
         <nav aria-label={t("home.language")} className="flex gap-2 text-sm">
@@ -79,10 +82,6 @@ export function Home() {
           </li>
         ))}
       </ul>
-
-      <footer className="mt-12 border-t border-gray-200 pt-4 text-xs leading-relaxed text-gray-400">
-        {t("disclaimer")}
-      </footer>
     </main>
   );
 }

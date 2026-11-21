@@ -2,7 +2,7 @@ import { type ShareCardData, formatElapsed, renderShareCardSvg } from "@wikirace
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Confetti } from "../components/Confetti";
-import { shareResultCard, svgToDataUrl } from "../share/card-image";
+import { downloadResultCard, shareResultCard, svgToDataUrl } from "../share/card-image";
 
 export interface ResultScreenProps {
   heading: string;
@@ -52,7 +52,7 @@ export function ResultScreen({
         alt="share card"
         className="mx-auto mb-4 w-56 rounded-lg border border-gray-200 shadow-sm"
       />
-      <div className="mb-6">
+      <div className="mb-6 flex justify-center gap-3">
         <button
           type="button"
           onClick={() =>
@@ -64,6 +64,13 @@ export function ResultScreen({
           className="rounded-lg bg-gray-900 px-4 py-2 text-white"
         >
           {t("play.share")}
+        </button>
+        <button
+          type="button"
+          onClick={() => void downloadResultCard(shareData, "square")}
+          className="rounded-lg border border-gray-300 px-4 py-2"
+        >
+          {t("play.download")}
         </button>
       </div>
 

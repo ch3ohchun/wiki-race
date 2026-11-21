@@ -5,6 +5,16 @@ import {
   renderShareCardSvg,
 } from "@wikirace/ui";
 
+/** Rasterize a result card to PNG and download it. */
+export async function downloadResultCard(
+  data: ShareCardData,
+  format: CardFormat = "square",
+): Promise<void> {
+  const { width, height } = CARD_DIMENSIONS[format];
+  const blob = await rasterizeSvgToPng(renderShareCardSvg(data, format), width, height);
+  downloadFile(new File([blob], cardFileName(format), { type: "image/png" }));
+}
+
 /**
  * Client-side share-card image pipeline. The card is rendered as SVG (shared
  * renderer), rasterized to PNG in the browser via canvas — so no server CPU is
