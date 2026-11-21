@@ -1,7 +1,9 @@
-import { formatElapsed } from "@wikirace/ui";
+import type { ShareCardData } from "@wikirace/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
+import { getPlayerName } from "../lib/player";
+import { ResultScreen } from "./ResultScreen";
 import {
   getArticle as apiGetArticle,
   getSession as apiGetSession,
@@ -55,6 +57,9 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [result, setResult] = useState<string>("draw");
   const [navigating, setNavigating] = useState(false);
+  const [finalPath, setFinalPath] = useState<string[]>([]);
+  const path = useRef<string[]>([]);
+  const targetTitleRef = useRef("");
 
   const ws = useRef<WebSocket | null>(null);
   const ticket = useRef<string | null>(null);
@@ -107,17 +112,21 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           if (cancelled.current) return;
           setArticle(first);
           setTargetTitle(targetArticle.title);
+          targetTitleRef.current = targetArticle.title;
+          path.current = [first.title];
           break;
         }
         case "NAVIGATION_ACK": {
           setMySteps((frame.payload.steps as number) ?? 0);
           const current = frame.payload.currentPageId as number;
           if (current === target.current) {
+            setFinalPath([...path.current, targetTitleRef.current]);
             setNavigating(false);
             return; // reached target; await MATCH_FINISHED
           }
           const next = await deps.getArticle(wikiLanguage, current);
           if (!cancelled.current) {
+            path.current = [...path.current, next.title];
             setArticle(next);
             setNavigating(false);
           }
@@ -237,21 +246,37 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
 
   if (phase === "finished") {
     const label = result === "win" ? t("quick.win") : result === "lose" ? t("quick.lose") : t("quick.draw");
+    const shareData: ShareCardData = {
+      brand: "WikiRace",
+      challengeNumber: "quick",
+      startTitle: finalPath[0] ?? "",
+      targetTitle,
+      nickname: getPlayerName(),
+      steps: mySteps,
+      elapsedMs,
+      percentile: null,
+      challengeUrl: typeof location === "undefined" ? "" : location.origin,
+    };
     return (
-      <Centered>
-        <h2 className="mb-2 text-2xl font-bold">{label}</h2>
-        <p className="mb-6 text-lg">
-          {t("quick.you")} {mySteps} · {t("quick.opponent")} {oppSteps} · {formatElapsed(elapsedMs)}
-        </p>
-        <div className="flex gap-3">
-          <Link to={`/quick?wiki=${wikiLanguage}`} reloadDocument className="rounded-lg bg-gray-900 px-4 py-2 text-white">
-            {t("play.again")}
-          </Link>
-          <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
-            {t("play.home")}
-          </Link>
-        </div>
-      </Centered>
+      <ResultScreen
+        heading={`${label} · ${t("quick.opponent")}: ${oppSteps}`}
+        steps={mySteps}
+        elapsedMs={elapsedMs}
+        path={finalPath}
+        shareData={shareData}
+        celebrate={result === "win"}
+      >
+        <Link
+          to={`/quick?wiki=${wikiLanguage}`}
+          reloadDocument
+          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+        >
+          {t("play.again")}
+        </Link>
+        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+          {t("play.home")}
+        </Link>
+      </ResultScreen>
     );
   }
 

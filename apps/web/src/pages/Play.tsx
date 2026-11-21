@@ -1,4 +1,4 @@
-import { type ShareCardData, formatElapsed } from "@wikirace/ui";
+import type { ShareCardData } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -13,14 +13,14 @@ import {
 } from "../api/client";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
-import { shareResultCard } from "../share/card-image";
+import { getPlayerName } from "../lib/player";
+import { ResultScreen } from "./ResultScreen";
 
 export interface PlayDeps {
   ensureSession: typeof apiEnsureSession;
   startMatch: typeof apiStartMatch;
   getArticle: typeof apiGetArticle;
   navigate: typeof apiNavigate;
-  share: typeof shareResultCard;
 }
 
 const defaultDeps: PlayDeps = {
@@ -28,7 +28,6 @@ const defaultDeps: PlayDeps = {
   startMatch: apiStartMatch,
   getArticle: apiGetArticle,
   navigate: apiNavigate,
-  share: shareResultCard,
 };
 
 type Phase = "loading" | "playing" | "finished" | "error";
@@ -46,7 +45,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [elapsedMs, setElapsedMs] = useState(0);
   const [errorCode, setErrorCode] = useState("");
   const [navigating, setNavigating] = useState(false);
+  const [finalPath, setFinalPath] = useState<string[]>([]);
   const startedAt = useRef(0);
+  const path = useRef<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +65,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         setArticle(first);
         setTargetTitle(target);
         setSteps(0);
+        path.current = [first.title];
         startedAt.current = Date.now();
         setElapsedMs(0);
         setPhase("playing");
@@ -101,34 +103,20 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         const current = ack.payload.currentPageId;
         if (current === match.targetPageId) {
           setElapsedMs(Date.now() - startedAt.current);
+          setFinalPath([...path.current, targetTitle]);
           setPhase("finished");
           return;
         }
         // Use the article bundled with the ACK when present (one fewer round-trip).
         const next = ack.article ?? (await deps.getArticle(match.wikiLanguage, current));
+        path.current = [...path.current, next.title];
         setArticle(next);
       } finally {
         setNavigating(false);
       }
     },
-    [match, article, steps, deps, navigating],
+    [match, article, steps, deps, navigating, targetTitle],
   );
-
-  const onShare = useCallback(() => {
-    if (match === null) return;
-    const data: ShareCardData = {
-      brand: "WikiRace",
-      challengeNumber: mode,
-      startTitle: match.startTitle ?? String(match.startPageId),
-      targetTitle,
-      nickname: null,
-      steps,
-      elapsedMs,
-      percentile: null,
-      challengeUrl: typeof location === "undefined" ? "" : location.origin,
-    };
-    void deps.share(data, "square", { title: "WikiRace", text: `${steps} steps` });
-  }, [match, targetTitle, steps, elapsedMs, mode, deps]);
 
   if (phase === "loading") {
     return <Centered>{t("play.loading")}</Centered>;
@@ -147,32 +135,37 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "finished") {
+    const shareData: ShareCardData = {
+      brand: "WikiRace",
+      challengeNumber: mode,
+      startTitle: match?.startTitle ?? finalPath[0] ?? "",
+      targetTitle,
+      nickname: getPlayerName(),
+      steps,
+      elapsedMs,
+      percentile: null,
+      challengeUrl: typeof location === "undefined" ? "" : location.origin,
+    };
     return (
-      <Centered>
-        <h2 className="mb-2 text-2xl font-bold">{t("play.finished")}</h2>
-        <p className="mb-6 text-lg">
-          {t("play.result", { steps, time: formatElapsed(elapsedMs) })}
-        </p>
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={onShare}
-            className="rounded-lg bg-gray-900 px-4 py-2 text-white"
-          >
-            {t("play.share")}
-          </button>
-          <Link
-            to={`/${mode}?wiki=${wikiLanguage}`}
-            reloadDocument
-            className="rounded-lg border border-gray-300 px-4 py-2"
-          >
-            {t("play.again")}
-          </Link>
-          <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
-            {t("play.home")}
-          </Link>
-        </div>
-      </Centered>
+      <ResultScreen
+        heading={t("play.finished")}
+        steps={steps}
+        elapsedMs={elapsedMs}
+        path={finalPath}
+        shareData={shareData}
+        celebrate
+      >
+        <Link
+          to={`/${mode}?wiki=${wikiLanguage}`}
+          reloadDocument
+          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+        >
+          {t("play.again")}
+        </Link>
+        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+          {t("play.home")}
+        </Link>
+      </ResultScreen>
     );
   }
 

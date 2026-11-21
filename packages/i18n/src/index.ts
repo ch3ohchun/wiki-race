@@ -24,6 +24,10 @@ export const resources = {
         title: "WikiRace",
         subtitle: "Reach the target article using only in-article Wikipedia links.",
         language: "Language",
+        nameLabel: "Your name",
+        howtoTitle: "How to play",
+        howto:
+          "You start on one Wikipedia article. Reach the target article using only links inside the article — in as few clicks as possible.",
       },
       modes: {
         daily: { title: "Daily Challenge", description: "One global start and target each day" },
@@ -60,6 +64,7 @@ export const resources = {
         error: "Could not start this mode. Please try again.",
         back: "← Home",
         comingSoon: "This mode is coming soon.",
+        path: "Your path",
       },
       attribution: { prefix: "Content from Wikipedia:" },
       disclaimer:
@@ -72,6 +77,10 @@ export const resources = {
         title: "WikiRace",
         subtitle: "從一篇維基百科文章，只靠內部連結抵達目標。",
         language: "語言",
+        nameLabel: "你的名稱",
+        howtoTitle: "怎麼玩",
+        howto:
+          "你會從一篇維基百科文章開始，只用文章內的連結抵達目標條目，用最少的點擊完成。",
       },
       modes: {
         daily: { title: "每日挑戰", description: "全球共同的每日起點與終點" },
@@ -102,6 +111,7 @@ export const resources = {
         error: "無法開始這個模式，請再試一次。",
         back: "← 回首頁",
         comingSoon: "這個模式即將推出。",
+        path: "你的路徑",
       },
       attribution: { prefix: "內容取自維基百科：" },
       disclaimer:
@@ -114,6 +124,9 @@ export const resources = {
         title: "WikiRace",
         subtitle: "从一篇维基百科文章，只靠内部链接抵达目标。",
         language: "语言",
+        nameLabel: "你的名称",
+        howtoTitle: "怎么玩",
+        howto: "你会从一篇维基百科文章开始，只用文章内的链接抵达目标条目，用最少的点击完成。",
       },
       modes: {
         daily: { title: "每日挑战", description: "全球共同的每日起点与终点" },
@@ -144,6 +157,7 @@ export const resources = {
         error: "无法开始这个模式，请再试一次。",
         back: "← 回首页",
         comingSoon: "这个模式即将推出。",
+        path: "你的路径",
       },
       attribution: { prefix: "内容取自维基百科：" },
       disclaimer:

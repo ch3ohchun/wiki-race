@@ -41,7 +41,6 @@ function makeDeps(): PlayDeps {
         ? { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } }
         : { type: "NAVIGATION_ACK", payload: { steps: 2, currentPageId: 9 } },
     ),
-    share: vi.fn(async () => "shared" as const),
   };
 }
 
@@ -72,9 +71,11 @@ describe("Play (live single-player loop)", () => {
     await screen.findByText("You reached the target!");
     expect(screen.getByText(/2 steps/)).toBeInTheDocument();
 
-    // Share invokes the client-side card pipeline.
-    fireEvent.click(screen.getByText("Share"));
-    expect(deps.share).toHaveBeenCalledTimes(1);
+    // The result screen lists the path the player took, ending at the target.
+    const path = screen.getByTestId("result-path");
+    expect(path).toHaveTextContent("Start");
+    expect(path).toHaveTextContent("Mid");
+    expect(path).toHaveTextContent("Politics");
   });
 
   it("shows an error state when starting the mode fails", async () => {
