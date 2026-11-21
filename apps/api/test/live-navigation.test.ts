@@ -113,12 +113,13 @@ describe("live match lazy link engine", () => {
 
   it("resolves a NAVIGATE sent by link title over the WebSocket (quick-match path)", async () => {
     await seedUser("wst-u");
-    const graph: Record<number, number[]> = { 1: [2], 2: [] };
+    const pageTitles: Record<number, string[]> = { 1: ["Node Two"], 2: [] };
     const titles: Record<string, number> = { "Node Two": 2 };
 
     await runInDurableObject(stubFor("wst-room"), async (instance, state) => {
       const room = instance as unknown as RoomDO;
-      room.setLinkLoader(async (pageId) => graph[pageId] ?? []);
+      // Fast path validates the clicked title against the page's link TITLES.
+      room.setTitlesLoader(async (pageId) => pageTitles[pageId] ?? []);
       room.setTitleResolver(async (t) => titles[t] ?? null);
       await room.ensurePlayer("wst-u", "U");
       await room.startLiveMatch({
@@ -147,6 +148,37 @@ describe("live match lazy link engine", () => {
       const progress = await room.getProgress("wst-u");
       expect(progress?.currentPageId).toBe(2); // title resolved → moved to page 2
       expect(progress?.steps).toBe(1);
+    });
+  });
+
+  it("navigate-by-title validates via page titles, not mass link-id resolution", async () => {
+    await seedUser("fast-u");
+    await runInDurableObject(stubFor("fast-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setTitlesLoader(async (pageId) => (pageId === 1 ? ["Target Page"] : []));
+      room.setTitleResolver(async (t) => (t === "Target Page" ? 9 : null));
+      // The old slow path resolved every link id; it must NOT be used now.
+      room.setLinkLoader(async () => {
+        throw new Error("mass link-id resolution should not run on the title path");
+      });
+      await room.ensurePlayer("fast-u", "F");
+      await room.startLiveMatch({
+        startPageId: 1,
+        targetPageId: 9,
+        rulesetVersion: "v1",
+        wikiLanguage: "en",
+      });
+      const ack = await room.handleNavigate("fast-u", {
+        actionId: "f1",
+        fromPageId: 1,
+        toTitle: "Target Page",
+        serverTime: Date.now(),
+      });
+      expect(ack.type).toBe("NAVIGATION_ACK");
+      if (ack.type === "NAVIGATION_ACK") {
+        expect(ack.payload.currentPageId).toBe(9);
+        expect(ack.payload.steps).toBe(1);
+      }
     });
   });
 });

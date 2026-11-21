@@ -352,15 +352,7 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
     lang?: string;
   };
 
-  let toPageId = body.toPageId;
-  if (toPageId === undefined && typeof body.toTitle === "string") {
-    const resolved = await resolveTitle(makeLiveClient(body.lang ?? "en"), body.toTitle);
-    if (resolved === null) {
-      return Response.json({ error: "unresolved_link", title: body.toTitle }, { status: 400 });
-    }
-    toPageId = resolved;
-  }
-
+  // The DO resolves/validates the destination (page id or title) itself.
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/navigate`, {
@@ -369,14 +361,27 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
         userId: user.id,
         actionId: body.actionId ?? crypto.randomUUID(),
         fromPageId: body.fromPageId,
-        toPageId,
+        ...(body.toPageId !== undefined ? { toPageId: body.toPageId } : {}),
+        ...(body.toTitle !== undefined ? { toTitle: body.toTitle } : {}),
       }),
     }),
   );
-  return new Response(await res.text(), {
-    status: res.status,
-    headers: { "content-type": "application/json" },
-  });
+  const ack = (await res.json()) as {
+    type?: string;
+    payload?: { currentPageId?: number };
+  };
+
+  // Bundle the next article in the same response to save a round-trip.
+  if (ack.type === "NAVIGATION_ACK" && ack.payload?.currentPageId !== undefined) {
+    const articleRes = await handleArticle(env, body.lang ?? "en", ack.payload.currentPageId, (u, init) =>
+      fetch(u, init),
+    );
+    if (articleRes.ok) {
+      const article = await articleRes.json();
+      return Response.json({ ...ack, article });
+    }
+  }
+  return Response.json(ack, { status: res.status });
 }
 
 /** POST /api/rooms/join — resolve an invite code to a room id. */

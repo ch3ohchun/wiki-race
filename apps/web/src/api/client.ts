@@ -22,6 +22,8 @@ export interface NavResult {
     code?: string;
     message?: string;
   };
+  /** The next article, bundled to save a round-trip (present on accepted moves). */
+  article?: Article;
 }
 
 // Same-origin by default (the SPA is served from the same Worker as the API).

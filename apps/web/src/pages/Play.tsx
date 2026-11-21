@@ -104,7 +104,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           setPhase("finished");
           return;
         }
-        const next = await deps.getArticle(match.wikiLanguage, current);
+        // Use the article bundled with the ACK when present (one fewer round-trip).
+        const next = ack.article ?? (await deps.getArticle(match.wikiLanguage, current));
         setArticle(next);
       } finally {
         setNavigating(false);

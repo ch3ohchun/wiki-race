@@ -79,6 +79,15 @@ interface SocketAttachment {
   userId: string;
 }
 
+/** Input to handleNavigate: destination is a page id, or a live link title. */
+interface NavInput {
+  actionId: string;
+  fromPageId: number;
+  toPageId?: number;
+  toTitle?: string;
+  serverTime: number;
+}
+
 interface NavEventRecord {
   userId: string;
   playerId: string;
@@ -103,6 +112,8 @@ export class RoomDO {
   private metricSink: (input: MetricInput) => void = emitMetric;
   /** Injectable title→pageId resolver for WS navigate-by-title (live matches). */
   private titleResolver: ((title: string) => Promise<number | null>) | null = null;
+  /** Injectable per-page legal link TITLES loader (fast validation). */
+  private titlesLoader: ((pageId: number) => Promise<string[]>) | null = null;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -119,6 +130,34 @@ export class RoomDO {
 
   setTitleResolver(resolver: (title: string) => Promise<number | null>): void {
     this.titleResolver = resolver;
+  }
+
+  setTitlesLoader(loader: (pageId: number) => Promise<string[]>): void {
+    this.titlesLoader = loader;
+  }
+
+  /**
+   * The legal link TITLES of a page. Reuses the article proxy's KV cache (the
+   * client just fetched this page to render it) → usually zero upstream calls,
+   * avoiding resolving hundreds of link titles to page ids per move.
+   */
+  private async loadPageTitles(match: MatchConfig, pageId: number): Promise<string[]> {
+    if (this.titlesLoader !== null) return await this.titlesLoader(pageId);
+    const cached = await this.env.CACHE.get(`article:${match.wikiLanguage}:${pageId}`);
+    if (cached !== null) {
+      try {
+        const body = JSON.parse(cached) as { links?: string[] };
+        if (Array.isArray(body.links)) return body.links;
+      } catch {
+        // fall through to a live fetch
+      }
+    }
+    const client = new WikipediaClient({
+      ...wikiTarget(match.wikiLanguage),
+      fetch: retryingFetch((u, init) => fetch(u, init)),
+    });
+    const result = await client.getArticleById(pageId);
+    return result.kind === "article" ? result.article.links : [];
   }
 
   /** Resolve a clicked link title to its page id (injected resolver, else live). */
@@ -204,12 +243,14 @@ export class RoomDO {
         userId: string;
         actionId: string;
         fromPageId: number;
-        toPageId: number;
+        toPageId?: number;
+        toTitle?: string;
       };
       const response = await this.handleNavigate(body.userId, {
         actionId: body.actionId,
         fromPageId: body.fromPageId,
-        toPageId: body.toPageId,
+        ...(body.toPageId !== undefined ? { toPageId: body.toPageId } : {}),
+        ...(body.toTitle !== undefined ? { toTitle: body.toTitle } : {}),
         serverTime: Date.now(),
       });
       return Response.json(response);
@@ -262,35 +303,12 @@ export class RoomDO {
           await this.sendError(ws, "NOT_JOINED", "Join the room before navigating");
           break;
         }
-        // The destination is a page id, or a title the server resolves (live).
-        let toPageId = parsed.payload.toPageId;
-        if (toPageId === undefined && parsed.payload.toTitle !== undefined) {
-          const match = await this.ctx.storage.get<MatchConfig>("match");
-          if (match === undefined) {
-            await this.sendError(ws, "NO_MATCH", "No match in progress");
-            break;
-          }
-          let resolved: number | null;
-          try {
-            resolved = await this.resolveToPageId(match, parsed.payload.toTitle);
-          } catch {
-            await this.sendError(ws, "UPSTREAM_ERROR", "Failed to resolve link");
-            break;
-          }
-          if (resolved === null) {
-            await this.sendError(ws, "UNRESOLVED_LINK", "Could not resolve link");
-            break;
-          }
-          toPageId = resolved;
-        }
-        if (toPageId === undefined) {
-          await this.sendError(ws, "BAD_MESSAGE", "NAVIGATE needs toPageId or toTitle");
-          break;
-        }
+        // handleNavigate resolves/validates the destination (page id or title).
         const response = await this.handleNavigate(attachment.userId, {
           actionId: parsed.actionId,
           fromPageId: parsed.payload.fromPageId,
-          toPageId,
+          ...(parsed.payload.toPageId !== undefined ? { toPageId: parsed.payload.toPageId } : {}),
+          ...(parsed.payload.toTitle !== undefined ? { toTitle: parsed.payload.toTitle } : {}),
           serverTime: Date.now(),
         });
         ws.send(JSON.stringify(response));
@@ -391,7 +409,7 @@ export class RoomDO {
     return record;
   }
 
-  async handleNavigate(userId: string, command: NavigateCommand): Promise<ServerMessage> {
+  async handleNavigate(userId: string, input: NavInput): Promise<ServerMessage> {
     const processingStartedAt = Date.now();
     const meta = await this.ensureMeta("");
     const match = await this.ctx.storage.get<MatchConfig>("match");
@@ -408,21 +426,64 @@ export class RoomDO {
     const progressMap = await this.loadProgress();
     const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
 
-    // Live matches lazily load the current page's legal links before validating.
-    // An upstream failure must surface as an ERROR (never crash or silently count).
-    if (match.live === true && !match.links.some((a) => a.pageId === command.fromPageId)) {
-      let linkedPageIds: number[];
+    let toPageId = input.toPageId;
+    let snapshot: LinkSnapshot;
+
+    if (match.live === true && input.toTitle !== undefined && input.toPageId === undefined) {
+      // Fast path: validate the clicked link by TITLE against the current page's
+      // link titles (from KV cache) and resolve only that one title to a page id
+      // — avoids resolving hundreds of links per move.
+      let titles: string[];
       try {
-        linkedPageIds = await this.loadPageLinks(match, command.fromPageId);
+        titles = await this.loadPageTitles(match, input.fromPageId);
       } catch {
         this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "link_load" } });
         return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to load page links");
       }
-      match.links.push({ pageId: command.fromPageId, linkedPageIds });
-      await this.ctx.storage.put("match", match);
+      const legal = new Set(titles.map((t) => normalizeTitle(t)));
+      if (!legal.has(normalizeTitle(input.toTitle))) {
+        return this.errorEvent(meta, "NAV_ILLEGAL", "Navigation rejected (illegal)");
+      }
+      let resolved: number | null;
+      try {
+        resolved = await this.resolveToPageId(match, input.toTitle);
+      } catch {
+        this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "resolve" } });
+        return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to resolve link");
+      }
+      if (resolved === null) {
+        return this.errorEvent(meta, "UNRESOLVED_LINK", "Could not resolve link");
+      }
+      toPageId = resolved;
+      snapshot = new LinkSnapshot([{ pageId: input.fromPageId, linkedPageIds: [resolved] }]);
+    } else if (match.live === true) {
+      // Legacy page-id path (explicit toPageId, e.g. tests): lazily load full ids.
+      if (!match.links.some((a) => a.pageId === input.fromPageId)) {
+        let linkedPageIds: number[];
+        try {
+          linkedPageIds = await this.loadPageLinks(match, input.fromPageId);
+        } catch {
+          this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "link_load" } });
+          return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to load page links");
+        }
+        match.links.push({ pageId: input.fromPageId, linkedPageIds });
+        await this.ctx.storage.put("match", match);
+      }
+      snapshot = new LinkSnapshot(match.links);
+    } else {
+      snapshot = new LinkSnapshot(match.links); // puzzle: prebuilt snapshot
     }
 
-    const snapshot = new LinkSnapshot(match.links);
+    if (toPageId === undefined) {
+      return this.errorEvent(meta, "BAD_MESSAGE", "Navigation needs a destination");
+    }
+
+    const command: NavigateCommand = {
+      actionId: input.actionId,
+      fromPageId: input.fromPageId,
+      toPageId,
+      serverTime: input.serverTime,
+    };
     const result = applyMove(progress, command, snapshot, match.targetPageId);
 
     if (!result.accepted) {
