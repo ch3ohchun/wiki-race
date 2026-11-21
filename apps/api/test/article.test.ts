@@ -32,6 +32,16 @@ describe("article proxy — GET /api/article/:lang/:pageId", () => {
     expect(res.status).toBe(404);
   });
 
+  it("serves a zh variant via the action=parse path (converted display)", async () => {
+    // zh-tw → action=parse (the mock returns the fixture title as displaytitle).
+    const res = await handleArticle(env, "zh-tw", 200, createMockFetch()); // Science fixture
+    expect(res.status).toBe(200);
+    const data = await body(res);
+    expect(data.pageId).toBe(200);
+    expect(data.title).toBe("Science");
+    expect(data.links).toContain("Philosophy");
+  });
+
   it("retries on upstream 429 and then succeeds", async () => {
     let calls = 0;
     const flaky: FetchLike = async (url) => {

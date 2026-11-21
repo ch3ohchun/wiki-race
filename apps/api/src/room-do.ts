@@ -145,7 +145,7 @@ export class RoomDO {
    */
   private async loadPageTitles(match: MatchConfig, pageId: number): Promise<string[]> {
     if (this.titlesLoader !== null) return await this.titlesLoader(pageId);
-    const cached = await this.env.CACHE.get(`article:${match.wikiLanguage}:${pageId}`);
+    const cached = await this.env.CACHE.get(`article:v2:${match.wikiLanguage}:${pageId}`);
     if (cached !== null) {
       try {
         const body = JSON.parse(cached) as { links?: string[] };

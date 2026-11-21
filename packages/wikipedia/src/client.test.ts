@@ -154,6 +154,57 @@ describe("title → page id resolution", () => {
   });
 });
 
+describe("fetchParsedById (variant-converted article)", () => {
+  type Resp = import("./client").WikiHttpResponse;
+  function parseFetch(record?: string[]) {
+    return (async (url: string) => {
+      record?.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          parse: {
+            title: "技术", // canonical (simplified)
+            pageid: 26221,
+            revid: 95643716,
+            displaytitle:
+              '<span lang="zh-Hant-TW"><span class="mw-page-title-main">技術</span></span>',
+            text: '<div class="mw-parser-output"><p><a href="/wiki/%E6%A9%9F%E5%99%A8">機器</a> and <a href="/wiki/Help:%E7%B7%A8%E8%BC%AF">編輯</a></p></div>',
+          },
+        }),
+        text: async () => "",
+      } as unknown as Resp;
+    }) as unknown as import("./client").FetchLike;
+  }
+
+  it("uses the (converted) displaytitle as the title and extracts canonical links", async () => {
+    const urls: string[] = [];
+    const client = new WikipediaClient({ language: "zh", variant: "zh-tw", fetch: parseFetch(urls) });
+    const r = await client.fetchParsedById(26221);
+    expect(r.kind).toBe("article");
+    if (r.kind === "article") {
+      expect(r.article.title).toBe("技術"); // from displaytitle, not canonical 技术
+      expect(r.article.pageId).toBe(26221);
+      expect(r.article.revisionId).toBe(95643716);
+      expect(r.article.links).toContain("機器"); // main-namespace link kept
+      expect(r.article.links).not.toContain("Help:編輯"); // namespaced dropped
+    }
+    expect(urls[0]).toContain("action=parse");
+    expect(urls[0]).toContain("variant=zh-tw");
+  });
+
+  it("returns not_found when the API reports no such page", async () => {
+    const fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: { code: "nosuchpageid" } }),
+      text: async () => "",
+    })) as unknown as import("./client").FetchLike;
+    const client = new WikipediaClient({ language: "zh", variant: "zh-tw", fetch });
+    expect((await client.fetchParsedById(9)).kind).toBe("not_found");
+  });
+});
+
 describe("User-Agent (Wikimedia API policy)", () => {
   it("sends a descriptive User-Agent on every REST article request", async () => {
     const { fetch, calls } = spyFetch();

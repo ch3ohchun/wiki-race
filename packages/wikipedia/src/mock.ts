@@ -102,6 +102,23 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
   }
 
   return async (url: string): Promise<WikiHttpResponse> => {
+    // Action API `parse` (variant-converted article by page id).
+    if (/[?&]action=parse\b/.test(url)) {
+      const pid = url.match(/[?&]pageid=(\d+)/);
+      let page = pid ? byId.get(Number(pid[1])) : undefined;
+      if (page?.redirectTo) page = byTitle.get(lookupKey(page.redirectTo)) ?? page;
+      if (!page) return httpResponse(200, { error: { code: "nosuchpageid" } });
+      return httpResponse(200, {
+        parse: {
+          title: page.title,
+          pageid: page.id,
+          revid: page.revisionId,
+          displaytitle: page.title,
+          text: page.html ?? "",
+        },
+      });
+    }
+
     // Title → page id resolution (Action API query).
     const resolveMatch = url.match(/\/w\/api\.php\?.*[?&]titles=([^&]+)/);
     if (resolveMatch) {

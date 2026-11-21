@@ -38,7 +38,9 @@ export async function handleArticle(
   pageId: number,
   upstream: FetchLike,
 ): Promise<Response> {
-  const cacheKey = `article:${language}:${pageId}`;
+  // v2: bumped when the fetch/conversion changed (zh variants now via action=parse)
+  // so stale pre-conversion entries are not served.
+  const cacheKey = `article:v2:${language}:${pageId}`;
 
   const cached = await env.CACHE.get(cacheKey);
   if (cached !== null) {
@@ -49,35 +51,40 @@ export async function handleArticle(
 
   // Map the app code (e.g. zh-tw) → zh host + display variant; cache stays keyed
   // by the app code so traditional/simplified are cached separately.
-  const client = new WikipediaClient({ ...wikiTarget(language), fetch: retryingFetch(upstream) });
-
-  let result;
-  try {
-    result = await client.fetchRawById(pageId);
-  } catch {
-    return Response.json({ error: "upstream_error" }, { status: 503 });
-  }
-
-  if (result.kind === "not_found") {
-    return Response.json({ error: "not_found" }, { status: 404 });
-  }
+  const target = wikiTarget(language);
+  const client = new WikipediaClient({ ...target, fetch: retryingFetch(upstream) });
 
   let article;
   let redirectedFrom: number | null = null;
-  if (result.kind === "redirect") {
-    let target;
-    try {
-      target = await client.getArticle(result.to);
-    } catch {
-      return Response.json({ error: "upstream_error" }, { status: 503 });
+  try {
+    if (target.variant !== undefined) {
+      // Chinese variants: action=parse converts the text + title reliably. Link
+      // hrefs stay canonical, so the path shows e.g. Traditional while navigation
+      // keeps working. (REST with_html Accept-Language conversion is flaky.)
+      const parsed = await client.fetchParsedById(pageId);
+      if (parsed.kind !== "article") {
+        return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      article = parsed.article;
+      redirectedFrom = article.pageId !== pageId ? pageId : null;
+    } else {
+      const result = await client.fetchRawById(pageId);
+      if (result.kind === "not_found") {
+        return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      if (result.kind === "redirect") {
+        const t = await client.getArticle(result.to);
+        if (t.kind !== "article") {
+          return Response.json({ error: "not_found" }, { status: 404 });
+        }
+        article = t.article;
+        redirectedFrom = pageId;
+      } else {
+        article = result.article;
+      }
     }
-    if (target.kind !== "article") {
-      return Response.json({ error: "not_found" }, { status: 404 });
-    }
-    article = target.article;
-    redirectedFrom = pageId;
-  } else {
-    article = result.article;
+  } catch {
+    return Response.json({ error: "upstream_error" }, { status: 503 });
   }
 
   const body: ArticleResponseBody = {

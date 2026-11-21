@@ -98,6 +98,11 @@ export function normalizeTitle(title: string): string {
   return title.replace(/_/g, " ").trim();
 }
 
+/** Plain text of a `displaytitle` HTML fragment (the variant-converted title). */
+function stripTags(html: string): string {
+  return normalizeTitle(html.replace(/<[^>]*>/g, ""));
+}
+
 /** A redirect_target may be a title or a REST path; take the final decoded segment. */
 function redirectTargetTitle(target: string): string {
   const segment = target.split("/").filter((s) => s !== "").pop() ?? target;
@@ -202,6 +207,50 @@ export class WikipediaClient {
     const title = titles.get(pageId);
     if (title === undefined) return { kind: "not_found", title: String(pageId) };
     return this.fetchRaw(title);
+  }
+
+  private parseByIdUrl(pageId: number): string {
+    // The display variant converts the rendered text AND the displaytitle. Unlike
+    // the REST `with_html` Accept-Language path, the `variant` param converts
+    // deterministically (the REST edge cache doesn't reliably vary on language).
+    const variant =
+      this.options.variant !== undefined
+        ? `&variant=${encodeURIComponent(this.options.variant)}`
+        : "";
+    return (
+      `https://${this.options.language}.wikipedia.org/w/api.php?action=parse&pageid=${pageId}` +
+      `&prop=${encodeURIComponent("text|revid|displaytitle")}` +
+      `&format=json&formatversion=2&redirects=1&disableeditsection=1&disabletoc=1${variant}`
+    );
+  }
+
+  /**
+   * Fetch an article by page id via the Action API `parse` endpoint, with display
+   * variant conversion applied (traditional/simplified). Redirects are followed
+   * server-side (`redirects=1`). Link hrefs stay canonical, so navigation is
+   * unaffected while the visible text (and title) are converted.
+   */
+  async fetchParsedById(pageId: number): Promise<FetchResult> {
+    const response = await this.options.fetch(this.parseByIdUrl(pageId), this.requestInit());
+    if (response.status === 404) return { kind: "not_found", title: String(pageId) };
+    if (!response.ok) {
+      throw new WikipediaError(`Wikipedia parse failed (${response.status}) for id ${pageId}`);
+    }
+    const data = (await response.json()) as {
+      parse?: { title: string; pageid: number; revid: number; text: string; displaytitle?: string };
+    };
+    if (data.parse === undefined) return { kind: "not_found", title: String(pageId) };
+    const p = data.parse;
+    const article: Article = {
+      pageId: p.pageid,
+      revisionId: p.revid,
+      language: this.options.language,
+      title: p.displaytitle !== undefined ? stripTags(p.displaytitle) : normalizeTitle(p.title),
+      html: sanitizeHtml(p.text),
+      links: extractInternalLinks(p.text),
+      cacheKey: cacheKeyFor(this.options.language, p.pageid, p.revid),
+    };
+    return { kind: "article", article };
   }
 
   /** Fetch a page, following redirects up to `maxRedirects` hops. */
