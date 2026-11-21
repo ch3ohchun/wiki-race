@@ -35,7 +35,7 @@ const defaultDeps: PlayDeps = {
   getPercentile: apiGetPercentile,
 };
 
-type Phase = "loading" | "playing" | "finished" | "error";
+type Phase = "loading" | "playing" | "finished" | "gaveup" | "error";
 
 export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: PlayDeps }) {
   const { t } = useTranslation();
@@ -171,6 +171,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     [match, article, steps, deps, navigating],
   );
 
+  const onGiveUp = useCallback(() => {
+    if (phase !== "playing") return;
+    setElapsedMs(Date.now() - startedAt.current);
+    setFinalPath([...path.current]);
+    setPhase("gaveup");
+  }, [phase]);
+
   if (phase === "loading") {
     return <Centered>{t("play.loading")}</Centered>;
   }
@@ -184,6 +191,41 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         </Link>
         <p className="mt-2 text-xs text-gray-400">{errorCode}</p>
       </Centered>
+    );
+  }
+
+  if (phase === "gaveup") {
+    const shareData: ShareCardData = {
+      brand: "WikiRace",
+      challengeNumber: mode,
+      startTitle: match?.startTitle ?? finalPath[0] ?? "",
+      targetTitle,
+      nickname: getPlayerName(),
+      steps,
+      elapsedMs,
+      percentile: null,
+      challengeUrl: typeof location === "undefined" ? "" : location.origin,
+      path: finalPath,
+    };
+    return (
+      <ResultScreen
+        heading={t("play.gaveUpTitle", { target: targetTitle })}
+        steps={steps}
+        elapsedMs={elapsedMs}
+        path={finalPath}
+        shareData={shareData}
+      >
+        <Link
+          to={`/${mode}?wiki=${wikiLanguage}`}
+          reloadDocument
+          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+        >
+          {t("play.again")}
+        </Link>
+        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+          {t("play.home")}
+        </Link>
+      </ResultScreen>
     );
   }
 
@@ -243,6 +285,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           onNavigate={onNavigate}
           loading={navigating}
           ghost={ghost !== null ? { stepIndex: ghostStep, bestSteps: ghost.steps } : null}
+          onGiveUp={onGiveUp}
         />
       )}
     </div>

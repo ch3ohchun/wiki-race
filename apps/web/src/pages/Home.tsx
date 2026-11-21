@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { getPlayerName, setPlayerName } from "../lib/player";
 
-const MODE_KEYS = ["daily", "quick", "solo", "politics"] as const;
+const MODE_KEYS = ["politics", "daily", "solo", "quick"] as const;
 
 const MODE_ROUTES: Record<(typeof MODE_KEYS)[number], string> = {
   daily: "/daily",

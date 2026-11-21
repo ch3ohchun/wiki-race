@@ -101,6 +101,27 @@ describe("Play (live single-player loop)", () => {
     localStorage.clear();
   });
 
+  it("lets the player give up (two-step) and shows the target", async () => {
+    const deps = makeDeps();
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+
+    // First click arms the confirm; the game is still going.
+    fireEvent.click(screen.getByTestId("reader-giveup"));
+    expect(screen.getByTestId("reader-giveup")).toHaveTextContent("Confirm?");
+    expect(screen.getByTestId("reader-article")).toBeInTheDocument();
+
+    // Second click gives up → reveals the target, no celebration.
+    fireEvent.click(screen.getByTestId("reader-giveup"));
+    await screen.findByText(/You gave up/);
+    expect(screen.getByText(/Politics/)).toBeInTheDocument();
+    expect(deps.navigate).not.toHaveBeenCalled();
+  });
+
   it("shows an error state when starting the mode fails", async () => {
     const deps = makeDeps();
     deps.startMatch = vi.fn(async () => {

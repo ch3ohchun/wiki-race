@@ -98,8 +98,9 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*"]
 
 # --- Production (live on *.workers.dev) ---
+# Public URL: https://wikirace.ch3ohchun.workers.dev (worker name = subdomain host).
 [env.production]
-name = "wikirace-api-production"
+name = "wikirace"
 workers_dev = true
 
 [env.production.observability]

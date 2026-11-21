@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useMemo, useRef } from "react";
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "../styles/wiki-article.css";
 import type { Article } from "./types";
@@ -22,6 +22,8 @@ export interface ReaderProps {
    * was at this moment, `bestSteps` its final total. Null when there's no ghost.
    */
   ghost?: { stepIndex: number; bestSteps: number } | null;
+  /** Give up the current game (shown as a button in the sticky header). */
+  onGiveUp?: () => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -39,10 +41,13 @@ export function Reader({
   onNavigate,
   loading = false,
   ghost = null,
+  onGiveUp,
 }: ReaderProps) {
   const { t } = useTranslation();
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
   const articleRef = useRef<HTMLElement>(null);
+  // Give-up needs a second click to confirm, so a stray tap doesn't end the game.
+  const [confirmGiveUp, setConfirmGiveUp] = useState(false);
 
   // Tag only legal (in-snapshot) links so just those render as blue clickable
   // links; the rest of the article text stays plain, like following real links.
@@ -91,15 +96,32 @@ export function Reader({
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
       <div className="sticky top-0 z-10 mb-4 bg-white/95 backdrop-blur">
-        <header className="flex items-center justify-between border-b border-gray-300 py-2 text-sm">
+        <header className="flex items-center justify-between gap-2 border-b border-gray-300 py-2 text-sm">
           <span data-testid="reader-steps">
             {t("play.steps")} <strong>{steps}</strong>
           </span>
-          <span data-testid="reader-target">
+          <span data-testid="reader-target" className="truncate">
             {t("play.target")}: <strong>{targetTitle}</strong>
           </span>
-          <span data-testid="reader-timer" className="tabular-nums">
-            {formatElapsed(elapsedMs)}
+          <span className="flex shrink-0 items-center gap-3">
+            <span data-testid="reader-timer" className="tabular-nums">
+              {formatElapsed(elapsedMs)}
+            </span>
+            {onGiveUp !== undefined && (
+              <button
+                type="button"
+                data-testid="reader-giveup"
+                onClick={() => (confirmGiveUp ? onGiveUp() : setConfirmGiveUp(true))}
+                onBlur={() => setConfirmGiveUp(false)}
+                className={`rounded px-2 py-0.5 text-xs ${
+                  confirmGiveUp
+                    ? "bg-red-600 text-white"
+                    : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                }`}
+              >
+                {confirmGiveUp ? t("play.giveUpConfirm") : t("play.giveUp")}
+              </button>
+            )}
           </span>
         </header>
         {ghost !== null && (

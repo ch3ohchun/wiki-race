@@ -65,13 +65,40 @@ export async function publishDailyChallenge(
     )
       .bind(existing.id)
       .all<{ wiki_language: string; status: string }>();
+    const stored = results.map((r) => ({
+      wikiLanguage: r.wiki_language,
+      status: (r.status === "active" ? "active" : "disabled") as LocalizationStatus,
+    }));
+
+    // Backfill any requested localization that isn't stored yet, so a language
+    // added after the challenge was first published (e.g. zh-tw/zh-cn replacing
+    // an older zh) still becomes playable today instead of 404-ing until the
+    // next day's cron. Validated exactly like a fresh localization.
+    const present = new Set(stored.map((s) => s.wikiLanguage));
+    const missing = definition.localizations.filter((l) => !present.has(l.wikiLanguage));
+    const added: Array<{ wikiLanguage: string; status: LocalizationStatus }> = [];
+    for (const loc of missing) {
+      const status = await validateLocalization(loc, makeClient(loc.wikiLanguage));
+      await env.DB.prepare(
+        "INSERT INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+      )
+        .bind(
+          crypto.randomUUID(),
+          existing.id,
+          loc.wikiLanguage,
+          loc.startPageId,
+          loc.targetPageId,
+          loc.rulesetVersion,
+          status,
+        )
+        .run();
+      added.push({ wikiLanguage: loc.wikiLanguage, status });
+    }
+
     return {
       challengeId: existing.id,
       created: false,
-      localizations: results.map((r) => ({
-        wikiLanguage: r.wiki_language,
-        status: r.status === "active" ? "active" : "disabled",
-      })),
+      localizations: [...stored, ...added],
     };
   }
 

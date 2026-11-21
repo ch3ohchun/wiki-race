@@ -80,6 +80,47 @@ describe("daily challenge publishing", () => {
     expect(count?.c).toBe(1);
   });
 
+  it("backfills a localization added after the challenge was first published", async () => {
+    const date = "2026-12-04";
+    const first = await publishDailyChallenge(
+      env,
+      def(date, [{ wikiLanguage: "en", startPageId: 100, targetPageId: 200, rulesetVersion: "v1" }]),
+      makeClient,
+    );
+    expect(first.created).toBe(true);
+
+    // Re-publish for the same date with an extra language → it is ADDED (the old
+    // behaviour returned early and the new language 404'd until the next day).
+    const second = await publishDailyChallenge(
+      env,
+      def(date, [
+        { wikiLanguage: "en", startPageId: 100, targetPageId: 200, rulesetVersion: "v1" },
+        { wikiLanguage: "fr", startPageId: 100, targetPageId: 200, rulesetVersion: "v1" },
+      ]),
+      makeClient,
+    );
+    expect(second.created).toBe(false);
+    expect(second.challengeId).toBe(first.challengeId);
+    expect(Object.fromEntries(second.localizations.map((l) => [l.wikiLanguage, l.status])).fr).toBe(
+      "active",
+    );
+
+    const fr = await env.DB.prepare(
+      "SELECT cl.status FROM challenge_localizations cl JOIN challenges c ON c.id = cl.challenge_id WHERE c.challenge_date = ? AND cl.wiki_language = 'fr'",
+    )
+      .bind(date)
+      .first<{ status: string }>();
+    expect(fr?.status).toBe("active");
+
+    // The already-present en localization is not duplicated.
+    const enCount = await env.DB.prepare(
+      "SELECT COUNT(*) AS c FROM challenge_localizations cl JOIN challenges c ON c.id = cl.challenge_id WHERE c.challenge_date = ? AND cl.wiki_language = 'en'",
+    )
+      .bind(date)
+      .first<{ c: number }>();
+    expect(enCount?.c).toBe(1);
+  });
+
   it("scheduled cron handler runs as a no-op when no challenge is authored", async () => {
     const controller = createScheduledController({
       scheduledTime: Date.parse("2030-01-01T00:00:00Z"),
