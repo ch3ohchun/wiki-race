@@ -8,6 +8,7 @@ import {
   type StartResult,
   ensureSession as apiEnsureSession,
   getArticle as apiGetArticle,
+  getPercentile as apiGetPercentile,
   navigate as apiNavigate,
   startMatch as apiStartMatch,
 } from "../api/client";
@@ -21,6 +22,7 @@ export interface PlayDeps {
   startMatch: typeof apiStartMatch;
   getArticle: typeof apiGetArticle;
   navigate: typeof apiNavigate;
+  getPercentile: typeof apiGetPercentile;
 }
 
 const defaultDeps: PlayDeps = {
@@ -28,6 +30,7 @@ const defaultDeps: PlayDeps = {
   startMatch: apiStartMatch,
   getArticle: apiGetArticle,
   navigate: apiNavigate,
+  getPercentile: apiGetPercentile,
 };
 
 type Phase = "loading" | "playing" | "finished" | "error";
@@ -48,6 +51,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [finalPath, setFinalPath] = useState<string[]>([]);
   const [bestResult, setBestResult] = useState<BestRecord | null>(null);
   const [newBest, setNewBest] = useState(false);
+  const [percentile, setPercentile] = useState<number | null>(null);
   const startedAt = useRef(0);
   const path = useRef<string[]>([]);
 
@@ -114,6 +118,12 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           setBestResult(best);
           setNewBest(isNewBest);
           setPhase("finished");
+          // "Beat X% of players" — only where there's a shared pool (politics/daily).
+          if (mode === "politics" || mode === "daily") {
+            void deps
+              .getPercentile(mode, match.wikiLanguage, finalSteps)
+              .then((p) => setPercentile(p));
+          }
           return;
         }
         // Use the article bundled with the ACK when present (one fewer round-trip).
@@ -151,7 +161,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       nickname: getPlayerName(),
       steps,
       elapsedMs,
-      percentile: null,
+      percentile,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       title: t(`titles.${stepTitleTier(steps)}`),

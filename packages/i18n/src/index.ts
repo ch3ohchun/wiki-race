@@ -68,6 +68,7 @@ export const resources = {
         path: "Your path",
         best: "Your best",
         newBest: "New personal best!",
+        beatPlayers: "Beat {{pct}}% of players by steps",
       },
       attribution: { prefix: "Content from Wikipedia:" },
       disclaimer:
@@ -130,6 +131,7 @@ export const resources = {
         path: "你的路徑",
         best: "你的最佳",
         newBest: "個人新紀錄！",
+        beatPlayers: "步數贏過 {{pct}}% 的玩家",
       },
       attribution: { prefix: "內容取自維基百科：" },
       disclaimer:
@@ -191,6 +193,7 @@ export const resources = {
         path: "你的路径",
         best: "你的最佳",
         newBest: "个人新纪录！",
+        beatPlayers: "步数赢过 {{pct}}% 的玩家",
       },
       attribution: { prefix: "内容取自维基百科：" },
       disclaimer:

@@ -41,6 +41,7 @@ function makeDeps(): PlayDeps {
         ? { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } }
         : { type: "NAVIGATION_ACK", payload: { steps: 2, currentPageId: 9 } },
     ),
+    getPercentile: vi.fn(async () => null),
   };
 }
 

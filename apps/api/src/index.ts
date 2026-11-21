@@ -19,6 +19,7 @@ import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
+import { dailyPercentile, politicsPercentile } from "./stats";
 import { createGuestSession, parseCookies, resolveSession, SESSION_COOKIE } from "./session";
 
 export { RoomDO } from "./room-do";
@@ -240,6 +241,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
           targetPageId,
           wikiLanguage: language,
           rulesetVersion: POLITICS_RULESET_VERSION,
+          mode: "politics",
         },
       }),
     }),
@@ -267,7 +269,11 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
-      body: JSON.stringify({ userId: user.id, displayName: user.displayName, challenge }),
+      body: JSON.stringify({
+        userId: user.id,
+        displayName: user.displayName,
+        challenge: { ...challenge, mode: "daily" },
+      }),
     }),
   );
   const data = (await res.json()) as Record<string, unknown>;
@@ -325,6 +331,7 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
           targetPageId: pair.targetPageId,
           wikiLanguage: language,
           rulesetVersion: LIVE_RULESET_VERSION,
+          mode: "solo",
         },
       }),
     }),
@@ -445,6 +452,25 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/daily/leaderboard") {
       return handleDailyLeaderboard(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/politics/percentile") {
+      const lang = url.searchParams.get("lang") ?? "en";
+      const steps = Number(url.searchParams.get("steps"));
+      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
+      return Response.json({ percentile: await politicsPercentile(env, lang, steps) });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/daily/percentile") {
+      const lang = url.searchParams.get("lang") ?? "en";
+      const steps = Number(url.searchParams.get("steps"));
+      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
+      const date = new Date().toISOString().slice(0, 10);
+      const challenge = await ensureDailyChallenge(env, date, lang);
+      if (challenge === null) return Response.json({ percentile: null });
+      return Response.json({
+        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps),
+      });
     }
 
     if (request.method === "GET" && url.pathname === "/api/daily/path") {

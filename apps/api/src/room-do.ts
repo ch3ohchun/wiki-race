@@ -54,6 +54,8 @@ interface MatchConfig {
   live?: boolean;
   /** Set for daily-challenge matches (for ranked submission). */
   challengeId?: string | null;
+  /** Game mode recorded at settlement (solo/daily/politics/quick). */
+  mode?: string;
 }
 
 interface Challenge {
@@ -220,6 +222,7 @@ export class RoomDO {
           targetPageId: number;
           wikiLanguage: string;
           rulesetVersion: string;
+          mode?: string;
         };
       };
       await this.ensurePlayer(body.userId, body.displayName);
@@ -229,6 +232,7 @@ export class RoomDO {
         rulesetVersion: body.challenge.rulesetVersion,
         wikiLanguage: body.challenge.wikiLanguage,
         challengeId: body.challenge.challengeId ?? null,
+        ...(body.challenge.mode !== undefined ? { mode: body.challenge.mode } : {}),
       });
       return Response.json({
         matchId: await this.getMatchId(),
@@ -367,6 +371,7 @@ export class RoomDO {
     rulesetVersion: string;
     wikiLanguage: string;
     challengeId?: string | null;
+    mode?: string;
   }): Promise<void> {
     await this.startMatch({
       startPageId: config.startPageId,
@@ -377,6 +382,7 @@ export class RoomDO {
       startedAt: Date.now(),
       live: true,
       challengeId: config.challengeId ?? null,
+      ...(config.mode !== undefined ? { mode: config.mode } : {}),
     });
   }
 
@@ -698,7 +704,7 @@ export class RoomDO {
     // matches have neither, so their room_id is null.
     const roomConfig = await this.ctx.storage.get<RoomInit>("room");
     const roomRef = roomConfig !== undefined && meta.roomId !== "" ? meta.roomId : null;
-    const mode = roomConfig?.roomType ?? "solo";
+    const mode = match.mode ?? roomConfig?.roomType ?? "solo";
 
     statements.push(
       db

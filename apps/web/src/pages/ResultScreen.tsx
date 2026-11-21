@@ -42,6 +42,11 @@ export function ResultScreen({
         <p className="mb-2 text-lg font-semibold text-blue-700">「{shareData.title}」</p>
       )}
       <p className="mb-2 text-lg">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
+      {shareData.percentile !== null && (
+        <p className="mb-2 text-sm text-blue-700">
+          {t("play.beatPlayers", { pct: shareData.percentile })}
+        </p>
+      )}
       {isNewBest ? (
         <p className="mb-5 text-sm font-semibold text-amber-600">★ {t("play.newBest")}</p>
       ) : (

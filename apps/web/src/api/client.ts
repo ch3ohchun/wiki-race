@@ -99,6 +99,26 @@ export async function matchPoll(
   return (await res.json()) as MatchPollResult;
 }
 
+/** % of players you beat by steps for a mode (politics/daily); null if too few. */
+export async function getPercentile(
+  mode: "politics" | "daily",
+  language: string,
+  steps: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<number | null> {
+  try {
+    const res = await fetchFn(
+      `${API_BASE}/api/${mode}/percentile?lang=${encodeURIComponent(language)}&steps=${steps}`,
+      { credentials: "same-origin" },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { percentile?: number | null };
+    return data.percentile ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function matchCancel(ticket: string, fetchFn: typeof fetch = fetch): Promise<void> {
   await fetchFn(`${API_BASE}/api/match/cancel`, {
     method: "POST",
