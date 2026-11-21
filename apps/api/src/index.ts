@@ -68,6 +68,7 @@ async function handleMatchCancel(request: Request, env: Env): Promise<Response> 
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
 const ARTICLE = /^\/api\/article\/([a-z-]{2,20})\/(\d+)$/i;
+const PREFETCH = /^\/api\/prefetch\/([a-z-]{2,20})\/(.+)$/i;
 const SOLO_NAVIGATE = /^\/api\/solo\/([0-9a-f-]{36})\/navigate$/i;
 const CHALLENGE_PAGE = /^\/c\/(\d{4}-\d{2}-\d{2})$/;
 
@@ -542,6 +543,25 @@ export default {
       return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u, init) =>
         fetch(u, init),
       );
+    }
+
+    // Prefetch an article by TITLE: resolve → warm the KV article cache → return
+    // it, so the client can warm a link before the player clicks (near-instant
+    // navigation). Best-effort: a bad title just 404s and the client ignores it.
+    const prefetchMatch = PREFETCH.exec(url.pathname);
+    if (request.method === "GET" && prefetchMatch) {
+      const lang = prefetchMatch[1]!.toLowerCase();
+      let title: string;
+      try {
+        title = decodeURIComponent(prefetchMatch[2]!);
+      } catch {
+        title = prefetchMatch[2]!;
+      }
+      const pageId = await resolveTitle(makeLiveClient(lang), title);
+      if (pageId === null) {
+        return Response.json({ error: "unresolved" }, { status: 404 });
+      }
+      return handleArticle(env, lang, pageId, (u, init) => fetch(u, init));
     }
 
     const roomMatch = ROOM_CONNECT.exec(url.pathname);

@@ -24,7 +24,12 @@ export interface ReaderProps {
   ghost?: { stepIndex: number; bestSteps: number } | null;
   /** Give up the current game (shown as a button in the sticky header). */
   onGiveUp?: () => void;
+  /** Warm a legal link (prefetch) — called for the first few on render and on hover. */
+  onPrefetch?: (title: string) => void;
 }
+
+/** How many of a page's legal links to prefetch eagerly on render. */
+const EAGER_PREFETCH = 12;
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -42,6 +47,7 @@ export function Reader({
   loading = false,
   ghost = null,
   onGiveUp,
+  onPrefetch,
 }: ReaderProps) {
   const { t } = useTranslation();
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
@@ -54,16 +60,22 @@ export function Reader({
   useEffect(() => {
     const root = articleRef.current;
     if (root === null) return;
+    let eager = 0;
     for (const anchor of Array.from(root.querySelectorAll("a"))) {
       const href = anchor.getAttribute("href");
       const title = href === null ? null : normalizeWikiHref(href);
       if (title !== null && legalLinks.has(title)) {
         anchor.classList.add("wiki-link");
+        // Warm the first few legal links eagerly; the rest warm on hover.
+        if (onPrefetch !== undefined && eager < EAGER_PREFETCH) {
+          onPrefetch(title);
+          eager += 1;
+        }
       } else {
         anchor.classList.remove("wiki-link");
       }
     }
-  }, [article.html, legalLinks]);
+  }, [article.html, legalLinks, onPrefetch]);
 
   // Jump back to the top when the article changes, so a link clicked far down
   // the page visibly lands on the new article (not mid-scroll).
@@ -91,6 +103,16 @@ export function Reader({
       onNavigate(title, display === "" ? title : display);
     }
     // Otherwise the link is external / namespaced / not in the snapshot — blocked.
+  }
+
+  // Hovering a legal link warms it (prefetch) so the click is near-instant.
+  function handleMouseOver(event: MouseEvent<HTMLElement>) {
+    if (onPrefetch === undefined) return;
+    const anchor = (event.target as HTMLElement).closest("a");
+    if (anchor === null) return;
+    const href = anchor.getAttribute("href");
+    const title = href === null ? null : normalizeWikiHref(href);
+    if (title !== null && legalLinks.has(title)) onPrefetch(title);
   }
 
   return (
@@ -153,6 +175,7 @@ export function Reader({
         data-testid="reader-article"
         className="wiki-article"
         onClick={handleClick}
+        onMouseOver={handleMouseOver}
         dangerouslySetInnerHTML={{ __html: article.html }}
       />
 

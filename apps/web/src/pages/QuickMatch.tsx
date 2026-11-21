@@ -1,5 +1,5 @@
 import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { getChosenName } from "../lib/player";
@@ -12,6 +12,7 @@ import {
   matchJoin as apiMatchJoin,
   matchPoll as apiMatchPoll,
 } from "../api/client";
+import { prefetch } from "../game/prefetch";
 import { Reader } from "../game/Reader";
 import {
   type PlayerSummary,
@@ -219,6 +220,9 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
     ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
   }
 
+  // Warm legal links (server KV cache) so the next article loads fast after the ACK.
+  const onPrefetch = useCallback((title: string) => prefetch(wikiLanguage, title), [wikiLanguage]);
+
   if (phase === "searching") {
     return (
       <Centered>
@@ -314,6 +318,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           elapsedMs={elapsedMs}
           onNavigate={onNavigate}
           loading={navigating}
+          onPrefetch={onPrefetch}
         />
       )}
     </div>

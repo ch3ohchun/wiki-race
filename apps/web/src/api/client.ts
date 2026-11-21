@@ -160,6 +160,28 @@ export async function getArticle(
   return (await res.json()) as Article;
 }
 
+/**
+ * Warm an article by TITLE (resolve → cache on the server, return it). Used to
+ * prefetch a link before the player clicks it. Best-effort: returns null on any
+ * failure, so callers can ignore it.
+ */
+export async function prefetchArticle(
+  language: string,
+  title: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Article | null> {
+  try {
+    const res = await fetchFn(
+      `${API_BASE}/api/prefetch/${encodeURIComponent(language)}/${encodeURIComponent(title)}`,
+      { credentials: "same-origin" },
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as Article;
+  } catch {
+    return null;
+  }
+}
+
 export async function navigate(
   roomId: string,
   move: { fromPageId: number; toTitle: string; language: string },
