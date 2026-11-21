@@ -1,4 +1,5 @@
 import { type MouseEvent, useEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import "../styles/wiki-article.css";
 import type { Article } from "./types";
 import { normalizeWikiHref } from "./wiki-links";
@@ -29,6 +30,7 @@ export function Reader({
   onNavigate,
   loading = false,
 }: ReaderProps) {
+  const { t } = useTranslation();
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
   const articleRef = useRef<HTMLElement>(null);
 
@@ -69,10 +71,10 @@ export function Reader({
     <div className="mx-auto max-w-4xl px-4 py-6">
       <header className="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-gray-300 bg-white/95 py-2 text-sm backdrop-blur">
         <span data-testid="reader-steps">
-          步數 <strong>{steps}</strong>
+          {t("play.steps")} <strong>{steps}</strong>
         </span>
         <span data-testid="reader-target">
-          目標：<strong>{targetTitle}</strong>
+          {t("play.target")}: <strong>{targetTitle}</strong>
         </span>
         <span data-testid="reader-timer" className="tabular-nums">
           {formatElapsed(elapsedMs)}

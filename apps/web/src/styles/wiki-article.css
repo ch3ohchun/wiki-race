@@ -149,8 +149,10 @@
   margin-right: 1.4em;
 }
 
-/* Infobox. */
-.wiki-article .infobox {
+/* Infobox + right-rail sidebars (e.g. "Part of a series on …"). */
+.wiki-article .infobox,
+.wiki-article .sidebar,
+.wiki-article .vertical-navbox {
   float: right;
   clear: right;
   width: 22em;
@@ -161,6 +163,7 @@
   padding: 3px;
   font-size: 0.85rem;
   line-height: 1.45;
+  text-align: left;
 }
 .wiki-article .infobox caption,
 .wiki-article .infobox-above,
@@ -216,8 +219,7 @@
 }
 
 /* Navboxes — compact bordered box. */
-.wiki-article .navbox,
-.wiki-article .vertical-navbox {
+.wiki-article .navbox {
   clear: both;
   margin: 1em 0;
   border: 1px solid #a2a9b1;
