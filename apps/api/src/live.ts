@@ -5,8 +5,8 @@ import { dateSeededIndices, poolFor } from "./content";
 import { type DailyChallenge, getDailyChallenge } from "./daily";
 import type { Env } from "./env";
 
-/** Languages the Daily challenge is published for (parallel content pools). */
-export const SUPPORTED_DAILY_LANGUAGES = ["en", "zh-tw"];
+/** Wikipedia languages the Daily challenge is published for (parallel pools). */
+export const SUPPORTED_DAILY_LANGUAGES = ["en", "zh"];
 export const LIVE_RULESET_VERSION = "v1";
 
 /** A Wikipedia client that forwards the descriptive User-Agent (PRD §6.5 / T4.8). */

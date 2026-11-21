@@ -29,7 +29,8 @@ export const START_POOL: Record<string, string[]> = {
     "Internet",
     "Computer science",
   ],
-  "zh-tw": [
+  // Chinese Wikipedia is "zh" (zh.wikipedia.org); zh-TW is a UI locale, decoupled.
+  zh: [
     "哲學",
     "科學",
     "歷史",
@@ -54,7 +55,9 @@ export const START_POOL: Record<string, string[]> = {
 };
 
 export function poolFor(language: string): string[] {
-  return START_POOL[language.toLowerCase()] ?? START_POOL.en!;
+  const lang = language.toLowerCase();
+  const key = lang.startsWith("zh") ? "zh" : lang; // zh-tw / zh-hant → zh
+  return START_POOL[key] ?? START_POOL.en!;
 }
 
 /** Pick two distinct titles from the pool using the given [0,1) RNG. */

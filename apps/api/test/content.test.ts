@@ -10,9 +10,10 @@ import {
 describe("content pool", () => {
   it("has non-trivial pools for en and zh-tw and falls back to en", () => {
     expect(START_POOL.en!.length).toBeGreaterThanOrEqual(10);
-    expect(START_POOL["zh-tw"]!.length).toBeGreaterThanOrEqual(10);
+    expect(START_POOL["zh"]!.length).toBeGreaterThanOrEqual(10);
     expect(poolFor("EN")).toBe(START_POOL.en);
-    expect(poolFor("zh-TW")).toBe(START_POOL["zh-tw"]);
+    expect(poolFor("zh-TW")).toBe(START_POOL["zh"]); // zh variant → zh pool
+    expect(poolFor("zh")).toBe(START_POOL["zh"]);
     expect(poolFor("fr")).toBe(START_POOL.en); // unknown → en fallback
   });
 

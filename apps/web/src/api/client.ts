@@ -1,0 +1,101 @@
+import type { Article } from "../game/types";
+
+/** Single-player live modes exposed in the UI. */
+export type LiveMode = "solo" | "daily" | "politics";
+
+export interface StartResult {
+  roomId: string;
+  matchId: string | null;
+  startPageId: number;
+  targetPageId: number;
+  wikiLanguage: string;
+  startTitle?: string;
+  targetTitle?: string;
+}
+
+export interface NavResult {
+  type: "NAVIGATION_ACK" | "ERROR" | string;
+  payload: {
+    accepted?: boolean;
+    steps?: number;
+    currentPageId?: number;
+    code?: string;
+    message?: string;
+  };
+}
+
+// Same-origin by default (the SPA is served from the same Worker as the API).
+// VITE_API_BASE can point the dev build at a deployed API.
+const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+
+const START_PATH: Record<LiveMode, string> = {
+  solo: "/api/solo/live",
+  daily: "/api/daily/start",
+  politics: "/api/politics/start",
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`API ${status}: ${code}`);
+    this.name = "ApiError";
+  }
+}
+
+/** Ensure an anonymous session cookie exists (no-op if already set). */
+export async function ensureSession(fetchFn: typeof fetch = fetch): Promise<void> {
+  await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+}
+
+export async function startMatch(
+  mode: LiveMode,
+  language: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<StartResult> {
+  const res = await fetchFn(`${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}`, {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, body.error ?? "start_failed");
+  }
+  return (await res.json()) as StartResult;
+}
+
+export async function getArticle(
+  language: string,
+  pageId: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<Article> {
+  const res = await fetchFn(
+    `${API_BASE}/api/article/${encodeURIComponent(language)}/${pageId}`,
+    { credentials: "same-origin" },
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, body.error ?? "article_failed");
+  }
+  return (await res.json()) as Article;
+}
+
+export async function navigate(
+  roomId: string,
+  move: { fromPageId: number; toTitle: string; language: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<NavResult> {
+  const res = await fetchFn(`${API_BASE}/api/solo/${roomId}/navigate`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      actionId: crypto.randomUUID(),
+      fromPageId: move.fromPageId,
+      toTitle: move.toTitle,
+      lang: move.language,
+    }),
+  });
+  return (await res.json()) as NavResult;
+}

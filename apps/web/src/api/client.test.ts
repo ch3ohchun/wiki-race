@@ -1,0 +1,83 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, ensureSession, getArticle, navigate, startMatch } from "./client";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+describe("api client", () => {
+  it("startMatch posts to the mode-specific path and returns the start result", async () => {
+    const fetchFn = vi.fn(async () =>
+      jsonResponse({
+        roomId: "r1",
+        matchId: "m1",
+        startPageId: 1,
+        targetPageId: 9,
+        wikiLanguage: "en",
+        startTitle: "A",
+        targetTitle: "B",
+      }),
+    );
+    const res = await startMatch("politics", "en", fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/politics/start?lang=en"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(res.roomId).toBe("r1");
+    expect(res.targetTitle).toBe("B");
+  });
+
+  it("startMatch throws ApiError with the server error code on failure", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ error: "politics_unavailable" }, 404));
+    await expect(startMatch("politics", "en", fetchFn as unknown as typeof fetch)).rejects.toMatchObject({
+      status: 404,
+      code: "politics_unavailable",
+    });
+  });
+
+  it("getArticle fetches by language + page id", async () => {
+    const fetchFn = vi.fn(async () =>
+      jsonResponse({ pageId: 5, title: "X", html: "<p/>", links: ["Y"], revisionId: 1, redirectedFrom: null }),
+    );
+    const article = await getArticle("en", 5, fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/article/en/5"),
+      expect.anything(),
+    );
+    expect(article.title).toBe("X");
+  });
+
+  it("navigate sends toTitle + lang + fromPageId and returns the ack", async () => {
+    const fetchFn = vi.fn(async () =>
+      jsonResponse({ type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } }),
+    );
+    const ack = await navigate(
+      "r1",
+      { fromPageId: 1, toTitle: "Y", language: "en" },
+      fetchFn as unknown as typeof fetch,
+    );
+    const init = (fetchFn.mock.calls[0] as unknown[])[1] as RequestInit;
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body.toTitle).toBe("Y");
+    expect(body.lang).toBe("en");
+    expect(body.fromPageId).toBe(1);
+    expect(ack.type).toBe("NAVIGATION_ACK");
+  });
+
+  it("ensureSession hits /api/session", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({}));
+    await ensureSession(fetchFn as unknown as typeof fetch);
+    expect(fetchFn).toHaveBeenCalledWith(
+      expect.stringContaining("/api/session"),
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+  });
+
+  it("exposes ApiError for callers to branch on", () => {
+    expect(new ApiError(503, "x")).toBeInstanceOf(Error);
+  });
+});

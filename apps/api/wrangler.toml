@@ -42,6 +42,12 @@ database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
 binding = "CACHE"
 id = "9c10d6f94fdb498d80a0575713c5a88c"
 
+# The built SPA (apps/web/dist) is served from the same Worker as the API (same
+# origin → session cookies + fetch work without CORS). Configured per live
+# environment (staging/production) below, not in the default/test env so the
+# vitest run doesn't depend on a web build existing. Dynamic paths run the Worker
+# first; everything else is a static asset with SPA fallback for client routes.
+
 # BLOCKED on free plan (require Workers Paid / R2 activation). Uncomment and
 # provision once the account is upgraded (tracked in plan.md BLOCKED list):
 #   [[queues.producers]]
@@ -85,6 +91,12 @@ database_id = "95601c0c-34a0-44aa-85f4-424f17922e2c"
 binding = "CACHE"
 id = "9c10d6f94fdb498d80a0575713c5a88c"
 
+[env.staging.assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*"]
+
 # --- Production (live on *.workers.dev) ---
 [env.production]
 name = "wikirace-api-production"
@@ -118,3 +130,9 @@ database_id = "a2001831-4f2d-4bd2-b9ea-14d8d530f993"
 [[env.production.kv_namespaces]]
 binding = "CACHE"
 id = "e028297feff94049b945ad61c159a182"
+
+[env.production.assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*"]

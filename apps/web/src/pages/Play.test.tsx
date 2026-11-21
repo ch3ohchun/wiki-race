@@ -1,0 +1,92 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import type { Article } from "../game/types";
+import { Play, type PlayDeps } from "./Play";
+
+const start: Article = {
+  pageId: 1,
+  language: "en",
+  title: "Start",
+  html: '<a href="./Mid">Mid</a>',
+  links: ["Mid"],
+  revisionId: 1,
+  redirectedFrom: null,
+};
+const mid: Article = {
+  pageId: 2,
+  language: "en",
+  title: "Mid",
+  html: '<a href="./Politics">Politics</a>',
+  links: ["Politics"],
+  revisionId: 1,
+  redirectedFrom: null,
+};
+
+function makeDeps(): PlayDeps {
+  return {
+    ensureSession: vi.fn(async () => {}),
+    startMatch: vi.fn(async () => ({
+      roomId: "r",
+      matchId: "m",
+      startPageId: 1,
+      targetPageId: 9,
+      wikiLanguage: "en",
+      startTitle: "Start",
+      targetTitle: "Politics",
+    })),
+    getArticle: vi.fn(async (_lang: string, id: number) => (id === 2 ? mid : start)),
+    navigate: vi.fn(async (_room: string, move: { toTitle: string }) =>
+      move.toTitle === "Mid"
+        ? { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } }
+        : { type: "NAVIGATION_ACK", payload: { steps: 2, currentPageId: 9 } },
+    ),
+    share: vi.fn(async () => "shared" as const),
+  };
+}
+
+function reader() {
+  return within(screen.getByTestId("reader-article"));
+}
+
+describe("Play (live single-player loop)", () => {
+  it("starts a match, renders the article, walks to the target, and finishes", async () => {
+    const deps = makeDeps();
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+
+    // First article rendered.
+    await screen.findByText("Start");
+    expect(deps.ensureSession).toHaveBeenCalled();
+    expect(deps.startMatch).toHaveBeenCalledWith("solo", "en");
+
+    // Click the legal in-article link → loads the next article.
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" });
+
+    // Click the target link → finish screen.
+    fireEvent.click(reader().getByText("Politics"));
+    await screen.findByText("You reached the target!");
+    expect(screen.getByText(/2 steps/)).toBeInTheDocument();
+
+    // Share invokes the client-side card pipeline.
+    fireEvent.click(screen.getByText("Share"));
+    expect(deps.share).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an error state when starting the mode fails", async () => {
+    const deps = makeDeps();
+    deps.startMatch = vi.fn(async () => {
+      throw Object.assign(new Error("x"), { name: "ApiError", code: "politics_unavailable", status: 404 });
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="politics" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Could not start this mode. Please try again.");
+  });
+});
