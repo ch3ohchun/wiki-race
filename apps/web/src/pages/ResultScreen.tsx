@@ -69,10 +69,15 @@ export function ResultScreen({
         </div>
       )}
 
+      {/* Full width on phones, at most 32rem on larger screens, and never taller
+          than 70% of a short (e.g. landscape) screen. width/height reserve the
+          square before the image decodes. */}
       <img
         src={previewUrl}
         alt="share card"
-        className="mx-auto mb-4 w-56 rounded-lg border border-gray-200 shadow-sm"
+        width={1080}
+        height={1080}
+        className="mx-auto mb-4 w-full max-w-[min(32rem,70vh)] rounded-lg border border-gray-200 shadow-sm"
       />
       <div className="mb-6 flex justify-center gap-3">
         <button
