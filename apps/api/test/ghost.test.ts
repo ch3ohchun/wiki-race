@@ -130,4 +130,22 @@ describe("ghost records", () => {
     expect(miss.status).toBe(404);
     expect((await miss.json()) as { available: boolean }).toEqual({ available: false });
   });
+
+  it("skips a player ghost whose path has expired; official ghosts never expire", async () => {
+    await seedMatch("gm-old");
+    await seedMatch("gm-new");
+    const day = 24 * 60 * 60 * 1000;
+    const base = { wikiLanguage: "en", startPageId: 910, targetPageId: 920, rulesetVersion: "v1" };
+    await recordGhost(env, { ...base, sourceMatchId: "gm-old", path: [{ toPageId: 920, relativeMs: 1 }] }, Date.now() - 40 * day);
+    await recordGhost(env, { ...base, sourceMatchId: "gm-new", path: [{ toPageId: 920, relativeMs: 2 }] });
+    expect((await findGhost(env, base))?.path).toEqual([{ toPageId: 920, relativeMs: 2 }]);
+
+    const official = { wikiLanguage: "en", startPageId: 930, targetPageId: 940, rulesetVersion: "v1" };
+    await recordGhost(
+      env,
+      { ...official, sourceMatchId: "gm-old", path: [{ toPageId: 940, relativeMs: 3 }], visibility: "official" },
+      Date.now() - 400 * day,
+    );
+    expect((await findGhost(env, official))?.visibility).toBe("official");
+  });
 });

@@ -78,6 +78,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const startedAt = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelled = useRef(false);
+  /** Set once MATCH_FINISHED arrives, so the socket closing afterwards isn't an error. */
+  const matchOver = useRef(false);
   const [restartKey, setRestartKey] = useState(0);
 
   useEffect(() => {
@@ -177,6 +179,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           // If the race ended before you reached the target, keep the path you did walk.
           setFinalPath((prev) => (prev.length > 0 ? prev : [...path.current]));
           setPhase("finished");
+          matchOver.current = true;
           ws.current?.close();
           break;
         }
@@ -193,23 +196,44 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       socket.addEventListener("message", (event) => {
         void handleFrame(JSON.parse((event as MessageEvent).data as string) as ServerFrame);
       });
+      // The connection failed (e.g. the upgrade was rate-limited) or dropped
+      // mid-race: show the error screen instead of "searching…" / a dead board.
+      const onLost = () => {
+        if (!cancelled.current && !matchOver.current) setPhase("error");
+      };
+      socket.addEventListener("close", onLost);
+      socket.addEventListener("error", onLost);
     }
 
     function poll() {
       pollTimer.current = setTimeout(async () => {
         if (cancelled.current || ticket.current === null) return;
-        const r = await deps.matchPoll(ticket.current);
+        let r: Awaited<ReturnType<QuickDeps["matchPoll"]>>;
+        try {
+          r = await deps.matchPoll(ticket.current);
+        } catch {
+          // A transient failure (network, error page): keep waiting, try again.
+          if (!cancelled.current) poll();
+          return;
+        }
         if (cancelled.current) return;
         if (r.status === "matched") {
           connect(r.roomId);
         } else if (r.status === "timeout") {
           setPhase("timeout");
         } else if (r.status === "expired") {
-          void startSearch();
+          search();
         } else {
           poll();
         }
       }, POLL_INTERVAL_MS);
+    }
+
+    /** startSearch, with any failure (network, non-JSON error page) shown as an error. */
+    function search() {
+      startSearch().catch(() => {
+        if (!cancelled.current) setPhase("error");
+      });
     }
 
     async function startSearch() {
@@ -220,6 +244,11 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       if (myName.current === "") myName.current = uniqueRacerName();
       const join = await deps.matchJoin(wikiLanguage);
       if (cancelled.current) return;
+      if (join.status !== "matched" && join.status !== "waiting") {
+        // e.g. a 429 body: no ticket, so polling would just loop on "expired".
+        setPhase("error");
+        return;
+      }
       if (join.status === "matched") {
         connect(join.roomId);
       } else {
@@ -228,7 +257,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       }
     }
 
-    void startSearch();
+    matchOver.current = false;
+    search();
 
     return () => {
       cancelled.current = true;

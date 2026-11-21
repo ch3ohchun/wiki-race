@@ -7,6 +7,8 @@ import {
   matchJoin,
   matchPoll,
   navigate,
+  PrefetchThrottled,
+  prefetchArticle,
   startMatch,
 } from "./client";
 
@@ -110,6 +112,28 @@ describe("api client", () => {
     await expect(ensureSession(fetchFn as unknown as typeof fetch)).rejects.toThrow("offline");
     await ensureSession(fetchFn as unknown as typeof fetch);
     expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("ensureSession fails (and is not memoized) when the server refuses, e.g. 429", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: "rate_limited" }, 429))
+      .mockResolvedValueOnce(jsonResponse({ user: { id: "u" } }));
+    await expect(ensureSession(fetchFn as unknown as typeof fetch)).rejects.toThrow();
+    await ensureSession(fetchFn as unknown as typeof fetch); // next game start tries again
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("navigate sends the caller's actionId so a retry is the same action", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ type: "NAVIGATION_ACK", payload: {} }));
+    await navigate("room", { fromPageId: 1, toTitle: "X", language: "en", actionId: "act-1" }, fetchFn as unknown as typeof fetch);
+    const init = (fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(JSON.parse(String(init.body)).actionId).toBe("act-1");
+  });
+
+  it("prefetchArticle signals a 429 so the prefetcher can back off", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ error: "rate_limited" }, 429));
+    await expect(prefetchArticle("en", "X", fetchFn as unknown as typeof fetch)).rejects.toBeInstanceOf(PrefetchThrottled);
   });
 
   it("exposes ApiError for callers to branch on", () => {

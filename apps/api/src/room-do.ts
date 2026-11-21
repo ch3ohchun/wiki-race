@@ -146,7 +146,7 @@ export class RoomDO {
    */
   private async loadPageTitles(match: MatchConfig, pageId: number): Promise<string[]> {
     if (this.titlesLoader !== null) return await this.titlesLoader(pageId);
-    const cached = await this.env.CACHE.get(`article:v2:${match.wikiLanguage}:${pageId}`);
+    const cached = await this.env.CACHE.get(`article:v2:${match.wikiLanguage}:${pageId}`).catch(() => null);
     if (cached !== null) {
       try {
         const body = JSON.parse(cached) as { links?: string[] };
@@ -420,14 +420,11 @@ export class RoomDO {
       return this.errorEvent(meta, "NO_MATCH", "No match in progress");
     }
 
-    const players = await this.loadPlayers();
-    const record = players[userId];
-    if (!record) {
+    // Cheap early check; the authoritative state is re-read below, after the
+    // network awaits.
+    if (!(await this.loadPlayers())[userId]) {
       return this.errorEvent(meta, "NOT_JOINED", "Player has not joined this room");
     }
-
-    const progressMap = await this.loadProgress();
-    const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
 
     let toPageId = input.toPageId;
     let snapshot: LinkSnapshot;
@@ -481,6 +478,23 @@ export class RoomDO {
       return this.errorEvent(meta, "BAD_MESSAGE", "Navigation needs a destination");
     }
 
+    // Re-read the mutable state only NOW. While this request awaited KV or
+    // Wikipedia above, the object kept serving other requests — the opponent's
+    // moves, or a retry of this same action — so anything read before those
+    // awaits may be stale, and writing it back would erase their update. From
+    // here on there is only storage I/O, which input gates keep atomic.
+    const freshMeta = await this.ensureMeta("");
+    if (freshMeta.status !== "in_progress") {
+      return this.errorEvent(freshMeta, "NO_MATCH", "No match in progress");
+    }
+    const players = await this.loadPlayers();
+    const record = players[userId];
+    if (!record) {
+      return this.errorEvent(freshMeta, "NOT_JOINED", "Player has not joined this room");
+    }
+    const progressMap = await this.loadProgress();
+    const progress = progressMap[record.playerId] ?? initialProgress(match.startPageId);
+
     const command: NavigateCommand = {
       actionId: input.actionId,
       fromPageId: input.fromPageId,
@@ -491,7 +505,7 @@ export class RoomDO {
 
     if (!result.accepted) {
       const reason = result.rejection ?? "rejected";
-      return this.errorEvent(meta, `NAV_${reason.toUpperCase()}`, `Navigation rejected (${reason})`);
+      return this.errorEvent(freshMeta, `NAV_${reason.toUpperCase()}`, `Navigation rejected (${reason})`);
     }
 
     if (result.rejection === null) {
@@ -501,7 +515,7 @@ export class RoomDO {
       record.currentPageId = result.progress.currentPageId;
       players[userId] = record;
       await this.ctx.storage.put("players", players);
-      meta.stateVersion += 1;
+      freshMeta.stateVersion += 1;
 
       await this.recordNavEvent({
         userId,
@@ -527,12 +541,12 @@ export class RoomDO {
       tags: { matchId: match.matchId, live: match.live === true ? 1 : 0 },
     });
 
-    return this.ackEvent(meta, {
+    return this.ackEvent(freshMeta, {
       actionId: command.actionId,
       accepted: true,
       steps: result.progress.steps,
       currentPageId: result.progress.currentPageId,
-      stateVersion: meta.stateVersion,
+      stateVersion: freshMeta.stateVersion,
     });
   }
 

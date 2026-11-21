@@ -127,4 +127,30 @@ describe("QuickMatch move errors", () => {
     fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
     expect(navigates()).toBe(2);
   });
+
+  it("shows the error screen when the connection drops mid-race", async () => {
+    const socket = await startRace();
+    await act(async () => {
+      socket.dispatchEvent(new Event("close"));
+    });
+    await screen.findByText("Could not start this mode. Please try again.");
+  });
+
+  it("shows the error screen when joining the queue is refused (no ticket)", async () => {
+    const deps: QuickDeps = {
+      getSession: vi.fn(async () => ({ userId: "u1", displayName: "Racer" })),
+      matchJoin: vi.fn(async () => ({ error: "rate_limited" }) as never),
+      matchPoll: vi.fn(),
+      matchCancel: vi.fn(async () => {}),
+      getArticle: vi.fn(),
+      createSocket: vi.fn(),
+    };
+    render(
+      <MemoryRouter>
+        <QuickMatch deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Could not start this mode. Please try again.");
+    expect(deps.matchPoll).not.toHaveBeenCalled();
+  });
 });

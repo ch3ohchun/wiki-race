@@ -299,6 +299,8 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
 
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  // Load the start article while the room starts (both are needed for the reply).
+  const startArticleP = articleOrNull(env, language, startPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -318,7 +320,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
   );
   const [data, startArticle] = await Promise.all([
     res.json() as Promise<Record<string, unknown>>,
-    articleOrNull(env, language, startPageId),
+    startArticleP,
   ]);
   return Response.json({ roomId, mode: "politics", targetTitle, ...data, startArticle });
 }
@@ -339,6 +341,10 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
 
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  // Bundle the start article and the target's title (both pre-warmed by the cron),
+  // loaded while the room starts, so the client can render immediately.
+  const startArticleP = articleOrNull(env, language, challenge.startPageId);
+  const targetArticleP = articleOrNull(env, language, challenge.targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -349,12 +355,10 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
       }),
     }),
   );
-  // Bundle the start article and the target's title (both pre-warmed by the cron),
-  // so the client can render immediately instead of fetching two whole articles.
   const [data, startArticle, targetArticle] = await Promise.all([
     res.json() as Promise<Record<string, unknown>>,
-    articleOrNull(env, language, challenge.startPageId),
-    articleOrNull(env, language, challenge.targetPageId),
+    startArticleP,
+    targetArticleP,
   ]);
   return Response.json({
     roomId,
@@ -404,6 +408,7 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
 
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const startArticleP = articleOrNull(env, language, pair.startPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -423,7 +428,7 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
   );
   const [data, startArticle] = await Promise.all([
     res.json() as Promise<Record<string, unknown>>,
-    articleOrNull(env, language, pair.startPageId),
+    startArticleP,
   ]);
   return Response.json({ roomId, mode: "solo", startTitle, targetTitle, ...data, startArticle });
 }

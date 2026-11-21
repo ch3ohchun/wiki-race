@@ -185,12 +185,13 @@ describe("Play (live single-player loop)", () => {
     );
     await screen.findByRole("heading", { name: "Start" });
     fireEvent.click(reader().getByText("Mid"));
-    await vi.waitFor(() => expect(deps.navigate).toHaveBeenCalled());
-    // Rolled back to the article the server still considers current.
+    // Retried (same action) before giving up...
+    await vi.waitFor(() => expect(deps.navigate).toHaveBeenCalledTimes(4), { timeout: 6000 });
+    // ...then rolled back to the article the server last confirmed.
     await screen.findByRole("heading", { name: "Start" });
     expect(screen.queryByRole("heading", { name: "Mid" })).toBeNull();
     _resetPrefetch();
-  });
+  }, 10_000);
 
   it("renders the server-bundled start article without fetching it", async () => {
     const deps = makeDeps();
@@ -231,5 +232,29 @@ describe("Play (live single-player loop)", () => {
     await screen.findByRole("heading", { name: "Start" });
     fireEvent.click(reader().getByText("Mid"));
     await screen.findByRole("heading", { name: "Mid" }, { timeout: 3000 });
+  });
+
+  it("retries a move whose response was lost, with the same actionId", async () => {
+    _resetPrefetch();
+    const deps = makeDeps();
+    const actionIds: string[] = [];
+    let calls = 0;
+    deps.navigate = vi.fn(async (_room: string, move: { actionId?: string }) => {
+      actionIds.push(move.actionId ?? "");
+      calls += 1;
+      if (calls === 1) throw new TypeError("Failed to fetch"); // reached the server? unknown
+      return { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } };
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" }, { timeout: 3000 });
+    expect(actionIds).toHaveLength(2);
+    expect(actionIds[0]).not.toBe("");
+    expect(actionIds[1]).toBe(actionIds[0]);
   });
 });

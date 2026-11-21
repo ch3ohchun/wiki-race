@@ -60,10 +60,13 @@ export function ensureSession(fetchFn: typeof fetch = fetch): Promise<void> {
   const cached = sessionReady.get(fetchFn);
   if (cached !== undefined) return cached;
   const ready = (async () => {
-    const res = await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+    let res = await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
     if (res.status === 401) {
-      await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
+      res = await fetchFn(`${API_BASE}/api/session`, { credentials: "same-origin" });
     }
+    // fetch() doesn't reject on 429/5xx: without this a failed check would be
+    // memoized as success and every later game start would fail until reload.
+    if (!res.ok) throw new ApiError(res.status, "session_failed");
   })();
   sessionReady.set(fetchFn, ready);
   // Don't memoize a failure: the next game start tries again.
@@ -180,39 +183,65 @@ export async function getArticle(
   return (await res.json()) as Article;
 }
 
+/** Thrown by prefetchArticle when the server rate-limits prefetching (HTTP 429). */
+export class PrefetchThrottled extends Error {
+  constructor() {
+    super("prefetch rate limited");
+    this.name = "PrefetchThrottled";
+  }
+}
+
 /**
  * Warm an article by TITLE (resolve → cache on the server, return it). Used to
  * prefetch a link before the player clicks it. Best-effort: returns null on any
- * failure, so callers can ignore it.
+ * failure, so callers can ignore it — except a 429, which throws
+ * {@link PrefetchThrottled} so the prefetcher can back off.
  */
 export async function prefetchArticle(
   language: string,
   title: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<Article | null> {
+  let res: Response;
   try {
-    const res = await fetchFn(
+    res = await fetchFn(
       `${API_BASE}/api/prefetch/${encodeURIComponent(language)}/${encodeURIComponent(title)}`,
       { credentials: "same-origin" },
     );
-    if (!res.ok) return null;
+  } catch {
+    return null;
+  }
+  if (res.status === 429) throw new PrefetchThrottled();
+  if (!res.ok) return null;
+  try {
     return (await res.json()) as Article;
   } catch {
     return null;
   }
 }
 
+/** Give up on a move request that hasn't answered in this long (then it is retried). */
+const NAVIGATE_TIMEOUT_MS = 10_000;
+
+/**
+ * Send one move. Pass the same `actionId` when retrying a move whose response
+ * was lost: the server applies each action once and answers a repeat with the
+ * current state, so a retry can never count a step twice.
+ */
 export async function navigate(
   roomId: string,
-  move: { fromPageId: number; toTitle: string; language: string },
+  move: { fromPageId: number; toTitle: string; language: string; actionId?: string },
   fetchFn: typeof fetch = fetch,
 ): Promise<NavResult> {
   const res = await fetchFn(`${API_BASE}/api/solo/${roomId}/navigate`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
+    ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? { signal: AbortSignal.timeout(NAVIGATE_TIMEOUT_MS) }
+      : {}),
     body: JSON.stringify({
-      actionId: crypto.randomUUID(),
+      actionId: move.actionId ?? crypto.randomUUID(),
       fromPageId: move.fromPageId,
       toTitle: move.toTitle,
       lang: move.language,

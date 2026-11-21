@@ -29,12 +29,22 @@ describe("title → page id cache", () => {
     expect(counter.calls).toBe(after); // cache hit
   });
 
-  it("caches a missing title as missing (no repeated upstream lookups)", async () => {
+  it("never caches a miss (a missing title is looked up again next time)", async () => {
     const { client, counter } = countingClient();
     expect(await resolveTitleCached(env, "t2", "No Such Article Zzz", client)).toBeNull();
     const after = counter.calls;
     expect(await resolveTitleCached(env, "t2", "No Such Article Zzz", client)).toBeNull();
-    expect(counter.calls).toBe(after);
+    expect(counter.calls).toBeGreaterThan(after);
+  });
+
+  it("a junk variant of a title can't poison the real one", async () => {
+    const { client, counter } = countingClient();
+    // Control chars / BOM / padding: rejected without an upstream call or a cache write.
+    for (const junk of ["Science\t", "Science\n", "\ufeffScience", " Science", "Science "]) {
+      expect(await resolveTitleCached(env, "t6", junk, client)).toBeNull();
+    }
+    expect(counter.calls).toBe(0);
+    expect(await resolveTitleCached(env, "t6", "Science", client)).toBe(200);
   });
 
   it("only sends the uncached titles upstream", async () => {

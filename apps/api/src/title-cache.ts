@@ -8,14 +8,25 @@ import { makeLiveClient } from "./live";
  * Every game start, every prefetch and every move used to resolve a title with a
  * live Wikipedia round-trip (~150–1500 ms). Titles map to the same page for a
  * long time, so the answer is cached: once per title per 30 days instead of on
- * every request. A "0" value records a title that does not exist (cached for a
- * shorter time, in case the article is created).
+ * every request.
+ *
+ * Only FOUND ids are cached, keyed by the exact title sent upstream. A miss is
+ * never cached: titles come from unauthenticated requests, and a negative
+ * entry keyed by a normalized form (e.g. "Paris\t" → "Paris") or written after
+ * an upstream error body would let anyone make a real article unplayable.
  */
 const FOUND_TTL_SECONDS = 30 * 24 * 60 * 60;
-const MISSING_TTL_SECONDS = 24 * 60 * 60;
+
+/** Control characters, BOM and other invisible format chars never occur in real titles. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const INVALID_TITLE = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\ufeff]/;
+
+function isPlausibleTitle(title: string): boolean {
+  return title !== "" && title === title.trim() && !INVALID_TITLE.test(title);
+}
 
 function cacheKey(language: string, title: string): string {
-  return `title:v1:${language.toLowerCase()}:${normalizeTitle(title)}`;
+  return `title:v2:${language.toLowerCase()}:${title}`;
 }
 
 /**
@@ -34,15 +45,11 @@ export async function resolveTitlesCached(
   const uncached: string[] = [];
 
   await Promise.all(
-    titles.map(async (title) => {
+    titles.filter(isPlausibleTitle).map(async (title) => {
       const raw = await env.CACHE.get(cacheKey(language, title)).catch(() => null);
-      if (raw === null) {
-        uncached.push(title);
-        return;
-      }
-      const id = Number(raw);
+      const id = raw === null ? NaN : Number(raw);
       if (Number.isInteger(id) && id > 0) out.set(normalizeTitle(title), id);
-      // "0" → known missing: leave it out of the map.
+      else uncached.push(title);
     }),
   );
 
@@ -51,10 +58,11 @@ export async function resolveTitlesCached(
     await Promise.all(
       uncached.map(async (title) => {
         const id = fresh.get(normalizeTitle(title));
-        if (id !== undefined) out.set(normalizeTitle(title), id);
+        if (id === undefined) return; // missing/invalid/error: answer null, cache nothing
+        out.set(normalizeTitle(title), id);
         try {
-          await env.CACHE.put(cacheKey(language, title), String(id ?? 0), {
-            expirationTtl: id === undefined ? MISSING_TTL_SECONDS : FOUND_TTL_SECONDS,
+          await env.CACHE.put(cacheKey(language, title), String(id), {
+            expirationTtl: FOUND_TTL_SECONDS,
           });
         } catch {
           // best-effort cache

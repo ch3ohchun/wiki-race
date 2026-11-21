@@ -2,7 +2,7 @@ import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { isAnomalousResult } from "../src/anti-cheat";
 import { getDailyLeaderboard, submitDailyResult } from "../src/daily";
-import { allowRequest, routeLimit } from "../src/rate-limit";
+import { allowRequest, clientBucket, routeLimit } from "../src/rate-limit";
 
 async function seedUser(id: string): Promise<void> {
   await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
@@ -54,6 +54,15 @@ describe("rate limiting", () => {
     expect(await allowRequest({ ...env, RL_NORMAL: broken }, withIp("1.1.1.1"), "normal", "g")).toBe(true);
   });
 
+  it("buckets IPv6 clients per /64 (address rotation can't dodge limits), IPv4 per address", () => {
+    expect(clientBucket("203.0.113.7")).toBe("203.0.113.7");
+    expect(clientBucket("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(clientBucket("2001:db8:1:2:bbbb:cccc:dddd:eeee")).toBe("2001:db8:1:2::/64");
+    expect(clientBucket("2001:0db8:0001:0002::9")).toBe("2001:db8:1:2::/64");
+    expect(clientBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(clientBucket("::ffff:203.0.113.7")).toBe("::ffff:203.0.113.7");
+  });
+
   it("classifies routes into tiers", () => {
     expect(routeLimit("GET", "/health")).toBeNull();
     expect(routeLimit("GET", "/api/session")).toBeNull();
@@ -61,7 +70,7 @@ describe("rate limiting", () => {
     expect(routeLimit("POST", "/api/rooms/join")).toEqual({ tier: "strict", group: "join" });
     expect(routeLimit("POST", "/api/solo/live")).toEqual({ tier: "normal", group: "start" });
     expect(routeLimit("POST", "/api/events")).toEqual({ tier: "normal", group: "events" });
-    expect(routeLimit("GET", "/api/prefetch/en/Science")).toEqual({ tier: "heavy", group: "read" });
+    expect(routeLimit("GET", "/api/prefetch/en/Science")).toEqual({ tier: "heavy", group: "prefetch" });
     expect(routeLimit("GET", "/api/article/en/123")).toEqual({ tier: "heavy", group: "read" });
     expect(routeLimit("POST", "/api/match/poll")).toEqual({ tier: "heavy", group: "poll" });
     expect(

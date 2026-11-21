@@ -9,9 +9,11 @@ import type { Env } from "./env";
  * - normal  (60/min)   — creating things: guest sessions, games, rooms, events
  * - heavy   (1200/min) — gameplay reads: articles, prefetch, moves, queue polls
  *
- * Limits are per IP and generous on purpose: a school or office NAT can put
- * dozens of real players behind one address, and the goal is only to stop
- * scripted abuse, never to throttle a real game.
+ * Limits are per IP (per /64 for IPv6) and per route group, and generous on
+ * purpose: a school or office NAT can put many real players behind one
+ * address, and the goal is only to stop scripted abuse, never to throttle a
+ * real game. Speculative prefetch has its own group so it can't starve the
+ * loads a game needs.
  */
 export type LimitTier = "strict" | "normal" | "heavy";
 
@@ -41,13 +43,30 @@ export function routeLimit(method: string, pathname: string): RouteLimit | null 
   if (ROOM_CONNECT.test(pathname)) return { tier: "normal", group: "ws" };
   if (method === "POST" && SOLO_NAVIGATE.test(pathname)) return { tier: "heavy", group: "nav" };
   if (method === "POST" && pathname.startsWith("/api/match/")) return { tier: "heavy", group: "poll" };
-  if (pathname.startsWith("/api/article/") || pathname.startsWith("/api/prefetch/")) {
-    return { tier: "heavy", group: "read" };
-  }
+  // Prefetch is speculative and bursty; it gets its own budget so it can never
+  // starve the article loads a game actually needs.
+  if (pathname.startsWith("/api/prefetch/")) return { tier: "heavy", group: "prefetch" };
+  if (pathname.startsWith("/api/article/")) return { tier: "heavy", group: "read" };
   // /api/session is limited inside its handler (only guest creation costs anything).
   if (pathname === "/api/session") return null;
   if (pathname.startsWith("/api/") || pathname.startsWith("/c/")) return { tier: "heavy", group: "meta" };
   return null;
+}
+
+/**
+ * The rate-limit bucket for a client address. IPv6 clients usually control a
+ * whole /64 and can rotate through it freely, so they are bucketed per /64;
+ * IPv4 (and anything unparseable) per address.
+ */
+export function clientBucket(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip; // IPv4, or IPv4-mapped IPv6
+  const [head = "", tail] = ip.toLowerCase().split("::", 2);
+  const headGroups = head === "" ? [] : head.split(":");
+  const tailGroups = tail === undefined || tail === "" ? [] : tail.split(":");
+  const fill = tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
+  const groups = [...headGroups, ...Array<string>(Math.max(0, fill)).fill("0"), ...tailGroups];
+  if (groups.length !== 8) return ip;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 function bindingFor(env: Env, tier: LimitTier): RateLimit | undefined {
@@ -71,7 +90,7 @@ export async function allowRequest(
   const binding = bindingFor(env, tier);
   if (ip === null || binding === undefined) return true;
   try {
-    return (await binding.limit({ key: `${group}:${ip}` })).success;
+    return (await binding.limit({ key: `${group}:${clientBucket(ip)}` })).success;
   } catch {
     return true;
   }

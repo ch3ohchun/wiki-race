@@ -1,4 +1,4 @@
-import { prefetchArticle as apiPrefetch } from "../api/client";
+import { PrefetchThrottled, prefetchArticle as apiPrefetch } from "../api/client";
 import type { Article } from "./types";
 
 /**
@@ -26,6 +26,9 @@ const queue: Job[] = [];
 let active = 0;
 const MAX_CONCURRENT = 4;
 const MAX_CACHE = 300;
+/** After a 429, stop prefetching for this long (the server's window is 60s). */
+const THROTTLE_PAUSE_MS = 30_000;
+let pausedUntil = 0;
 
 // NUL can't appear in a language code or a title, so it is a safe separator.
 const keyOf = (lang: string, title: string) => `${lang}\u0000${title}`;
@@ -70,6 +73,8 @@ export function prefetch(
 ): Promise<void> {
   const k = keyOf(lang, title);
   if (resolved.has(k)) return Promise.resolve();
+  // Rate-limited recently: prefetch is optional, so skip rather than add load.
+  if (Date.now() < pausedUntil) return Promise.resolve();
   const existing = inflight.get(k);
   if (existing) {
     if (options.urgent === true) promote(k);
@@ -95,7 +100,12 @@ export function prefetch(
             }
           }
         })
-        .catch(() => {})
+        .catch((error: unknown) => {
+          if (error instanceof PrefetchThrottled) {
+            pausedUntil = Date.now() + THROTTLE_PAUSE_MS;
+            cancelQueued();
+          }
+        })
         .finally(() => {
           active -= 1;
           inflight.delete(k);
@@ -125,6 +135,7 @@ export function cancelQueued(): void {
 
 /** Test helper: reset all prefetch state. */
 export function _resetPrefetch(): void {
+  pausedUntil = 0;
   resolved.clear();
   inflight.clear();
   queue.length = 0;

@@ -213,6 +213,13 @@ export class MatchmakerDO {
     }
     if (changed) await this.ctx.storage.put("queues", queues);
 
+    // Forget presence for tickets no longer queued (matched, cancelled, expired),
+    // so this long-lived singleton's map stays the size of the queue.
+    const queued = new Set(Object.values(queues).flatMap((q) => q.map((e) => e.ticket)));
+    for (const ticket of this.lastSeen.keys()) {
+      if (!queued.has(ticket)) this.lastSeen.delete(ticket);
+    }
+
     const results = await this.loadResults();
     let resultsChanged = false;
     for (const [ticket, result] of Object.entries(results)) {

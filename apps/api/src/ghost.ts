@@ -53,9 +53,21 @@ export async function recordGhost(
     targetPageId: params.targetPageId,
     steps: params.path,
   };
-  // Ghost paths are only useful while someone replays the same start→target pair;
-  // expire them so KV storage doesn't grow with every finished game.
-  await env.CACHE.put(pathDataKey, JSON.stringify(pathData), { expirationTtl: GHOST_TTL_SECONDS });
+  // Player ghosts are only useful while someone replays the same start→target
+  // pair, so they expire (KV storage would otherwise grow with every finished
+  // game). Curated "official" ghosts are permanent.
+  const visibility = params.visibility ?? "public";
+  try {
+    await env.CACHE.put(
+      pathDataKey,
+      JSON.stringify(pathData),
+      visibility === "official" ? undefined : { expirationTtl: GHOST_TTL_SECONDS },
+    );
+  } catch {
+    // Without its path the row would be useless — skip it rather than fail the
+    // settlement of the match that produced it.
+    return id;
+  }
 
   await env.DB.prepare(
     "INSERT INTO ghost_records (id, source_match_id, wiki_language, start_page_id, target_page_id, ruleset_version, path_data_key, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -68,7 +80,7 @@ export async function recordGhost(
       params.targetPageId,
       params.rulesetVersion,
       pathDataKey,
-      params.visibility ?? "public",
+      visibility,
       now,
     )
     .run();
@@ -83,15 +95,23 @@ export interface GhostQuery {
 }
 
 /** Find a ghost matching start + target + language + ruleset (PRD §3.5). */
-export async function findGhost(env: Env, query: GhostQuery): Promise<Ghost | null> {
+export async function findGhost(
+  env: Env,
+  query: GhostQuery,
+  now = Date.now(),
+): Promise<Ghost | null> {
+  // Skip player ghosts whose KV path has expired (a margin early, so a row is
+  // never chosen just as its data disappears); official ghosts never expire.
+  const oldestLive = now - (GHOST_TTL_SECONDS - 60 * 60) * 1000;
   const row = await env.DB.prepare(
     `SELECT id, path_data_key, visibility
        FROM ghost_records
       WHERE wiki_language = ? AND start_page_id = ? AND target_page_id = ? AND ruleset_version = ?
+        AND (visibility = 'official' OR created_at > ?)
       ORDER BY created_at ASC
       LIMIT 1`,
   )
-    .bind(query.wikiLanguage, query.startPageId, query.targetPageId, query.rulesetVersion)
+    .bind(query.wikiLanguage, query.startPageId, query.targetPageId, query.rulesetVersion, oldestLive)
     .first<{ id: string; path_data_key: string; visibility: string }>();
   if (row === null) return null;
 

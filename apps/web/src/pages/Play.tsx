@@ -143,17 +143,23 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       const pre = getPrefetched(match.wikiLanguage, title);
       if (pre !== null) setArticle(pre);
 
+      // One actionId per click. If the request fails without an answer (dropped
+      // connection, timeout, an HTML error page) the move may or may not have been
+      // recorded, so it is retried with the SAME id: the server applies an action
+      // once and answers a repeat with the current state — never a double step,
+      // and never a client left on a page the server doesn't think it's on.
+      const move = {
+        fromPageId: article.pageId,
+        toTitle: title,
+        language: match.wikiLanguage,
+        actionId: crypto.randomUUID(),
+      };
       let ack: Awaited<ReturnType<PlayDeps["navigate"]>>;
       try {
-        ack = await deps.navigate(match.roomId, {
-          fromPageId: article.pageId,
-          toTitle: title,
-          language: match.wikiLanguage,
-        });
+        ack = await withRetry(() => deps.navigate(match.roomId, move), 4, 500);
       } catch {
-        // Network error / non-JSON error page (e.g. a throttled 429). The server did
-        // not record this move, so undo the optimistic render — otherwise the next
-        // click would send a stale fromPageId and every later move would be rejected.
+        // Still no answer after the retries: most likely offline. Undo the
+        // optimistic render so the board shows the server's last known page.
         if (pre !== null) setArticle(previous);
         setNavigating(false);
         return;

@@ -181,4 +181,58 @@ describe("live match lazy link engine", () => {
       }
     });
   });
+
+  it("never loses an opponent's move made while this move awaited the network", async () => {
+    await seedUser("race-a");
+    await seedUser("race-b");
+    await runInDurableObject(stubFor("race-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setTitlesLoader(async () => ["Slow", "Fast"]);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      // A's destination resolves slowly (as a live Wikipedia lookup would).
+      room.setTitleResolver(async (title) => {
+        if (title === "Slow") await gate;
+        return title === "Slow" ? 2 : 3;
+      });
+      await room.ensurePlayer("race-a", "A");
+      await room.ensurePlayer("race-b", "B");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 9, rulesetVersion: "v1", wikiLanguage: "en" });
+
+      const aPending = room.handleNavigate("race-a", { actionId: "a1", fromPageId: 1, toTitle: "Slow", serverTime: Date.now() });
+      await new Promise((r) => setTimeout(r, 20)); // A is now waiting on the resolver
+      const b = await room.handleNavigate("race-b", { actionId: "b1", fromPageId: 1, toTitle: "Fast", serverTime: Date.now() });
+      expect(b.type).toBe("NAVIGATION_ACK");
+      release();
+      const a = await aPending;
+      expect(a.type).toBe("NAVIGATION_ACK");
+
+      // Both moves survive: A's late write must not restore B's pre-move state.
+      expect((await room.getProgress("race-a"))?.currentPageId).toBe(2);
+      expect((await room.getProgress("race-b"))?.currentPageId).toBe(3);
+      expect((await room.getProgress("race-b"))?.steps).toBe(1);
+    });
+  });
+
+  it("answers a retried action with the current state instead of a second step", async () => {
+    await seedUser("retry-a");
+    await runInDurableObject(stubFor("retry-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setTitlesLoader(async () => ["Next"]);
+      room.setTitleResolver(async () => 2);
+      await room.ensurePlayer("retry-a", "A");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 9, rulesetVersion: "v1", wikiLanguage: "en" });
+      const first = await room.handleNavigate("retry-a", { actionId: "same", fromPageId: 1, toTitle: "Next", serverTime: Date.now() });
+      // The response was "lost"; the client retries the same action from the same page.
+      const again = await room.handleNavigate("retry-a", { actionId: "same", fromPageId: 1, toTitle: "Next", serverTime: Date.now() });
+      expect(first.type).toBe("NAVIGATION_ACK");
+      expect(again.type).toBe("NAVIGATION_ACK");
+      if (again.type === "NAVIGATION_ACK") {
+        expect(again.payload.currentPageId).toBe(2);
+        expect(again.payload.steps).toBe(1);
+      }
+    });
+  });
 });

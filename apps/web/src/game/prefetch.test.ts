@@ -86,4 +86,16 @@ describe("prefetch", () => {
     expect(started[4]).toBe("Hovered");
     _resetPrefetch();
   });
+
+  it("pauses prefetching after the server rate-limits it (429)", async () => {
+    const rec = { calls: 0 };
+    const throttled = (async () => {
+      rec.calls += 1;
+      return { ok: false, status: 429, json: async () => ({}) } as unknown as Response;
+    }) as unknown as typeof fetch;
+    await prefetch("en", "One", throttled);
+    await prefetch("en", "Two", throttled); // paused: not sent
+    expect(rec.calls).toBe(1);
+    _resetPrefetch();
+  });
 });
