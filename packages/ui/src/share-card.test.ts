@@ -31,6 +31,7 @@ const zh: ShareCardLabels = {
   stepsUnit: "步",
   beatPlayers: "步數贏過 {pct}% 的玩家",
   skipped: "中間 {n} 站",
+  hiddenStops: "中間 {n} 站（防雷隱藏）",
   notReached: "未抵達",
 };
 
@@ -156,6 +157,41 @@ describe("renderShareCardSvg", () => {
     expect(textOf(renderShareCardSvg(base, "square"))).toContain("4 more");
   });
 
+  it("hides every stop between the ends when asked (the Daily's spoiler guard)", () => {
+    for (const format of ["square", "story"] as const) {
+      const text = textOf(renderShareCardSvg({ ...base, steps: 12, path: longPath, hideMiddleStops: true }, format));
+      expect(text).toContain("Philosophy");
+      expect(text).toContain("Politics");
+      expect(text).toContain("Hidden stops: 11");
+      expect(text).not.toMatch(/P\d/);
+      expect(text).not.toContain("more");
+    }
+  });
+
+  it("hides the pages visited on an unfinished run too", () => {
+    const text = textOf(
+      renderShareCardSvg(
+        { ...base, steps: 2, reached: false, hideMiddleStops: true, path: ["Philosophy", "Logic", "Ethics"] },
+        "square",
+      ),
+    );
+    expect(text).toContain("Hidden stops: 2");
+    expect(text).toContain("Target · Not reached");
+    expect(text).not.toContain("Logic");
+    expect(text).not.toContain("Ethics");
+  });
+
+  it("has nothing to hide on a one-step run", () => {
+    const text = textOf(
+      renderShareCardSvg({ ...base, steps: 1, hideMiddleStops: true, path: ["Philosophy", "Politics"] }, "square"),
+    );
+    expect(text).not.toContain("Hidden");
+  });
+
+  it("labels the fold as hidden when no path is given", () => {
+    expect(textOf(renderShareCardSvg({ ...base, hideMiddleStops: true }, "square"))).toContain("Hidden stops: 4");
+  });
+
   it("cuts an over-long article title with an ellipsis", () => {
     const long = "List of sovereign states and dependent territories by population density";
     const text = textOf(renderShareCardSvg({ ...base, steps: 2, path: ["Philosophy", long, "Politics"] }, "square"));
@@ -206,6 +242,19 @@ describe("routeStations", () => {
     ]);
     expect(routeStations(["Philosophy"], ends, false, 6)).toEqual([
       { kind: "start", title: "Philosophy" },
+      { kind: "goal", title: "Politics" },
+    ]);
+  });
+
+  it("folds every stop between into one hidden stop with hideMiddle", () => {
+    expect(routeStations(longPath, ends, true, 6, true)).toEqual([
+      { kind: "start", title: "Philosophy" },
+      { kind: "skip", count: 11, hidden: true },
+      { kind: "end", title: "Politics" },
+    ]);
+    expect(routeStations(["Philosophy", "Logic"], ends, false, 6, true)).toEqual([
+      { kind: "start", title: "Philosophy" },
+      { kind: "skip", count: 1, hidden: true },
       { kind: "goal", title: "Politics" },
     ]);
   });

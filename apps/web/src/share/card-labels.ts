@@ -10,6 +10,7 @@ export function cardLabels(t: (key: string) => string): ShareCardLabels {
     stepsUnit: t("card.stepsUnit"),
     beatPlayers: t("card.beatPlayers"),
     skipped: t("card.skipped"),
+    hiddenStops: t("card.hiddenStops"),
     notReached: t("card.notReached"),
   };
 }

@@ -13,6 +13,7 @@ import {
   startMatch as apiStartMatch,
 } from "../api/client";
 import { type GhostStep, createGhostReplay } from "../game/ghost";
+import { getPrefetched, prefetch } from "../game/prefetch";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
@@ -126,6 +127,11 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     async (title: string, displayTitle: string) => {
       if (match === null || article === null || navigating) return;
       setNavigating(true);
+      // Optimistic render: if we prefetched this link, show it immediately while
+      // the server confirms the move — the click feels instant.
+      const previous = article;
+      const pre = getPrefetched(match.wikiLanguage, title);
+      if (pre !== null) setArticle(pre);
       try {
         const ack = await deps.navigate(match.roomId, {
           fromPageId: article.pageId,
@@ -133,6 +139,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           language: match.wikiLanguage,
         });
         if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
+          if (pre !== null) setArticle(previous); // move rejected — undo optimistic render
           return; // illegal/blocked move — Reader already gates, so this is rare
         }
         setSteps(ack.payload.steps ?? steps);
@@ -162,14 +169,26 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           }
           return;
         }
-        // Use the article bundled with the ACK when present (one fewer round-trip).
-        const next = ack.article ?? (await deps.getArticle(match.wikiLanguage, current));
+        // Prefer the prefetched article (already shown), else the ACK's bundled
+        // one, else fetch. One fewer round-trip when prefetched or bundled.
+        const next =
+          pre !== null && pre.pageId === current
+            ? pre
+            : (ack.article ?? (await deps.getArticle(match.wikiLanguage, current)));
         setArticle(next);
       } finally {
         setNavigating(false);
       }
     },
     [match, article, steps, deps, navigating],
+  );
+
+  const onPrefetch = useCallback(
+    (title: string) => {
+      const lang = match?.wikiLanguage;
+      if (lang !== undefined) prefetch(lang, title);
+    },
+    [match],
   );
 
   const onGiveUp = useCallback(() => {
@@ -208,6 +227,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       reached: false,
+      // Everyone races the same Daily route: the card must not give it away.
+      hideMiddleStops: mode === "daily",
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -246,6 +267,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       title: t(`titles.${stepTitleTier(steps)}`),
+      // Everyone races the same Daily route: the card must not give it away.
+      hideMiddleStops: mode === "daily",
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -292,6 +315,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           loading={navigating}
           ghost={ghost !== null ? { stepIndex: ghostStep, bestSteps: ghost.steps } : null}
           onGiveUp={onGiveUp}
+          onPrefetch={onPrefetch}
         />
       )}
     </div>

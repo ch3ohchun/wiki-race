@@ -31,6 +31,8 @@ export interface ShareCardLabels {
   beatPlayers: string;
   /** `{n}` is replaced by how many stops were folded away. */
   skipped: string;
+  /** `{n}` is replaced by how many stops are hidden (see `hideMiddleStops`). */
+  hiddenStops: string;
   notReached: string;
 }
 
@@ -42,6 +44,7 @@ export const DEFAULT_CARD_LABELS: ShareCardLabels = {
   stepsUnit: "steps",
   beatPlayers: "Beat {pct}% of players",
   skipped: "{n} more",
+  hiddenStops: "Hidden stops: {n}",
   notReached: "Not reached",
 };
 
@@ -64,6 +67,12 @@ export interface ShareCardData {
   title?: string;
   /** false → the player stopped before the target (gave up / lost a race). Default true. */
   reached?: boolean;
+  /**
+   * Show only the start and the target, folding every stop between into one
+   * hidden stop. For the Daily, where everyone races the same route and the
+   * card must not give the day's answer away.
+   */
+  hideMiddleStops?: boolean;
   labels?: Partial<ShareCardLabels>;
   /** UI locale (e.g. "zh-CN"), used to prefer Simplified or Traditional CJK fonts. */
   locale?: string;
@@ -111,7 +120,7 @@ export function formatElapsed(ms: number): string {
 export type RouteStation =
   | { kind: "start"; title: string }
   | { kind: "step"; step: number; title: string }
-  | { kind: "skip"; count: number }
+  | { kind: "skip"; count: number; hidden?: true }
   | { kind: "end"; title: string }
   | { kind: "goal"; title: string };
 
@@ -121,12 +130,14 @@ export type RouteStation =
  * `maxMiddle` stops sit between them, the first and last few stay and the rest
  * fold into one "skip" stop. When the target was not reached, the last page
  * visited stays on the line and the target is drawn as an unreached goal.
+ * With `hideMiddle`, every stop between folds into one hidden stop.
  */
 export function routeStations(
   path: readonly string[],
   ends: { start: string; target: string },
   reached: boolean,
   maxMiddle: number,
+  hideMiddle = false,
 ): RouteStation[] {
   const visited = path
     .slice(1)
@@ -135,7 +146,9 @@ export function routeStations(
   const middle = reached ? visited.slice(0, -1) : visited;
   const cap = Math.max(3, Math.floor(maxMiddle));
   let shown = middle;
-  if (middle.length > cap) {
+  if (hideMiddle) {
+    shown = middle.length > 0 ? [{ kind: "skip", count: middle.length, hidden: true }] : [];
+  } else if (middle.length > cap) {
     const head = Math.ceil((cap - 1) / 2);
     const tail = cap - 1 - head;
     shown = [
@@ -529,13 +542,17 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
   const ends = { start: data.startTitle, target: data.targetTitle };
   let stations: RouteStation[];
   if (data.path !== undefined && data.path.length > 0) {
-    stations = routeStations(data.path, ends, reached, maxMiddle);
+    stations = routeStations(data.path, ends, reached, maxMiddle, data.hideMiddleStops === true);
   } else {
     // No path given: fold every step between the ends.
-    const hidden = reached ? steps - 1 : steps;
+    const between = reached ? steps - 1 : steps;
+    const fold: RouteStation =
+      data.hideMiddleStops === true
+        ? { kind: "skip", count: between, hidden: true }
+        : { kind: "skip", count: between };
     stations = [
       { kind: "start", title: ends.start },
-      ...(hidden > 0 ? [{ kind: "skip", count: hidden } as const] : []),
+      ...(between > 0 ? [fold] : []),
       reached ? { kind: "end", title: ends.target } : { kind: "goal", title: ends.target },
     ];
   }
@@ -592,7 +609,7 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
       for (const dy of [-12, 0, 12]) {
         out.push(`<circle cx="${railX}" cy="${r(p.center + dy)}" r="4" fill="${C.ink}"/>`);
       }
-      const label = L.skipped.replace("{n}", String(s.count));
+      const label = (s.hidden === true ? L.hiddenStops : L.skipped).replace("{n}", String(s.count));
       out.push(
         textEl(escapeXml(truncateToWidth(label, 26, routeRight - stopTextX)), {
           x: stopTextX,

@@ -49,6 +49,21 @@ function reader() {
   return within(screen.getByTestId("reader-article"));
 }
 
+/** The share card's SVG source, from the result screen's preview image. */
+function cardSvg(): string {
+  const src = screen.getByAltText("share card").getAttribute("src") ?? "";
+  return decodeURIComponent(src.split(",").slice(1).join(","));
+}
+
+/** Play Start → Mid → Politics to the finish screen. */
+async function playToFinish() {
+  await screen.findByRole("heading", { name: "Start" });
+  fireEvent.click(reader().getByText("Mid"));
+  await screen.findByRole("heading", { name: "Mid" });
+  fireEvent.click(reader().getByText("Politics"));
+  await screen.findByText("You reached the target!");
+}
+
 describe("Play (live single-player loop)", () => {
   it("starts a match, renders the article, walks to the target, and finishes", async () => {
     const deps = makeDeps();
@@ -77,6 +92,25 @@ describe("Play (live single-player loop)", () => {
     expect(path).toHaveTextContent("Start");
     expect(path).toHaveTextContent("Mid");
     expect(path).toHaveTextContent("Politics");
+    // A solo card draws the stops between.
+    expect(cardSvg()).toContain(">Mid</text>");
+  });
+
+  it("keeps the Daily's route off the share card, but not off your own result screen", async () => {
+    const deps = makeDeps();
+    render(
+      <MemoryRouter>
+        <Play mode="daily" deps={deps} />
+      </MemoryRouter>,
+    );
+    await playToFinish();
+
+    expect(screen.getByTestId("result-path")).toHaveTextContent("Mid");
+    const svg = cardSvg();
+    expect(svg).not.toContain("Mid<");
+    expect(svg).toContain("Hidden stops: 1");
+    expect(svg).toContain(">Start</text>");
+    expect(svg).toContain(">Politics</text>");
   });
 
   it("shows a ghost of your past-best run on the same route", async () => {

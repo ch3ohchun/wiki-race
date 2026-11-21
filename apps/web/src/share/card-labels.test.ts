@@ -30,6 +30,7 @@ describe("cardLabels", () => {
       // i18next must not consume the card's own single-brace placeholders.
       expect(labels.beatPlayers).toContain("{pct}");
       expect(labels.skipped).toContain("{n}");
+      expect(labels.hiddenStops).toContain("{n}");
     }
   });
 
