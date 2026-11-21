@@ -16,7 +16,8 @@ import { type GhostStep, createGhostReplay } from "../game/ghost";
 import { Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
-import { type BestRecord, getPlayerName, updateBest } from "../lib/player";
+import { type BestRecord, getChosenName, updateBest } from "../lib/player";
+import { cardLabels } from "../share/card-labels";
 import { ResultScreen } from "./ResultScreen";
 
 export interface PlayDeps {
@@ -38,7 +39,7 @@ const defaultDeps: PlayDeps = {
 type Phase = "loading" | "playing" | "finished" | "gaveup" | "error";
 
 export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: PlayDeps }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   // The Wikipedia content language (?wiki=en|zh), independent of the UI locale.
   const wikiLanguage = searchParams.get("wiki") ?? "en";
@@ -197,15 +198,18 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   if (phase === "gaveup") {
     const shareData: ShareCardData = {
       brand: "WikiRace",
-      challengeNumber: mode,
+      challengeNumber: t(`modes.${mode}.title`),
       startTitle: match?.startTitle ?? finalPath[0] ?? "",
       targetTitle,
-      nickname: getPlayerName(),
+      nickname: getChosenName(),
       steps,
       elapsedMs,
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
+      reached: false,
+      labels: cardLabels(t),
+      locale: i18n.language,
     };
     return (
       <ResultScreen
@@ -232,16 +236,18 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   if (phase === "finished") {
     const shareData: ShareCardData = {
       brand: "WikiRace",
-      challengeNumber: mode,
+      challengeNumber: t(`modes.${mode}.title`),
       startTitle: match?.startTitle ?? finalPath[0] ?? "",
       targetTitle,
-      nickname: getPlayerName(),
+      nickname: getChosenName(),
       steps,
       elapsedMs,
       percentile,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       title: t(`titles.${stepTitleTier(steps)}`),
+      labels: cardLabels(t),
+      locale: i18n.language,
     };
     return (
       <ResultScreen

@@ -2,7 +2,8 @@ import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
-import { getPlayerName } from "../lib/player";
+import { getChosenName } from "../lib/player";
+import { cardLabels } from "../share/card-labels";
 import { ResultScreen } from "./ResultScreen";
 import {
   getArticle as apiGetArticle,
@@ -45,7 +46,7 @@ type Phase = "searching" | "timeout" | "playing" | "finished" | "error";
 const POLL_INTERVAL_MS = 1500;
 
 export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   const wikiLanguage = searchParams.get("wiki") ?? "en";
 
@@ -58,6 +59,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const [result, setResult] = useState<string>("draw");
   const [navigating, setNavigating] = useState(false);
   const [finalPath, setFinalPath] = useState<string[]>([]);
+  // Whether *you* got to the target (the race can end on your opponent's finish).
+  const [reachedTarget, setReachedTarget] = useState(false);
   const path = useRef<string[]>([]);
   const targetTitleRef = useRef("");
   const pendingDisplay = useRef("");
@@ -124,6 +127,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           path.current = [...path.current, pendingDisplay.current || targetTitleRef.current];
           if (current === target.current) {
             setFinalPath([...path.current]);
+            setReachedTarget(true);
             setNavigating(false);
             return; // reached target; await MATCH_FINISHED
           }
@@ -144,6 +148,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           const results = (frame.payload.results as Array<{ playerId: string; result: string }>) ?? [];
           const mine = results.find((r) => r.playerId === myPlayerId.current);
           setResult(mine?.result ?? "draw");
+          // If the race ended before you reached the target, keep the path you did walk.
+          setFinalPath((prev) => (prev.length > 0 ? prev : [...path.current]));
           setPhase("finished");
           ws.current?.close();
           break;
@@ -251,16 +257,20 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
     const label = result === "win" ? t("quick.win") : result === "lose" ? t("quick.lose") : t("quick.draw");
     const shareData: ShareCardData = {
       brand: "WikiRace",
-      challengeNumber: "quick",
+      challengeNumber: t("modes.quick.title"),
       startTitle: finalPath[0] ?? "",
       targetTitle,
-      nickname: getPlayerName(),
+      nickname: getChosenName(),
       steps: mySteps,
       elapsedMs,
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
-      title: t(`titles.${stepTitleTier(mySteps)}`),
+      // A title is earned by reaching the target, not by the step count alone.
+      ...(reachedTarget ? { title: t(`titles.${stepTitleTier(mySteps)}`) } : {}),
+      reached: reachedTarget,
+      labels: cardLabels(t),
+      locale: i18n.language,
     };
     return (
       <ResultScreen

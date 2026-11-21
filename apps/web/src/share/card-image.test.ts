@@ -95,7 +95,7 @@ describe("shareResultCard", () => {
 
     expect(result).toBe("shared");
     expect(rasterize).toHaveBeenCalledWith(
-      expect.stringContaining("WikiRace"),
+      expect.stringContaining("WIKIRACE"),
       CARD_DIMENSIONS.story.width,
       CARD_DIMENSIONS.story.height,
     );

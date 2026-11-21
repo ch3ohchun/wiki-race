@@ -76,6 +76,18 @@ export const resources = {
         ghostAhead: "You're ahead",
         ghostBehind: "Catch up!",
       },
+      // Words printed on the share card. Placeholders use single braces ({pct}, {n}):
+      // the card fills them in, not i18next.
+      card: {
+        start: "Start",
+        target: "Target",
+        time: "Time",
+        stepUnit: "step",
+        stepsUnit: "steps",
+        beatPlayers: "Beat {pct}% of players by steps",
+        skipped: "{n} more stops",
+        notReached: "Not reached",
+      },
       attribution: { prefix: "Content from Wikipedia:" },
       disclaimer:
         "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text and images are from Wikipedia, licensed under CC BY-SA 4.0.",
@@ -145,6 +157,16 @@ export const resources = {
         ghostAhead: "你領先了",
         ghostBehind: "加油追上！",
       },
+      card: {
+        start: "起點",
+        target: "終點",
+        time: "時間",
+        stepUnit: "步",
+        stepsUnit: "步",
+        beatPlayers: "步數贏過 {pct}% 的玩家",
+        skipped: "中間 {n} 站",
+        notReached: "未抵達",
+      },
       attribution: { prefix: "內容取自維基百科：" },
       disclaimer:
         "WikiRace 是非官方的愛好者專案，與維基媒體基金會無關聯，亦未獲其背書。文章文字與圖片取自維基百科，採 CC BY-SA 4.0 授權。",
@@ -212,6 +234,16 @@ export const resources = {
         ghost: "你的最佳",
         ghostAhead: "你领先了",
         ghostBehind: "加油追上！",
+      },
+      card: {
+        start: "起点",
+        target: "终点",
+        time: "时间",
+        stepUnit: "步",
+        stepsUnit: "步",
+        beatPlayers: "步数赢过 {pct}% 的玩家",
+        skipped: "中间 {n} 站",
+        notReached: "未抵达",
       },
       attribution: { prefix: "内容取自维基百科：" },
       disclaimer:

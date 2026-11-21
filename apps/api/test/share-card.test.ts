@@ -27,22 +27,24 @@ describe("share card rendering", () => {
       const { width, height } = CARD_DIMENSIONS[format];
       expect(svg).toContain(`width="${width}"`);
       expect(svg).toContain(`height="${height}"`);
-      expect(svg).toContain("WikiRace");
+      expect(svg).toContain("WIKIRACE");
       expect(svg).toContain("Daily 2026-11-21");
       expect(svg).toContain("Philosophy");
       expect(svg).toContain("Science");
       expect(svg).toContain("Alice");
-      expect(svg).toContain("4 steps");
+      expect(svg).toContain(">4</text>");
+      expect(svg).toContain(">steps</text>");
       expect(svg).toContain("01:05"); // 65s
-      expect(svg).toContain("Beat 10% of players");
-      expect(svg).toContain("https://wikirace.app/c/2026-11-21");
+      expect(svg).toContain("Beat");
+      expect(svg).toContain("10%");
+      expect(svg).toContain("wikirace.app/c/2026-11-21");
     }
   });
 
   it("hides the nickname when null", () => {
     const svg = renderShareCardSvg({ ...data, nickname: null }, "square");
-    expect(svg).toContain("Anonymous");
     expect(svg).not.toContain("Alice");
+    expect(svg).not.toContain("Anonymous");
   });
 
   it("omits percentile when there is insufficient data", () => {

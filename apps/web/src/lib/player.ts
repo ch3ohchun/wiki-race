@@ -12,6 +12,12 @@ export function getPlayerName(): string {
   }
 }
 
+/** The name the player chose, or null if they never set one (the share card then shows no name). */
+export function getChosenName(): string | null {
+  const name = getPlayerName();
+  return name === DEFAULT_NAME ? null : name;
+}
+
 export function setPlayerName(name: string): void {
   try {
     localStorage.setItem(KEY, name.trim() === "" ? DEFAULT_NAME : name.trim());
