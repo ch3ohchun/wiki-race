@@ -96,6 +96,16 @@ describe("title → page id resolution", () => {
     expect(await client.getArticleLinkIds(100)).toEqual([200, 300]); // Philosophy → Science, Logic
   });
 
+  it("chunks title resolution into ≤50-title Action API requests", async () => {
+    // Real articles can have hundreds of links; the Action API caps at 50/query.
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "en", fetch });
+    const titles = Array.from({ length: 120 }, (_, i) => `T${i}`);
+    await client.resolveTitles(titles);
+    const apiCalls = calls.filter((c) => c.url.includes("/w/api.php?") && c.url.includes("titles="));
+    expect(apiCalls.length).toBe(3); // ceil(120 / 50)
+  });
+
   it("fetchRawById resolves the id→title via the Action API, then fetches by title", async () => {
     // Wikipedia's REST API has no by-id HTML endpoint, so a by-id fetch must go
     // through a pageids resolution first (regression guard for the prod bug).

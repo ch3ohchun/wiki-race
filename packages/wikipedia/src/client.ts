@@ -60,6 +60,17 @@ export interface WikipediaClientOptions {
 
 export class WikipediaError extends Error {}
 
+/** MediaWiki Action API caps titles/pageids at 50 per query. */
+const MAX_TITLES_PER_QUERY = 50;
+
+function chunked<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
 export function cacheKeyFor(language: string, pageId: number, revisionId: number): string {
   return `${language}:${pageId}:${revisionId}`;
 }
@@ -101,21 +112,21 @@ export class WikipediaClient {
     return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&pageids=${ids.join("|")}`;
   }
 
-  /** Batch-resolve page ids → titles (MediaWiki Action API). */
+  /** Batch-resolve page ids → titles (MediaWiki Action API, chunked at 50). */
   async resolvePageIds(ids: number[]): Promise<Map<number, string>> {
     const map = new Map<number, string>();
-    if (ids.length === 0) return map;
-
-    const response = await this.options.fetch(this.resolveIdsUrl(ids), this.requestInit());
-    if (!response.ok) {
-      throw new WikipediaError(`Page id resolution failed (${response.status})`);
-    }
-    const data = (await response.json()) as {
-      query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
-    };
-    for (const page of data.query?.pages ?? []) {
-      if (page.pageid !== undefined && page.missing !== true) {
-        map.set(page.pageid, normalizeTitle(page.title));
+    for (const chunk of chunked(ids, MAX_TITLES_PER_QUERY)) {
+      const response = await this.options.fetch(this.resolveIdsUrl(chunk), this.requestInit());
+      if (!response.ok) {
+        throw new WikipediaError(`Page id resolution failed (${response.status})`);
+      }
+      const data = (await response.json()) as {
+        query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
+      };
+      for (const page of data.query?.pages ?? []) {
+        if (page.pageid !== undefined && page.missing !== true) {
+          map.set(page.pageid, normalizeTitle(page.title));
+        }
       }
     }
     return map;
@@ -187,21 +198,24 @@ export class WikipediaClient {
     return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&titles=${encodeURIComponent(joined)}`;
   }
 
-  /** Batch-resolve article titles to page ids (MediaWiki Action API). */
+  /**
+   * Batch-resolve article titles → page ids (MediaWiki Action API). The API caps
+   * a query at 50 titles, so large link lists are chunked across requests.
+   */
   async resolveTitles(titles: string[]): Promise<Map<string, number>> {
     const map = new Map<string, number>();
-    if (titles.length === 0) return map;
-
-    const response = await this.options.fetch(this.resolveUrl(titles), this.requestInit());
-    if (!response.ok) {
-      throw new WikipediaError(`Title resolution failed (${response.status})`);
-    }
-    const data = (await response.json()) as {
-      query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
-    };
-    for (const page of data.query?.pages ?? []) {
-      if (page.pageid !== undefined && page.missing !== true) {
-        map.set(normalizeTitle(page.title), page.pageid);
+    for (const chunk of chunked(titles, MAX_TITLES_PER_QUERY)) {
+      const response = await this.options.fetch(this.resolveUrl(chunk), this.requestInit());
+      if (!response.ok) {
+        throw new WikipediaError(`Title resolution failed (${response.status})`);
+      }
+      const data = (await response.json()) as {
+        query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
+      };
+      for (const page of data.query?.pages ?? []) {
+        if (page.pageid !== undefined && page.missing !== true) {
+          map.set(normalizeTitle(page.title), page.pageid);
+        }
       }
     }
     return map;
