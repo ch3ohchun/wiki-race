@@ -8,6 +8,8 @@ export function cardLabels(t: (key: string) => string): ShareCardLabels {
     time: t("card.time"),
     stepUnit: t("card.stepUnit"),
     stepsUnit: t("card.stepsUnit"),
+    stepsUnitFew: t("card.stepsUnitFew"),
+    stepsUnitMany: t("card.stepsUnitMany"),
     beatPlayers: t("card.beatPlayers"),
     skipped: t("card.skipped"),
     hiddenStops: t("card.hiddenStops"),

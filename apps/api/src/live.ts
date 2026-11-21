@@ -1,12 +1,13 @@
 import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
 import { retryingFetch } from "./article-proxy";
-import { type ChallengeDefinition, publishDailyChallenge } from "./challenges";
-import { DAILY_CONCEPTS, dateSeededIndices } from "./content";
+import { type ChallengeDefinition, type ClientFactory, publishDailyChallenge } from "./challenges";
+import { DAILY_CONCEPTS, dailyConceptTitle, dateSeededIndices } from "./content";
+import { GENERATED_LANGUAGES } from "./content-langs";
 import { type DailyChallenge, getDailyChallenge } from "./daily";
 import type { Env } from "./env";
 
 /** Wikipedia languages the Daily challenge is published for (parallel pools). */
-export const SUPPORTED_DAILY_LANGUAGES = ["en", "zh-tw", "zh-cn"];
+export const SUPPORTED_DAILY_LANGUAGES: readonly string[] = ["en", "zh-tw", "zh-cn", ...GENERATED_LANGUAGES];
 export const LIVE_RULESET_VERSION = "v1";
 
 /**
@@ -44,43 +45,62 @@ export async function resolvePair(
  * date-seeded content pool — same concept slots across languages), then return
  * the localization for `language`. Publishing is idempotent per date and a
  * language whose articles fail validation is disabled (→ returns null).
+ *
+ * Only the requested language is resolved and published; the others join the
+ * same date's challenge as their own players arrive. So one request talks to
+ * one Wikipedia edition, not all thirteen.
  */
 export async function ensureDailyChallenge(
   env: Env,
   date: string,
   language: string,
+  makeClient: ClientFactory = makeLiveClient,
 ): Promise<DailyChallenge | null> {
-  const existing = await getDailyChallenge(env, date, language);
+  const lang = language.toLowerCase();
+  const existing = await getDailyChallenge(env, date, lang);
   if (existing !== null) return existing;
+  if (!SUPPORTED_DAILY_LANGUAGES.includes(lang)) return null;
 
-  // The daily publishes the SAME concept across languages, so it draws from the
-  // aligned (en, zh) concept list — not the big per-language random pools.
+  // Every language plays the SAME two concepts on a date, drawn from the aligned
+  // concept list — not the big per-language random pools.
   const [i, j] = dateSeededIndices(DAILY_CONCEPTS.length, date);
   const startConcept = DAILY_CONCEPTS[i]!;
   const targetConcept = DAILY_CONCEPTS[j]!;
+  const startTitle = dailyConceptTitle(startConcept, lang);
+  const targetTitle = dailyConceptTitle(targetConcept, lang);
+  if (startTitle === null || targetTitle === null) return null; // no equivalent article today
 
-  const localizations = [];
-  for (const lang of SUPPORTED_DAILY_LANGUAGES) {
-    const isZh = lang.toLowerCase().startsWith("zh");
-    const startTitle = isZh ? startConcept.zh : startConcept.en;
-    const targetTitle = isZh ? targetConcept.zh : targetConcept.en;
-    const pair = await resolvePair(makeLiveClient(lang), startTitle, targetTitle);
-    if (pair === null) continue;
-    localizations.push({
-      wikiLanguage: lang,
-      startPageId: pair.startPageId,
-      targetPageId: pair.targetPageId,
-      rulesetVersion: LIVE_RULESET_VERSION,
-    });
-  }
-  if (localizations.length === 0) return null;
+  // Already published for this language but disabled: don't re-validate per request.
+  if (await hasLocalization(env, date, lang)) return null;
+
+  const pair = await resolvePair(makeClient(lang), startTitle, targetTitle);
+  if (pair === null) return null;
 
   const definition: ChallengeDefinition = {
     challengeDate: date,
     startConceptId: startConcept.en,
     targetConceptId: targetConcept.en,
-    localizations,
+    localizations: [{ wikiLanguage: lang, ...pair, rulesetVersion: LIVE_RULESET_VERSION }],
   };
-  await publishDailyChallenge(env, definition, makeLiveClient);
-  return getDailyChallenge(env, date, language);
+  try {
+    await publishDailyChallenge(env, definition, makeClient);
+  } catch {
+    // A concurrent first request for this date (or language) won the insert.
+    // Publishing again only adds whatever is still missing.
+    await publishDailyChallenge(env, definition, makeClient).catch(() => undefined);
+  }
+  return getDailyChallenge(env, date, lang);
+}
+
+/** Whether `language` has a stored localization (active or disabled) for the date. */
+async function hasLocalization(env: Env, date: string, language: string): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT 1 AS found
+       FROM challenges c
+       JOIN challenge_localizations cl ON cl.challenge_id = c.id
+      WHERE c.challenge_date = ? AND cl.wiki_language = ?`,
+  )
+    .bind(date, language)
+    .first<{ found: number }>();
+  return row !== null;
 }

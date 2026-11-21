@@ -25,8 +25,15 @@ export interface ShareCardLabels {
   start: string;
   target: string;
   time: string;
+  /**
+   * The steps unit, by the locale's plural rule (Intl.PluralRules): `stepUnit`
+   * for "one", `stepsUnitFew` / `stepsUnitMany` for languages with those forms
+   * (Russian: шага / шагов), `stepsUnit` otherwise.
+   */
   stepUnit: string;
   stepsUnit: string;
+  stepsUnitFew: string;
+  stepsUnitMany: string;
   /** `{pct}` is replaced by the percentile. */
   beatPlayers: string;
   /** `{n}` is replaced by how many stops were folded away. */
@@ -42,6 +49,8 @@ export const DEFAULT_CARD_LABELS: ShareCardLabels = {
   time: "Time",
   stepUnit: "step",
   stepsUnit: "steps",
+  stepsUnitFew: "steps",
+  stepsUnitMany: "steps",
   beatPlayers: "Beat {pct}% of players",
   skipped: "{n} more",
   hiddenStops: "Hidden stops: {n}",
@@ -188,7 +197,7 @@ function charEm(ch: string, bold: boolean): number {
   const code = ch.codePointAt(0) ?? 0;
   if (isWide(code)) return 1;
   let em: number;
-  if (ch === " ") em = 0.28;
+  if (ch === " " || ch === "\u00a0" || ch === "\u202f") em = 0.28;
   else if (/[0-9]/.test(ch)) em = 0.56;
   else if (/[MW]/.test(ch)) em = 0.9;
   else if (/[IJ]/.test(ch)) em = 0.32;
@@ -249,9 +258,10 @@ function splitWide(word: string): string[] {
 }
 
 /**
- * Break `text` into lines no wider than `maxWidth`, at spaces first; a word
- * wider than a line also breaks between its CJK characters. Past `maxLines`,
- * the last line is cut with an ellipsis and `truncated` is set.
+ * Break `text` into lines no wider than `maxWidth`, at spaces first (never at a
+ * no-break space, as in French "82 %"); a word wider than a line also breaks
+ * between its CJK characters. Past `maxLines`, the last line is cut with an
+ * ellipsis and `truncated` is set.
  */
 export function wrapText(
   text: string,
@@ -262,7 +272,7 @@ export function wrapText(
 ): { lines: string[]; truncated: boolean } {
   const tokens: { text: string; spaced: boolean }[] = [];
   text
-    .split(/\s+/)
+    .split(/[ \t\r\n]+/)
     .filter((word) => word !== "")
     .forEach((word, wi) => {
       const pieces = estimateTextWidth(word, size, style) <= maxWidth ? [word] : splitWide(word);
@@ -340,14 +350,38 @@ const C = {
 const LATIN_SANS = "'Helvetica Neue', Helvetica, Arial";
 const CJK_TRADITIONAL = "'PingFang TC', 'Noto Sans CJK TC', 'Noto Sans TC', 'Microsoft JhengHei', 'Heiti TC'";
 const CJK_SIMPLIFIED = "'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei', 'Heiti SC'";
+const CJK_JAPANESE =
+  "'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans CJK JP', 'Noto Sans JP', 'Yu Gothic', Meiryo";
+const CJK_KOREAN = "'Apple SD Gothic Neo', 'Noto Sans CJK KR', 'Noto Sans KR', 'Malgun Gothic'";
 const SERIF = "'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
 
+/**
+ * Latin text first, then the CJK faces with the locale's own first: Han
+ * characters take different shapes in Japanese, Korean, Traditional and
+ * Simplified Chinese fonts.
+ */
 function sansStack(locale: string | undefined): string {
-  const simplified = locale !== undefined && /^zh[-_](cn|sg|hans)/i.test(locale);
-  const cjk = simplified
-    ? `${CJK_SIMPLIFIED}, ${CJK_TRADITIONAL}`
-    : `${CJK_TRADITIONAL}, ${CJK_SIMPLIFIED}`;
-  return `${LATIN_SANS}, ${cjk}, sans-serif`;
+  const l = (locale ?? "").toLowerCase();
+  let cjk: string[];
+  if (l.startsWith("ja")) cjk = [CJK_JAPANESE, CJK_TRADITIONAL, CJK_SIMPLIFIED, CJK_KOREAN];
+  else if (l.startsWith("ko")) cjk = [CJK_KOREAN, CJK_TRADITIONAL, CJK_SIMPLIFIED, CJK_JAPANESE];
+  else if (/^zh[-_](cn|sg|hans)/.test(l)) cjk = [CJK_SIMPLIFIED, CJK_TRADITIONAL, CJK_JAPANESE, CJK_KOREAN];
+  else cjk = [CJK_TRADITIONAL, CJK_SIMPLIFIED, CJK_JAPANESE, CJK_KOREAN];
+  return `${LATIN_SANS}, ${cjk.join(", ")}, sans-serif`;
+}
+
+/** The steps unit for `steps` under the locale's plural rule. */
+function stepsUnitFor(labels: ShareCardLabels, steps: number, locale: string | undefined): string {
+  let rule: string;
+  try {
+    rule = new Intl.PluralRules(locale !== undefined && locale !== "" ? locale : "en").select(steps);
+  } catch {
+    rule = steps === 1 ? "one" : "other"; // unknown locale tag
+  }
+  if (rule === "one") return labels.stepUnit;
+  if (rule === "few") return labels.stepsUnitFew;
+  if (rule === "many") return labels.stepsUnitMany;
+  return labels.stepsUnit;
 }
 
 /** Round for compact SVG output. */
@@ -418,10 +452,12 @@ function badge(x: number, y: number, size: number, tier: number | null): string 
   return `<g transform="translate(${r(x)} ${r(y)}) scale(${Math.round((size / 260) * 10000) / 10000})">${parts.join("")}</g>`;
 }
 
-/** One line with the first occurrence of `bold` set in bold ink. */
-function emphasize(line: string, bold: string): string {
-  const at = bold === "" ? -1 : line.indexOf(bold);
-  if (at < 0) return escapeXml(line);
+/** One line with the percentage ("82%", or "82 %" with a no-break space) set in bold ink. */
+function emphasizePercent(line: string, pct: number | null): string {
+  const match = pct === null ? null : new RegExp(`${pct}[\\u00a0\\u202f ]?%`).exec(line);
+  if (match === null) return escapeXml(line);
+  const at = match.index;
+  const bold = match[0];
   return `${escapeXml(line.slice(0, at))}<tspan font-weight="700" fill="${C.ink}">${escapeXml(bold)}</tspan>${escapeXml(line.slice(at + bold.length))}`;
 }
 
@@ -671,18 +707,21 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
     );
   }
 
-  // Stats: steps, time, percentile — centered beside the route.
-  const unit = steps === 1 ? L.stepUnit : L.stepsUnit;
+  // Stats: steps, time, percentile — centered beside the route. The unit sits
+  // beside the number, or under it when a long unit ("Schritte") would shrink
+  // the number too far.
+  const unit = truncateToWidth(stepsUnitFor(L, steps, data.locale), 40, statsW, { bold: true });
   const digits = String(steps);
+  const digitsEm = estimateTextWidth(digits, 1, { bold: true });
   const unitW = estimateTextWidth(unit, 40, { bold: true });
-  const numberSize = Math.min(
-    200,
-    Math.max(64, Math.floor((statsW - 14 - unitW) / estimateTextWidth(digits, 1, { bold: true }))),
-  );
+  const besideSize = Math.floor((statsW - 14 - unitW) / digitsEm);
+  const unitBelow = besideSize < 150;
+  const numberSize = Math.min(200, Math.max(64, unitBelow ? Math.floor(statsW / digitsEm) : besideSize));
   const numberH = numberSize * 0.72;
+  const unitH = unitBelow ? 52 : 0;
   const pctText = data.percentile === null ? null : L.beatPlayers.replace("{pct}", String(data.percentile));
   const pctLines = pctText === null ? [] : wrapText(pctText, 28, statsW, 3).lines;
-  const statsH = numberH + 30 + 30 + 6 + 52 + (pctLines.length > 0 ? 24 + pctLines.length * 38 : 0);
+  const statsH = numberH + unitH + 30 + 30 + 6 + 52 + (pctLines.length > 0 ? 24 + pctLines.length * 38 : 0);
   const statsTop = regionTop + (regionH - statsH) / 2;
 
   out.push(
@@ -692,18 +731,24 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
   const numberW = estimateTextWidth(digits, numberSize, { bold: true });
   out.push(
     textEl(digits, { x: statsX, y: numberBaseline, size: numberSize, fill: C.gold, serif: true, weight: 700 }),
-    textEl(escapeXml(unit), { x: statsX + numberW + 14, y: numberBaseline, size: 40, fill: C.ink, weight: 700 }),
+    unitBelow
+      ? textEl(escapeXml(unit), { x: statsX, y: numberBaseline + 48, size: 40, fill: C.ink, weight: 700 })
+      : textEl(escapeXml(unit), { x: statsX + numberW + 14, y: numberBaseline, size: 40, fill: C.ink, weight: 700 }),
   );
-  const timeTop = numberBaseline + 30;
+  const timeTop = numberBaseline + unitH + 30;
   out.push(
     textEl(escapeXml(L.time), { x: statsX, y: baseline(timeTop + 15, 24), size: 24, fill: C.brown }),
     textEl(formatElapsed(data.elapsedMs), { x: statsX, y: timeTop + 30 + 6 + 52, size: 72, fill: C.ink, serif: true }),
   );
   const pctTop = timeTop + 30 + 6 + 52 + 24;
-  const pctBold = data.percentile === null ? "" : `${data.percentile}%`;
   pctLines.forEach((line, i) => {
     out.push(
-      textEl(emphasize(line, pctBold), { x: statsX, y: baseline(pctTop + 38 * (i + 0.5), 28), size: 28, fill: C.inkSoft }),
+      textEl(emphasizePercent(line, data.percentile), {
+        x: statsX,
+        y: baseline(pctTop + 38 * (i + 0.5), 28),
+        size: 28,
+        fill: C.inkSoft,
+      }),
     );
   });
 

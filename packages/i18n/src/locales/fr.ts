@@ -1,0 +1,89 @@
+import type { Translation } from "./en";
+
+// French typography: a narrow no-break space (\u202f) before ! and ?, and a
+// no-break space (\u00a0) before % and :, so they never wrap onto their own line.
+
+/** Français. */
+export const fr: Translation = {
+  home: {
+    title: "WikiRace",
+    subtitle: "Atteignez l’article d’arrivée en utilisant uniquement les liens internes de Wikipédia.",
+    language: "Langue",
+    nameLabel: "Votre nom",
+    howtoTitle: "Comment jouer",
+    howto:
+      "Vous partez d’un article de Wikipédia. Atteignez l’article d’arrivée en utilisant uniquement les liens présents dans l’article, en un minimum de clics.",
+  },
+  modes: {
+    daily: { title: "Défi du jour", description: "Le même départ et la même arrivée pour tous, chaque jour" },
+    quick: { title: "Partie rapide", description: "Affrontez un adversaire au hasard en temps réel" },
+    solo: { title: "Défi solo", description: "Une course entre deux vrais articles tirés au hasard" },
+    politics: {
+      title: "Tous les chemins mènent à la politique",
+      description: "Arrivée fixe «\u00a0Politique\u00a0», départ libre",
+    },
+  },
+  quick: {
+    searching: "Recherche d’un adversaire…",
+    timeout: "Aucun adversaire trouvé pour l’instant.",
+    keepWaiting: "Continuer d’attendre",
+    switchSolo: "Jouer en solo",
+    you: "Vous",
+    opponent: "Adversaire",
+    win: "Vous avez gagné\u202f!",
+    lose: "Vous avez perdu",
+    draw: "Égalité",
+  },
+  play: {
+    loading: "Préparation de votre course…",
+    target: "Arrivée",
+    steps: "Étapes",
+    finished: "Vous avez atteint l’arrivée\u202f!",
+    result: "{{steps}} étapes · {{time}}",
+    share: "Partager",
+    download: "Télécharger",
+    again: "Rejouer",
+    home: "Accueil",
+    error: "Impossible de lancer ce mode. Veuillez réessayer.",
+    back: "← Accueil",
+    comingSoon: "Ce mode arrive bientôt.",
+    path: "Votre parcours",
+    best: "Votre record",
+    newBest: "Nouveau record personnel\u202f!",
+    beatPlayers: "Moins d’étapes que {{pct}}\u00a0% des joueurs",
+    giveUp: "Abandonner",
+    giveUpConfirm: "Confirmer\u202f?",
+    gaveUpTitle: "Vous avez abandonné — l’arrivée était «\u00a0{{target}}\u00a0»",
+    ghost: "Votre record",
+    ghostAhead: "Vous êtes en tête",
+    ghostBehind: "Rattrapez-le\u202f!",
+  },
+  card: {
+    start: "Départ",
+    target: "Arrivée",
+    time: "Temps",
+    stepUnit: "étape",
+    stepsUnit: "étapes",
+    stepsUnitFew: "étapes",
+    stepsUnitMany: "étapes",
+    beatPlayers: "Moins d’étapes que {pct}\u00a0% des joueurs",
+    skipped: "{n} arrêts de plus",
+    hiddenStops: "{n} arrêts masqués (sans spoiler)",
+    notReached: "Non atteinte",
+  },
+  attribution: { prefix: "Contenu issu de Wikipédia\u00a0:" },
+  disclaimer:
+    "WikiRace est un projet de fans non officiel, sans lien avec la Wikimedia Foundation et non approuvé par elle. Le texte et les images des articles proviennent de Wikipédia, sous licence CC BY-SA 4.0.",
+  titles: {
+    "0": "L’Oracle qui voit le chemin",
+    "1": "Le Stratège sans détour",
+    "2": "Le Grand Tacticien",
+    "3": "Le Sage prudent",
+    "4": "Le Voyageur assuré",
+    "5": "L’Explorateur infatigable",
+    "6": "Le Pionnier",
+    "7": "Le Fonceur intrépide",
+    "8": "Le Combattant inébranlable",
+    "9": "Le Vagabond aux mille pages",
+  },
+};

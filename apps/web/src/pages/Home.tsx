@@ -1,7 +1,8 @@
-import { SUPPORTED_LOCALES, WIKI_LANGUAGE_FOR_LOCALE } from "@wikirace/i18n";
+import { LOCALE_NAMES, SUPPORTED_LOCALES, WIKI_LANGUAGE_FOR_LOCALE, isLocale } from "@wikirace/i18n";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { rememberLocale } from "../i18n";
 import { getPlayerName, setPlayerName } from "../lib/player";
 
 const MODE_KEYS = ["politics", "daily", "solo", "quick"] as const;
@@ -11,13 +12,6 @@ const MODE_ROUTES: Record<(typeof MODE_KEYS)[number], string> = {
   quick: "/quick",
   solo: "/solo",
   politics: "/politics",
-};
-
-// One choice sets both the interface language and the Wikipedia content language.
-const LOCALE_LABELS: Record<string, string> = {
-  en: "English",
-  "zh-TW": "繁體",
-  "zh-CN": "简体",
 };
 
 export function Home() {
@@ -32,21 +26,39 @@ export function Home() {
       </p>
       <div className="mb-2 flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">{t("home.title")}</h1>
-        <nav aria-label={t("home.language")} className="flex gap-2 text-sm">
-          {SUPPORTED_LOCALES.map((locale) => (
-            <button
-              key={locale}
-              type="button"
-              onClick={() => void i18n.changeLanguage(locale)}
-              aria-pressed={i18n.language === locale}
-              className={`rounded px-2 py-1 ${
-                i18n.language === locale ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-700"
-              }`}
-            >
-              {LOCALE_LABELS[locale] ?? locale}
-            </button>
-          ))}
-        </nav>
+        {/* One choice sets both the interface language and the Wikipedia content
+            language. Defaults to the device language; a pick here is remembered. */}
+        <label className="flex items-center gap-1.5 text-sm text-gray-700">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-4 w-4 shrink-0 text-gray-500"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+          </svg>
+          <span className="sr-only">{t("home.language")}</span>
+          <select
+            value={i18n.language}
+            onChange={(e) => {
+              const locale = e.target.value;
+              if (!isLocale(locale)) return;
+              rememberLocale(locale);
+              void i18n.changeLanguage(locale);
+            }}
+            className="min-h-11 rounded-md border border-gray-300 bg-white py-1 pr-7 pl-2 text-sm text-gray-900 sm:min-h-0"
+          >
+            {SUPPORTED_LOCALES.map((locale) => (
+              <option key={locale} value={locale} lang={locale}>
+                {LOCALE_NAMES[locale]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <p className="mt-2 text-gray-600">{t("home.subtitle")}</p>
 

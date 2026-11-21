@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { SUPPORTED_LOCALES } from "@wikirace/i18n";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { Home } from "./Home";
@@ -38,18 +39,31 @@ describe("Home", () => {
     );
   });
 
-  it("one language choice switches the UI and Wikipedia language together", async () => {
+  it("lists every language in its own script in one menu", () => {
+    renderHome();
+    const options = within(screen.getByRole("combobox")).getAllByRole("option");
+    expect(options.map((o) => o.getAttribute("value"))).toEqual([...SUPPORTED_LOCALES]);
+    expect(options.map((o) => o.textContent)).toContain("日本語");
+    expect(screen.getByRole("combobox")).toHaveValue("en");
+  });
+
+  it("one language choice switches the UI and Wikipedia language together, and is remembered", async () => {
     renderHome();
 
-    // 繁體 → Traditional UI + zh-tw Wikipedia links.
-    fireEvent.click(screen.getByText("繁體"));
+    // 繁體中文 → Traditional UI + zh-tw Wikipedia links.
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "zh-TW" } });
     const soloTw = await screen.findByText("單人挑戰");
     expect(soloTw.closest("a")).toHaveAttribute("href", "/solo?wiki=zh-tw");
     expect(screen.queryByText("Solo Challenge")).toBeNull();
+    expect(localStorage.getItem("wikirace:locale")).toBe("zh-TW");
 
-    // 简体 → Simplified UI + zh-cn Wikipedia links.
-    fireEvent.click(screen.getByText("简体"));
-    const soloCn = await screen.findByText("单人挑战");
-    expect(soloCn.closest("a")).toHaveAttribute("href", "/solo?wiki=zh-cn");
+    // 日本語 → Japanese UI + Japanese Wikipedia, and <html lang> follows.
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ja" } });
+    const soloJa = await screen.findByText("ソロチャレンジ");
+    expect(soloJa.closest("a")).toHaveAttribute("href", "/solo?wiki=ja");
+    expect(screen.getByRole("combobox")).toHaveValue("ja");
+    expect(document.documentElement.lang).toBe("ja");
+
+    localStorage.removeItem("wikirace:locale");
   });
 });

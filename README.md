@@ -13,10 +13,28 @@ Built on Cloudflare (Workers, Durable Objects, D1, KV, R2, Queues) with a React 
 | `packages/game-core` | `@wikirace/game-core` | Pure game rules (navigation, scoring, outcome) |
 | `packages/protocol` | `@wikirace/protocol` | WebSocket message types + validation |
 | `packages/ui` | `@wikirace/ui` | Shared UI components |
-| `packages/i18n` | `@wikirace/i18n` | Translations (zh-TW, en) |
+| `packages/i18n` | `@wikirace/i18n` | Translations (13 languages, see below) |
 | `packages/wikipedia` | `@wikirace/wikipedia` | Article fetch, sanitize, link extraction |
 | `tests` | — | Integration & end-to-end tests |
 | `docs` | — | PRD (`plsn.md`), architecture, ops |
+
+## Languages
+
+English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch, Português, Русский,
+Italiano, Tiếng Việt and Bahasa Indonesia. One choice sets both the interface language and
+the Wikipedia edition players race on. The app starts in the device's language (falling back
+to English) and remembers a choice made in the language menu.
+
+To add a language:
+
+1. Add `packages/i18n/src/locales/<code>.ts` (typed as `Translation`, so a missing key fails
+   to compile), and list the code in `SUPPORTED_LOCALES`, `LOCALE_NAMES` and
+   `WIKI_LANGUAGE_FOR_LOCALE` in `packages/i18n/src/index.ts`.
+2. Add the Wikipedia code to `LANGUAGES` in `apps/api/scripts/gen-lang-content.mjs` and run
+   it (`node apps/api/scripts/gen-lang-content.mjs`, Node 22). It rebuilds
+   `apps/api/src/content-langs.ts`: the start pool, the Daily concept titles and the
+   Politics target, all from English Wikipedia's interlanguage links.
+3. Add the code to `SUPPORTED_WIKI_LANGUAGES` in `apps/api/src/article-proxy.ts`.
 
 ## Prerequisites
 

@@ -8,7 +8,12 @@
  * START_POOL drives the per-language random modes (Solo, Quick Match, Politics).
  * DAILY_CONCEPTS drives the Daily challenge, where the SAME concept must be
  * published across languages, so it is a list of aligned {en, zh} pairs instead.
+ *
+ * The other languages (ja, ko, es, …) come from ./content-langs, generated from
+ * the English entries here by scripts/gen-lang-content.mjs.
  */
+
+import { LANG_DAILY_TITLES, LANG_POOLS } from "./content-langs";
 
 export const START_POOL: Record<string, string[]> = {
 	en: [
@@ -1758,7 +1763,22 @@ export const DAILY_CONCEPTS: ReadonlyArray<{ en: string; zh: string }> = [
 export function poolFor(language: string): string[] {
 	const lang = language.toLowerCase();
 	const key = lang.startsWith("zh") ? "zh" : lang; // zh-tw / zh-hant -> zh
-	return START_POOL[key] ?? START_POOL.en!;
+	return START_POOL[key] ?? LANG_POOLS[key] ?? START_POOL.en!;
+}
+
+/**
+ * A Daily concept's article title in a wiki language, or null when that edition
+ * has no playable equivalent — the language then sits the day out rather than
+ * get a different article (PRD §3.1).
+ */
+export function dailyConceptTitle(
+	concept: { en: string; zh: string },
+	language: string,
+): string | null {
+	const lang = language.toLowerCase();
+	if (lang === "en") return concept.en;
+	if (lang.startsWith("zh")) return concept.zh;
+	return LANG_DAILY_TITLES[lang]?.[concept.en] ?? null;
 }
 
 /** Pick two distinct titles from the pool using the given [0,1) RNG. */

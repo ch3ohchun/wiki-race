@@ -16,7 +16,11 @@ describe("politics mode", () => {
     expect(getPoliticsTarget("en")).toBe("Politics");
     expect(getPoliticsTarget("zh")).toBe("政治");
     expect(getPoliticsTarget("zh-tw")).toBe("政治");
-    expect(getPoliticsTarget("fr")).toBeNull(); // unsupported → mode disabled
+    expect(getPoliticsTarget("ja")).toBe("政治");
+    expect(getPoliticsTarget("ko")).toBe("정치");
+    expect(getPoliticsTarget("fr")).toBe("Politique");
+    expect(getPoliticsTarget("de")).toBe("Politik");
+    expect(getPoliticsTarget("xx")).toBeNull(); // unsupported → mode disabled
   });
 
   it("creates a fixed politics-target match and records a solo walk to it", async () => {

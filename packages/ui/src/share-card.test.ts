@@ -29,6 +29,8 @@ const zh: ShareCardLabels = {
   time: "時間",
   stepUnit: "步",
   stepsUnit: "步",
+  stepsUnitFew: "步",
+  stepsUnitMany: "步",
   beatPlayers: "步數贏過 {pct}% 的玩家",
   skipped: "中間 {n} 站",
   hiddenStops: "中間 {n} 站（防雷隱藏）",
@@ -108,6 +110,47 @@ describe("renderShareCardSvg", () => {
     const sc = renderShareCardSvg({ ...base, locale: "zh-CN" }, "square");
     expect(tc.indexOf("PingFang TC")).toBeLessThan(tc.indexOf("PingFang SC"));
     expect(sc.indexOf("PingFang SC")).toBeLessThan(sc.indexOf("PingFang TC"));
+  });
+
+  it("picks the steps unit by the locale's plural rule", () => {
+    const ru = { stepUnit: "шаг", stepsUnit: "шага", stepsUnitFew: "шага", stepsUnitMany: "шагов" };
+    const unitFor = (steps: number) =>
+      /<text [^>]*font-size="40"[^>]*>([^<]+)<\/text>/.exec(renderShareCardSvg({ ...base, steps, labels: ru, locale: "ru" }, "square"))?.[1];
+    expect(unitFor(1)).toBe("шаг");
+    expect(unitFor(3)).toBe("шага");
+    expect(unitFor(5)).toBe("шагов");
+    expect(unitFor(12)).toBe("шагов");
+    expect(unitFor(21)).toBe("шаг");
+  });
+
+  it("puts a long unit under the number instead of shrinking it", () => {
+    const svg = renderShareCardSvg({ ...base, steps: 12, labels: { stepsUnit: "Schritte" }, locale: "de" }, "square");
+    const number = /<text x="([\d.]+)" y="([\d.]+)" class="d" font-size="([\d.]+)"[^>]*>12<\/text>/.exec(svg);
+    const unit = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>Schritte<\/text>/.exec(svg);
+    expect(Number(number?.[3])).toBeGreaterThanOrEqual(150); // still a big number
+    expect(unit?.[1]).toBe(number?.[1]); // same left edge: on its own line
+    expect(Number(unit?.[2])).toBeGreaterThan(Number(number?.[2]));
+  });
+
+  it("bolds a percentage written with a no-break space", () => {
+    const svg = renderShareCardSvg(
+      { ...base, percentile: 35, labels: { beatPlayers: "Moins d’étapes que {pct}\u00a0% des joueurs" } },
+      "square",
+    );
+    expect(svg).toContain(`<tspan font-weight="700" fill="#3B2A1A">35\u00a0%</tspan>`);
+  });
+
+  it("puts the locale's own CJK fonts first", () => {
+    const first = (locale: string) => {
+      const style = /<style>([^<]*)<\/style>/.exec(renderShareCardSvg({ ...base, locale }, "square"))?.[1] ?? "";
+      return ["Hiragino Sans", "Apple SD Gothic Neo", "PingFang TC", "PingFang SC"]
+        .map((font) => ({ font, at: style.indexOf(font) }))
+        .sort((a, b) => a.at - b.at)[0]?.font;
+    };
+    expect(first("ja")).toBe("Hiragino Sans");
+    expect(first("ko")).toBe("Apple SD Gothic Neo");
+    expect(first("zh-TW")).toBe("PingFang TC");
+    expect(first("zh-CN")).toBe("PingFang SC");
   });
 
   it("uses the singular unit for one step", () => {

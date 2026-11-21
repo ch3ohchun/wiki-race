@@ -20,9 +20,22 @@
  */
 
 import { writeFileSync } from "node:fs";
+import { register } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { DAILY_CONCEPTS, START_POOL } from "../src/content.ts";
+
+// content.ts imports its siblings TypeScript-style, without an extension; let
+// Node resolve those to the .ts files when this script loads it directly.
+const resolveTsHook = `export async function resolve(specifier, context, next) {
+  try {
+    return await next(specifier, context);
+  } catch (error) {
+    if (specifier.startsWith(".") && !/\\.[a-z]+$/i.test(specifier)) return next(specifier + ".ts", context);
+    throw error;
+  }
+}`;
+register(`data:text/javascript,${encodeURIComponent(resolveTsHook)}`);
+const { DAILY_CONCEPTS, START_POOL } = await import("../src/content.ts");
 
 export const LANGUAGES = ["ja", "ko", "es", "fr", "de", "pt", "ru", "it", "vi", "id"];
 

@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   DAILY_CONCEPTS,
   START_POOL,
+  dailyConceptTitle,
   dateSeededPair,
   hashString,
   pickTwoDistinct,
   poolFor,
 } from "../src/content";
+import { GENERATED_LANGUAGES, LANG_DAILY_TITLES, LANG_POOLS } from "../src/content-langs";
 
 describe("content pool", () => {
   it("has non-trivial pools for en and zh-tw and falls back to en", () => {
@@ -15,7 +17,34 @@ describe("content pool", () => {
     expect(poolFor("EN")).toBe(START_POOL.en);
     expect(poolFor("zh-TW")).toBe(START_POOL["zh"]); // zh variant → zh pool
     expect(poolFor("zh")).toBe(START_POOL["zh"]);
-    expect(poolFor("fr")).toBe(START_POOL.en); // unknown → en fallback
+    expect(poolFor("ja")).toBe(LANG_POOLS.ja); // generated language → its own pool
+    expect(poolFor("xx")).toBe(START_POOL.en); // unknown → en fallback
+  });
+
+  it("has a large, clean pool for every generated language", () => {
+    for (const lang of GENERATED_LANGUAGES) {
+      const pool = LANG_POOLS[lang]!;
+      expect(pool.length, lang).toBeGreaterThan(500);
+      expect(new Set(pool).size, lang).toBe(pool.length); // de-duplicated
+      // A title with ":" can never be reached (the game treats such links as namespaced).
+      expect(pool.filter((t) => t.includes(":")), lang).toEqual([]);
+    }
+  });
+
+  it("names each Daily concept per language, or null when an edition lacks it", () => {
+    const concept = DAILY_CONCEPTS[0]!;
+    expect(dailyConceptTitle(concept, "en")).toBe(concept.en);
+    expect(dailyConceptTitle(concept, "zh-tw")).toBe(concept.zh);
+    expect(dailyConceptTitle(concept, "ZH-CN")).toBe(concept.zh);
+    for (const lang of GENERATED_LANGUAGES) {
+      expect(dailyConceptTitle(concept, lang), lang).toBe(LANG_DAILY_TITLES[lang]![concept.en] ?? null);
+    }
+    expect(dailyConceptTitle(concept, "xx")).toBeNull();
+    // Nearly every concept exists in every edition, so the Daily is rarely missing a language.
+    for (const lang of GENERATED_LANGUAGES) {
+      const named = DAILY_CONCEPTS.filter((c) => dailyConceptTitle(c, lang) !== null).length;
+      expect(named, lang).toBeGreaterThanOrEqual(DAILY_CONCEPTS.length - 2);
+    }
   });
 
   it("pickTwoDistinct never returns the same index, across the whole range", () => {
