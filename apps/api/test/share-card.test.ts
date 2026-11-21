@@ -34,7 +34,7 @@ describe("share card rendering", () => {
       expect(svg).toContain("Alice");
       expect(svg).toContain("4 steps");
       expect(svg).toContain("01:05"); // 65s
-      expect(svg).toContain("Top 10%");
+      expect(svg).toContain("Beat 10% of players");
       expect(svg).toContain("https://wikirace.app/c/2026-11-21");
     }
   });
@@ -47,7 +47,7 @@ describe("share card rendering", () => {
 
   it("omits percentile when there is insufficient data", () => {
     const svg = renderShareCardSvg({ ...data, percentile: null }, "square");
-    expect(svg).not.toContain("Top ");
+    expect(svg).not.toContain("Beat ");
   });
 
   it("escapes XML-unsafe characters in titles", () => {

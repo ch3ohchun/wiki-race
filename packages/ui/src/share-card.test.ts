@@ -4,6 +4,7 @@ import {
   type ShareCardData,
   cardPathItems,
   renderShareCardSvg,
+  stepTitleTier,
 } from "./share-card";
 
 const base: ShareCardData = {
@@ -30,7 +31,7 @@ describe("renderShareCardSvg", () => {
       expect(svg).toContain("Politics");
       expect(svg).toContain("Ada");
       expect(svg).toContain("5 steps · 01:23");
-      expect(svg).toContain("Top 12%");
+      expect(svg).toContain("Beat 12% of players");
       expect(svg).toContain("https://wikirace.app/c/2026-11-21");
     }
   });
@@ -43,7 +44,14 @@ describe("renderShareCardSvg", () => {
 
   it("omits the percentile line when there is insufficient data", () => {
     const svg = renderShareCardSvg({ ...base, percentile: null }, "square");
-    expect(svg).not.toContain("Top ");
+    expect(svg).not.toContain("Beat ");
+  });
+
+  it("stepTitleTier maps step counts to 10 ascending tiers", () => {
+    expect(stepTitleTier(1)).toBe(0);
+    expect(stepTitleTier(3)).toBe(1);
+    expect(stepTitleTier(8)).toBe(4);
+    expect(stepTitleTier(50)).toBe(9);
   });
 
   it("escapes XML-unsafe characters in titles", () => {

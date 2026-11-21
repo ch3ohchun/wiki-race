@@ -30,6 +30,8 @@ export interface ShareCardData {
   challengeUrl: string;
   /** The articles visited, in order (shown on the card when provided). */
   path?: string[];
+  /** A flavor title earned for this result (e.g. from the step count). */
+  title?: string;
 }
 
 /**
@@ -44,6 +46,21 @@ export function cardPathItems(path: string[], maxItems: number): string[] {
 
 function truncateTitle(title: string, max: number): string {
   return title.length > max ? `${title.slice(0, max - 1)}…` : title;
+}
+
+/**
+ * Map a finishing step count to one of 10 title tiers (0 = fewest steps / most
+ * efficient … 9 = most steps / most persistent). The actual title text is
+ * localized in the app; this only picks the tier.
+ */
+const STEP_TITLE_THRESHOLDS = [2, 3, 4, 6, 8, 11, 15, 20, 30];
+export const STEP_TITLE_COUNT = STEP_TITLE_THRESHOLDS.length + 1; // 10
+
+export function stepTitleTier(steps: number): number {
+  for (let i = 0; i < STEP_TITLE_THRESHOLDS.length; i += 1) {
+    if (steps <= STEP_TITLE_THRESHOLDS[i]!) return i;
+  }
+  return STEP_TITLE_THRESHOLDS.length; // 9
 }
 
 const XML_ESCAPES: Record<string, string> = {
@@ -73,7 +90,7 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
   const percentileLine =
     data.percentile === null
       ? ""
-      : `<text x="80" y="${height - 160}" font-size="36" fill="#3366cc" ${font}>Top ${data.percentile}%</text>`;
+      : `<text x="80" y="${height - 135}" font-size="34" fill="#64748b" ${font}>Beat ${data.percentile}% of players</text>`;
 
   // Path: a vertical list down the right side; long paths keep every 3rd step.
   const xRight = Math.round(width * 0.56);
@@ -104,6 +121,7 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
   <text x="80" y="462" font-size="44" font-weight="bold" fill="#0f172a" ${font}>${escapeXml(truncateTitle(data.targetTitle, 18))}</text>
   <text x="80" y="${height - 280}" font-size="38" fill="#334155" ${font}>${escapeXml(nickname)}</text>
   <text x="80" y="${height - 220}" font-size="52" font-weight="bold" fill="#0f172a" ${font}>${data.steps} steps · ${formatElapsed(data.elapsedMs)}</text>
+  ${data.title !== undefined && data.title !== "" ? `<text x="80" y="${height - 170}" font-size="34" fill="#3366cc" ${font}>${escapeXml(data.title)}</text>` : ""}
   ${percentileLine}
   ${pathSvg}
   <text x="80" y="${height - 90}" font-size="30" fill="#94a3b8" ${font}>${escapeXml(data.challengeUrl)}</text>

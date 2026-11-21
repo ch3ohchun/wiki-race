@@ -1,4 +1,4 @@
-import type { ShareCardData } from "@wikirace/ui";
+import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -257,6 +257,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
+      title: t(`titles.${stepTitleTier(mySteps)}`),
     };
     return (
       <ResultScreen

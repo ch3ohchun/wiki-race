@@ -70,6 +70,18 @@ export const resources = {
       attribution: { prefix: "Content from Wikipedia:" },
       disclaimer:
         "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text and images are from Wikipedia, licensed under CC BY-SA 4.0.",
+      titles: {
+        "0": "The Oracle Who Sees the Path",
+        "1": "The Strategist Who Takes No Detours",
+        "2": "The Mastermind",
+        "3": "The Careful Sage",
+        "4": "The Steady Traveler",
+        "5": "The Relentless Explorer",
+        "6": "The Trailblazer",
+        "7": "The Fearless Charger",
+        "8": "The Unyielding Fighter",
+        "9": "The Wanderer of a Thousand Pages",
+      },
     },
   },
   "zh-TW": {
@@ -118,6 +130,18 @@ export const resources = {
       attribution: { prefix: "內容取自維基百科：" },
       disclaimer:
         "WikiRace 是非官方的愛好者專案，與維基媒體基金會無關聯，亦未獲其背書。文章文字與圖片取自維基百科，採 CC BY-SA 4.0 授權。",
+      titles: {
+        "0": "一眼看穿的先知",
+        "1": "不走彎路的謀略家",
+        "2": "運籌帷幄的軍師",
+        "3": "步步為營的智者",
+        "4": "穩紮穩打的旅人",
+        "5": "百折不撓的探索者",
+        "6": "翻山越嶺的行者",
+        "7": "一往直前的勇者",
+        "8": "永不放棄的鬥士",
+        "9": "走遍天涯的流浪者",
+      },
     },
   },
   "zh-CN": {
@@ -165,6 +189,18 @@ export const resources = {
       attribution: { prefix: "内容取自维基百科：" },
       disclaimer:
         "WikiRace 是非官方的爱好者项目，与维基媒体基金会无关联，亦未获其背书。文章文字与图片取自维基百科，采 CC BY-SA 4.0 授权。",
+      titles: {
+        "0": "一眼看穿的先知",
+        "1": "不走弯路的谋略家",
+        "2": "运筹帷幄的军师",
+        "3": "步步为营的智者",
+        "4": "稳扎稳打的旅人",
+        "5": "百折不挠的探索者",
+        "6": "翻山越岭的行者",
+        "7": "一往直前的勇者",
+        "8": "永不放弃的斗士",
+        "9": "走遍天涯的流浪者",
+      },
     },
   },
 } as const;

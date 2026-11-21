@@ -1,4 +1,4 @@
-import type { ShareCardData } from "@wikirace/ui";
+import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -146,6 +146,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       percentile: null,
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
+      title: t(`titles.${stepTitleTier(steps)}`),
     };
     return (
       <ResultScreen

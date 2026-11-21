@@ -33,6 +33,9 @@ export function ResultScreen({
       {celebrate && <Confetti />}
 
       <h2 className="mb-2 text-2xl font-bold">{heading}</h2>
+      {shareData.title !== undefined && shareData.title !== "" && (
+        <p className="mb-2 text-lg font-semibold text-blue-700">「{shareData.title}」</p>
+      )}
       <p className="mb-5 text-lg">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
 
       {path.length > 0 && (
