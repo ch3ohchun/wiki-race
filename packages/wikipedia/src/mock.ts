@@ -115,6 +115,17 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
       return httpResponse(200, { query: { pages } });
     }
 
+    // Page id → title resolution (Action API query).
+    const idsMatch = url.match(/\/w\/api\.php\?.*[?&]pageids=([^&]+)/);
+    if (idsMatch) {
+      const ids = decodeURIComponent(idsMatch[1]!).split("|").map(Number);
+      const pages = ids.map((id) => {
+        const found = byId.get(id);
+        return found ? { pageid: found.id, title: found.title } : { pageid: id, missing: true };
+      });
+      return httpResponse(200, { query: { pages } });
+    }
+
     const idMatch = url.match(/\/page\/by-id\/(\d+)\/with_html/);
     const page = idMatch
       ? byId.get(Number(idMatch[1]))

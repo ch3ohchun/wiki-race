@@ -97,9 +97,28 @@ export class WikipediaClient {
     return `https://${this.options.language}.wikipedia.org/w/rest.php/v1/page/${encoded}/with_html`;
   }
 
-  private articleUrlById(pageId: number): string {
-    // Contract consumed by the mock. Production maps page ids via the Action API.
-    return `https://${this.options.language}.wikipedia.org/w/rest.php/v1/page/by-id/${pageId}/with_html`;
+  private resolveIdsUrl(ids: number[]): string {
+    return `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&pageids=${ids.join("|")}`;
+  }
+
+  /** Batch-resolve page ids → titles (MediaWiki Action API). */
+  async resolvePageIds(ids: number[]): Promise<Map<number, string>> {
+    const map = new Map<number, string>();
+    if (ids.length === 0) return map;
+
+    const response = await this.options.fetch(this.resolveIdsUrl(ids), this.requestInit());
+    if (!response.ok) {
+      throw new WikipediaError(`Page id resolution failed (${response.status})`);
+    }
+    const data = (await response.json()) as {
+      query?: { pages?: Array<{ pageid?: number; title: string; missing?: boolean }> };
+    };
+    for (const page of data.query?.pages ?? []) {
+      if (page.pageid !== undefined && page.missing !== true) {
+        map.set(page.pageid, normalizeTitle(page.title));
+      }
+    }
+    return map;
   }
 
   private async fetchUrl(url: string, label: string): Promise<FetchResult> {
@@ -133,9 +152,16 @@ export class WikipediaClient {
     return this.fetchUrl(this.articleUrl(title), title);
   }
 
-  /** Fetch a single page by numeric page id, without following redirects. */
+  /**
+   * Fetch a single page by numeric page id, without following redirects. The
+   * REST API is title-based, so the id is resolved to a title via the Action API
+   * first (Wikipedia has no by-id HTML endpoint).
+   */
   async fetchRawById(pageId: number): Promise<FetchResult> {
-    return this.fetchUrl(this.articleUrlById(pageId), String(pageId));
+    const titles = await this.resolvePageIds([pageId]);
+    const title = titles.get(pageId);
+    if (title === undefined) return { kind: "not_found", title: String(pageId) };
+    return this.fetchRaw(title);
   }
 
   /** Fetch a page, following redirects up to `maxRedirects` hops. */

@@ -95,6 +95,26 @@ describe("title → page id resolution", () => {
     const client = createMockClient("en");
     expect(await client.getArticleLinkIds(100)).toEqual([200, 300]); // Philosophy → Science, Logic
   });
+
+  it("fetchRawById resolves the id→title via the Action API, then fetches by title", async () => {
+    // Wikipedia's REST API has no by-id HTML endpoint, so a by-id fetch must go
+    // through a pageids resolution first (regression guard for the prod bug).
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "en", fetch });
+    const result = await client.fetchRawById(200); // Science
+    expect(result.kind).toBe("article");
+    if (result.kind === "article") expect(result.article.title).toBe("Science");
+    expect(calls.some((c) => c.url.includes("pageids=200"))).toBe(true);
+    expect(calls.some((c) => c.url.includes("/page/Science/with_html"))).toBe(true);
+    expect(calls.some((c) => c.url.includes("/page/by-id/"))).toBe(false);
+  });
+
+  it("resolvePageIds maps ids to titles and skips missing ones", async () => {
+    const client = createMockClient("en");
+    const map = await client.resolvePageIds([200, 999999]);
+    expect(map.get(200)).toBe("Science");
+    expect(map.has(999999)).toBe(false);
+  });
 });
 
 describe("User-Agent (Wikimedia API policy)", () => {
