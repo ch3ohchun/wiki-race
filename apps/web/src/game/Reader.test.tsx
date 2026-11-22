@@ -144,4 +144,56 @@ describe("Reader", () => {
       vi.unstubAllGlobals();
     });
   });
+
+  it("says why a red link, an external link or a file can't be followed", () => {
+    render(
+      <Reader
+        article={{
+          ...article,
+          html: `<p>
+            <a href="/w/index.php?title=Nowhere&amp;action=edit&amp;redlink=1" class="new">Nowhere</a>
+            <a href="https://example.com" class="external">Away</a>
+            <a href="/wiki/File:Cat.jpg">Picture</a>
+            <a href="#cite_note-1">[1]</a>
+          </p>`,
+          links: [],
+        }}
+        targetTitle="Politics"
+        steps={0}
+        elapsedMs={0}
+        onNavigate={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText("[1]")); // a footnote: nothing to explain
+    expect(screen.queryByTestId("reader-notice")).toBeNull();
+    fireEvent.click(screen.getByText("Nowhere"));
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("doesn't exist on Wikipedia yet");
+    fireEvent.click(screen.getByText("Away"));
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("Links outside Wikipedia");
+    fireEvent.click(screen.getByText("Picture"));
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("Only blue article links");
+  });
+
+  it("follows a 'Title: Subtitle' article when the server lists it as a link", () => {
+    const onNavigate = vi.fn();
+    render(
+      <Reader
+        article={{ ...article, html: '<a href="/wiki/Mission:_Impossible">MI</a>', links: ["Mission: Impossible"] }}
+        targetTitle="Politics"
+        steps={0}
+        elapsedMs={0}
+        onNavigate={onNavigate}
+      />,
+    );
+    fireEvent.click(screen.getByText("MI"));
+    expect(onNavigate).toHaveBeenCalledWith("Mission: Impossible", "MI");
+  });
+
+  it("shows the time left only once the limit is near", () => {
+    const props = { article, targetTitle: "Politics", steps: 0, onNavigate: vi.fn(), limitMs: 30 * 60_000 };
+    const { rerender } = render(<Reader {...props} elapsedMs={60_000} />);
+    expect(screen.queryByTestId("reader-time-left")).toBeNull();
+    rerender(<Reader {...props} elapsedMs={26 * 60_000} />);
+    expect(screen.getByTestId("reader-time-left")).toHaveTextContent("04:00 left");
+  });
 });

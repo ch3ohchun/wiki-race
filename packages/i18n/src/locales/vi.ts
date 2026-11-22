@@ -54,6 +54,24 @@ export const vi: Translation = {
     ghost: "Kỷ lục của bạn",
     ghostAhead: "Bạn đang dẫn trước",
     ghostBehind: "Đuổi kịp nào!",
+    timeLeft: "Còn {{time}}",
+    timeUpTitle: "Hết giờ · đích là “{{target}}”",
+    timeUpDetail: "Mỗi ván dài tối đa {{minutes}} phút, sau đó sẽ tự kết thúc.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "Bài viết này không có trên Wikipedia. Hãy thử liên kết khác.",
+      notAllowed: "Không thể đi theo liên kết này từ trang này. Hãy thử liên kết khác.",
+      busy: "Wikipedia không phản hồi kịp. Hãy bấm lại.",
+      offline: "Không kết nối được máy chủ. Hãy kiểm tra mạng rồi bấm lại.",
+      failed: "Nước đi này chưa được ghi nhận. Hãy bấm lại.",
+      resynced: "Màn hình của bạn chậm một trang, nên bạn đã được đưa về đúng vị trí trong ván.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "Bài viết này chưa có trên Wikipedia nên không thể đi tới.",
+      external: "Liên kết ra ngoài Wikipedia không được tính, chỉ liên kết bài viết màu xanh mới được.",
+      notArticle: "Chỉ liên kết bài viết màu xanh mới được tính (không tính tệp, thể loại hay trang trợ giúp).",
+    },
   },
   card: {
     start: "Xuất phát",

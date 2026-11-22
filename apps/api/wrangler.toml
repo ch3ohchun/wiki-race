@@ -5,7 +5,9 @@ account_id = "10b5913fbf9e029a3062e117f506af34"
 
 # Publish the daily challenge at UTC midnight (PRD §3.1).
 [triggers]
-crons = ["0 0 * * *"]
+# Midnight UTC: publish + warm the Daily. Every 10 min: warm a slice of the
+# Solo start pool (src/warm.ts; the period must match WARM_INTERVAL_MS).
+crons = ["0 0 * * *", "*/10 * * * *"]
 
 # Workers Logs / Analytics: structured SLO metric lines (see src/metrics.ts) are
 # emitted via console.log and ingested here; alert thresholds live in

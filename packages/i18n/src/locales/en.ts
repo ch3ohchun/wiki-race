@@ -55,6 +55,24 @@ export const en = {
     ghost: "Your best",
     ghostAhead: "You're ahead",
     ghostBehind: "Catch up!",
+    timeLeft: "{{time}} left",
+    timeUpTitle: "Time's up — the target was «{{target}}»",
+    timeUpDetail: "A game lasts at most {{minutes}} minutes, then it ends on its own.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "That article doesn't exist on Wikipedia. Try another link.",
+      notAllowed: "That link can't be followed from this page. Try another one.",
+      busy: "Wikipedia didn't answer in time. Please click again.",
+      offline: "Couldn't reach the server. Check your connection and click again.",
+      failed: "That move didn't go through. Please click again.",
+      resynced: "Your screen was a page behind, so you're now where the game has you.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "This article doesn't exist on Wikipedia yet, so you can't go there.",
+      external: "Links outside Wikipedia don't count: only blue article links do.",
+      notArticle: "Only blue article links count (not files, categories or help pages).",
+    },
   },
   // Words printed on the share card. Placeholders use single braces ({pct}, {n}):
   // the card fills them in, not i18next. The steps unit follows Intl.PluralRules:

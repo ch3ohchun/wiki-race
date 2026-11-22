@@ -2,9 +2,12 @@ import { env } from "cloudflare:test";
 import { type FetchLike, createMockFetch } from "@wikirace/wikipedia";
 import { describe, expect, it } from "vitest";
 import {
+  type ArticleCacheMetadata,
   type ArticleResponseBody,
+  articleCacheKey,
   handleArticle,
   isSupportedLanguage,
+  linksFromCachedArticle,
   retryingFetch,
 } from "../src/article-proxy";
 
@@ -132,6 +135,41 @@ describe("retryingFetch backoff", () => {
 });
 
 describe("language allowlist", () => {
+  it("records when the article was fetched, and `refresh` bypasses the cached copy", async () => {
+    let parses = 0;
+    const counted: FetchLike = async (url) => {
+      if (url.includes("action=parse")) parses += 1;
+      return createMockFetch()(url);
+    };
+    await handleArticle(env, "en", 300, counted);
+    const { metadata } = await env.CACHE.getWithMetadata<ArticleCacheMetadata>(articleCacheKey("en", 300));
+    expect(typeof metadata?.fetchedAt).toBe("number");
+    const before = parses;
+    await handleArticle(env, "en", 300, counted); // HIT
+    expect(parses).toBe(before);
+    const res = await handleArticle(env, "en", 300, counted, { refresh: true });
+    expect(res.headers.get("X-Cache")).toBe("MISS");
+    expect(parses).toBe(before + 1);
+  });
+
+  it("reports a parse API error other than a missing page as upstream_error (503)", async () => {
+    const limited: FetchLike = async () => ({
+      status: 200,
+      ok: true,
+      json: async () => ({ error: { code: "ratelimited" } }),
+      text: async () => "",
+    });
+    const res = await handleArticle(env, "en", 424242, limited);
+    expect(res.status).toBe(503);
+  });
+
+  it("reads link lists back from a cached article, rejecting malformed ones", () => {
+    expect(linksFromCachedArticle(JSON.stringify({ links: ["A", "B"] }))).toEqual(["A", "B"]);
+    expect(linksFromCachedArticle(JSON.stringify({ links: [1] }))).toBeNull();
+    expect(linksFromCachedArticle("not json")).toBeNull();
+    expect(linksFromCachedArticle(null)).toBeNull();
+  });
+
   it("accepts the served editions and rejects arbitrary ones", () => {
     for (const l of ["en", "zh-tw", "zh-CN", "ja", "de"]) expect(isSupportedLanguage(l)).toBe(true);
     for (const l of ["xx", "simple-wiki", "meta", "commons"]) expect(isSupportedLanguage(l)).toBe(false);

@@ -2,8 +2,10 @@ import { WikipediaClient } from "@wikirace/wikipedia";
 import { isEventType, recordEvent } from "./analytics";
 import {
   type ArticleResponseBody,
+  articleCacheKey,
   handleArticle,
   isSupportedLanguage,
+  linksFromCachedArticle,
   retryingFetch,
 } from "./article-proxy";
 import { renderChallengePage } from "./challenge-page";
@@ -30,7 +32,9 @@ import {
   parseCookies,
   resolveSession,
 } from "./session";
-import { resolvePairCached, resolveTitleCached } from "./title-cache";
+import type { NavHints } from "./room-do";
+import { peekTitleCached, resolvePairCached, resolveTitleCached } from "./title-cache";
+import { warmSoloSlice } from "./warm";
 
 export { RoomDO } from "./room-do";
 export { MatchmakerDO } from "./matchmaker-do";
@@ -130,6 +134,9 @@ async function handleMatchCancel(request: Request, env: Env): Promise<Response> 
   const body = (await request.json().catch(() => ({}))) as { ticket?: string };
   return relay(matchmakerStub(env), "/cancel", { ticket: body.ticket ?? "" });
 }
+
+/** wrangler.toml cron for the Solo pool warmer; its period must match warm.ts WARM_INTERVAL_MS. */
+const SOLO_WARM_CRON = "*/10 * * * *";
 
 const ROOM_CONNECT =
   /^\/rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/connect$/i;
@@ -434,6 +441,33 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
 }
 
 /**
+ * What this Worker's KV already knows about a move (see NavHints): the from-page's
+ * links and the clicked title's id. KV only — never a Wikipedia call — and null
+ * when there is nothing to add. Built from KV, never from client-sent hints.
+ */
+async function navHints(
+  env: Env,
+  body: { fromPageId?: unknown; toTitle?: unknown; lang?: unknown },
+): Promise<NavHints | null> {
+  const language = typeof body.lang === "string" ? body.lang : "";
+  if (!isSupportedLanguage(language) || typeof body.toTitle !== "string") return null;
+  const fromPageId = body.fromPageId;
+  const [raw, toPageId] = await Promise.all([
+    typeof fromPageId === "number" && Number.isInteger(fromPageId)
+      ? env.CACHE.get(articleCacheKey(language, fromPageId)).catch(() => null)
+      : Promise.resolve(null),
+    peekTitleCached(env, language, body.toTitle),
+  ]);
+  const fromLinks = linksFromCachedArticle(raw);
+  if (fromLinks === null && toPageId === null) return null;
+  return {
+    language,
+    ...(fromLinks !== null ? { fromLinks } : {}),
+    ...(toPageId !== null ? { toPageId } : {}),
+  };
+}
+
+/**
  * POST /api/solo/:roomId/navigate — validate one live move server-side. Shared
  * by all single-player modes (solo/daily/politics). The client sends the clicked
  * link's `toTitle` (+ `lang`); the server resolves it to a page id so the client
@@ -452,7 +486,11 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
     lang?: string;
   };
 
-  // The DO resolves/validates the destination (page id or title) itself.
+  // The DO resolves/validates the destination (page id or title) itself. This
+  // Worker runs where the player fetched the page and prefetched the link, so its
+  // KV already holds both the page's links and the link's page id; handing them
+  // over lets the DO validate the move without waiting on Wikipedia.
+  const hints = await navHints(env, body);
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/navigate`, {
@@ -463,6 +501,7 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
         fromPageId: body.fromPageId,
         ...(body.toPageId !== undefined ? { toPageId: body.toPageId } : {}),
         ...(body.toTitle !== undefined ? { toTitle: body.toTitle } : {}),
+        ...(hints !== null ? { hints } : {}),
       }),
     }),
   );
@@ -684,8 +723,18 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 
-  /** Cron (UTC midnight): publish the day's daily challenge, if one is scheduled. */
+  /**
+   * Crons. Every 10 minutes: warm one slice of the Solo start pool (see warm.ts).
+   * UTC midnight: publish the day's daily challenge, if one is scheduled.
+   */
   async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === SOLO_WARM_CRON) {
+      if (env.WARM_ON_CRON === "true") {
+        const result = await warmSoloSlice(env, controller.scheduledTime, (u, init) => fetch(u, init));
+        console.log(JSON.stringify({ event: "solo_warm", ...result }));
+      }
+      return;
+    }
     const date = new Date(controller.scheduledTime).toISOString().slice(0, 10);
     const definition = getScheduledChallenge(date);
     if (definition !== null) {

@@ -51,6 +51,24 @@ export const id: Translation = {
     ghost: "Rekor terbaikmu",
     ghostAhead: "Kamu unggul",
     ghostBehind: "Kejar!",
+    timeLeft: "Sisa {{time}}",
+    timeUpTitle: "Waktu habis — tujuannya adalah “{{target}}”",
+    timeUpDetail: "Satu permainan paling lama {{minutes}} menit, lalu berakhir dengan sendirinya.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "Artikel itu tidak ada di Wikipedia. Coba tautan lain.",
+      notAllowed: "Tautan itu tidak bisa diikuti dari halaman ini. Coba yang lain.",
+      busy: "Wikipedia tidak menjawab tepat waktu. Silakan klik lagi.",
+      offline: "Server tidak bisa dihubungi. Periksa koneksimu lalu klik lagi.",
+      failed: "Langkah itu tidak tercatat. Silakan klik lagi.",
+      resynced: "Layarmu tertinggal satu halaman, jadi kamu dipindahkan ke posisimu di permainan.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "Artikel ini belum ada di Wikipedia, jadi kamu tidak bisa ke sana.",
+      external: "Tautan ke luar Wikipedia tidak dihitung — hanya tautan artikel biru.",
+      notArticle: "Hanya tautan artikel biru yang dihitung (bukan berkas, kategori, atau halaman bantuan).",
+    },
   },
   card: {
     start: "Mulai",

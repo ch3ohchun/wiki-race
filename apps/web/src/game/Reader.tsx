@@ -2,7 +2,7 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "../styles/wiki-article.css";
 import type { Article } from "./types";
-import { normalizeWikiHref } from "./wiki-links";
+import { type BlockedReason, blockedReason, normalizeWikiHref } from "./wiki-links";
 
 export interface ReaderProps {
   article: Article;
@@ -29,7 +29,24 @@ export interface ReaderProps {
    * view while the player reads, and — `urgent` — any link they hover.
    */
   onPrefetch?: (title: string, urgent?: boolean) => void;
+  /**
+   * A short message to show the player (e.g. why their click didn't move them).
+   * A new `id` shows it again even when the text is the same.
+   */
+  notice?: Notice | null;
+  /** The game's time limit; the time left is shown once it gets close. */
+  limitMs?: number;
 }
+
+export interface Notice {
+  text: string;
+  id: number;
+}
+
+/** How long a notice stays on screen. */
+const NOTICE_MS = 5000;
+/** Show the time left once this little remains. */
+const TIME_WARNING_MS = 5 * 60_000;
 
 /** How many of a page's legal links to prefetch eagerly on render. */
 const EAGER_PREFETCH = 4;
@@ -65,8 +82,26 @@ export function Reader({
   ghost = null,
   onGiveUp,
   onPrefetch,
+  notice = null,
+  limitMs,
 }: ReaderProps) {
   const { t } = useTranslation();
+  // The message on screen: the parent's notice, or why a clicked link is blocked.
+  const [shown, setShown] = useState<Notice | null>(null);
+  useEffect(() => {
+    if (notice !== null) setShown(notice);
+  }, [notice]);
+  useEffect(() => {
+    if (shown === null) return;
+    const id = setTimeout(() => setShown(null), NOTICE_MS);
+    return () => clearTimeout(id);
+  }, [shown]);
+  const blockedText: Record<BlockedReason, string> = {
+    missing: t("play.link.missing"),
+    external: t("play.link.external"),
+    notArticle: t("play.link.notArticle"),
+  };
+  const timeLeftMs = limitMs === undefined ? null : Math.max(0, limitMs - elapsedMs);
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
   const articleRef = useRef<HTMLElement>(null);
   // Give-up needs a second click to confirm, so a stray tap doesn't end the game.
@@ -155,10 +190,15 @@ export function Reader({
 
     const title = normalizeWikiHref(href);
     if (title !== null && legalLinks.has(title)) {
+      setShown(null);
       const display = (anchor.textContent ?? "").trim();
       onNavigate(title, display === "" ? title : display);
+      return;
     }
-    // Otherwise the link is external / namespaced / not in the snapshot — blocked.
+    // Not a legal move (red link, external, file, category…): say why, instead
+    // of leaving the player wondering why nothing happened.
+    const reason = blockedReason(href, anchor.getAttribute("class") ?? "");
+    if (reason !== null) setShown({ text: blockedText[reason], id: Date.now() });
   }
 
   // Hovering a legal link warms it first (urgent) so the click is near-instant.
@@ -184,6 +224,11 @@ export function Reader({
             <span data-testid="reader-timer" className="tabular-nums">
               {formatElapsed(elapsedMs)}
             </span>
+            {timeLeftMs !== null && timeLeftMs <= TIME_WARNING_MS && (
+              <span data-testid="reader-time-left" className="tabular-nums font-medium text-red-600">
+                {t("play.timeLeft", { time: formatElapsed(timeLeftMs) })}
+              </span>
+            )}
             {onGiveUp !== undefined && (
               <button
                 type="button"
@@ -220,6 +265,18 @@ export function Reader({
           </div>
         )}
         <div className="h-[3px]">{loading && <div className="wiki-loading" />}</div>
+        {/* A live region that is always mounted, so screen readers announce it. */}
+        <div role="status" aria-live="polite">
+          {shown !== null && (
+            <div
+              key={shown.id}
+              data-testid="reader-notice"
+              className="my-1 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900"
+            >
+              {shown.text}
+            </div>
+          )}
+        </div>
       </div>
 
       <h1 className="wiki-title">{article.title}</h1>

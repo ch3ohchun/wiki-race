@@ -50,6 +50,24 @@ export const zhTW: Translation = {
     ghost: "你的最佳",
     ghostAhead: "你領先了",
     ghostBehind: "加油追上！",
+    timeLeft: "剩 {{time}}",
+    timeUpTitle: "時間到 · 目標是「{{target}}」",
+    timeUpDetail: "每局最多 {{minutes}} 分鐘，時間到就會自動結束。",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "這個條目在維基百科上不存在，換一個連結試試。",
+      notAllowed: "這個連結不能從本頁前往，換一個試試。",
+      busy: "維基百科沒有及時回應，請再點一次。",
+      offline: "連不上伺服器，請檢查網路後再點一次。",
+      failed: "這一步沒有成功，請再點一次。",
+      resynced: "你的畫面落後了一頁，已帶你回到遊戲中的位置。",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "這個條目在維基百科上還不存在，所以不能前往。",
+      external: "維基百科以外的連結不算，只有藍色的條目連結可以走。",
+      notArticle: "只有藍色的條目連結可以走（圖片、分類、說明頁都不行）。",
+    },
   },
   card: {
     start: "起點",

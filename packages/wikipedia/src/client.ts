@@ -1,4 +1,4 @@
-import { extractInternalLinks } from "./links";
+import { type LinkInfo, extractArticleLinks, extractInternalLinks } from "./links";
 import { sanitizeHtml } from "./sanitize";
 
 /** Minimal HTTP response shape the client needs — satisfied by `fetch`'s Response. */
@@ -219,16 +219,21 @@ export class WikipediaClient {
         : "";
     return (
       `https://${this.options.language}.wikipedia.org/w/api.php?action=parse&pageid=${pageId}` +
-      `&prop=${encodeURIComponent("text|revid|displaytitle")}` +
+      `&prop=${encodeURIComponent("text|revid|displaytitle|links")}` +
       `&format=json&formatversion=2&redirects=1&disableeditsection=1&disabletoc=1${variant}`
     );
   }
 
   /**
-   * Fetch an article by page id via the Action API `parse` endpoint, with display
-   * variant conversion applied (traditional/simplified). Redirects are followed
-   * server-side (`redirects=1`). Link hrefs stay canonical, so navigation is
-   * unaffected while the visible text (and title) are converted.
+   * Fetch an article by page id via the Action API `parse` endpoint — one
+   * request, served from Wikipedia's parser cache (the one its own readers
+   * fill), with display variant conversion applied for Chinese. Redirects are
+   * followed server-side (`redirects=1`). Link hrefs stay canonical, so
+   * navigation is unaffected while the visible text (and title) are converted.
+   *
+   * `prop=links` reports every link's namespace and whether its page exists,
+   * which makes the legal-move list exact: red links are dropped and
+   * "Title: Subtitle" articles are kept.
    */
   async fetchParsedById(pageId: number): Promise<FetchResult> {
     const response = await this.options.fetch(this.parseByIdUrl(pageId), this.requestInit());
@@ -237,17 +242,41 @@ export class WikipediaClient {
       throw new WikipediaError(`Wikipedia parse failed (${response.status}) for id ${pageId}`);
     }
     const data = (await response.json()) as {
-      parse?: { title: string; pageid: number; revid: number; text: string; displaytitle?: string };
+      parse?: {
+        title: string;
+        pageid: number;
+        revid: number;
+        text: string;
+        displaytitle?: string;
+        links?: Array<{ ns: number; title: string; exists?: boolean }>;
+      };
+      error?: { code?: string };
     };
-    if (data.parse === undefined) return { kind: "not_found", title: String(pageId) };
+    if (data.parse === undefined) {
+      // A missing page is a clean "not found"; anything else (rate limit,
+      // read-only, internal error) is an upstream failure the caller may retry.
+      const code = data.error?.code ?? "";
+      if (code === "" || code === "nosuchpageid" || code === "missingtitle") {
+        return { kind: "not_found", title: String(pageId) };
+      }
+      throw new WikipediaError(`Wikipedia parse error (${code}) for id ${pageId}`);
+    }
     const p = data.parse;
+    const links = Array.isArray(p.links)
+      ? extractArticleLinks(
+          p.text,
+          new Map<string, LinkInfo>(
+            p.links.map((l) => [normalizeTitle(l.title), { ns: l.ns, exists: l.exists !== false }]),
+          ),
+        )
+      : extractInternalLinks(p.text);
     const article: Article = {
       pageId: p.pageid,
       revisionId: p.revid,
       language: this.options.language,
       title: p.displaytitle !== undefined ? stripTags(p.displaytitle) : normalizeTitle(p.title),
       html: sanitizeHtml(p.text),
-      links: extractInternalLinks(p.text),
+      links,
       cacheKey: cacheKeyFor(this.options.language, p.pageid, p.revid),
     };
     return { kind: "article", article };
@@ -264,11 +293,12 @@ export class WikipediaClient {
     throw new WikipediaError(`Too many redirects starting from "${title}"`);
   }
 
-  /** Fetch by page id, following redirects (which resolve to titles). */
-  async getArticleById(pageId: number, maxRedirects = 3): Promise<FetchResult> {
-    const first = await this.fetchRawById(pageId);
-    if (first.kind !== "redirect") return first;
-    return this.getArticle(first.to, maxRedirects - 1);
+  /**
+   * Fetch by page id, following redirects. One `parse` request (see
+   * {@link fetchParsedById}); the result never has kind "redirect".
+   */
+  async getArticleById(pageId: number): Promise<FetchResult> {
+    return this.fetchParsedById(pageId);
   }
 
   private resolveUrl(titles: string[]): string {
@@ -291,7 +321,7 @@ export class WikipediaClient {
       }
       const data = (await response.json()) as {
         query?: {
-          pages?: Array<{ pageid?: number; title: string; missing?: boolean }>;
+          pages?: Array<{ pageid?: number; ns?: number; title: string; missing?: boolean }>;
           redirects?: Array<{ from: string; to: string }>;
           normalized?: Array<{ from: string; to: string }>;
         };
@@ -306,7 +336,8 @@ export class WikipediaClient {
       );
       const titleToId = new Map<string, number>();
       for (const page of data.query?.pages ?? []) {
-        if (page.pageid !== undefined && page.missing !== true) {
+        // Only articles: a namespaced page (Category:, Help:, …) is never a move.
+        if (page.pageid !== undefined && page.missing !== true && (page.ns ?? 0) === 0) {
           titleToId.set(normalizeTitle(page.title), page.pageid);
         }
       }

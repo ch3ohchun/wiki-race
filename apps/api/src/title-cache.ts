@@ -77,6 +77,21 @@ export async function resolveTitlesCached(
   return out;
 }
 
+/**
+ * The cached page id for a title, without ever calling Wikipedia (null on a
+ * miss or a KV error). For hot paths that have a slower fallback of their own.
+ */
+export async function peekTitleCached(
+  env: Env,
+  language: string,
+  title: string,
+): Promise<number | null> {
+  if (!isPlausibleTitle(title)) return null;
+  const raw = await env.CACHE.get(cacheKey(language, title)).catch(() => null);
+  const id = raw === null ? NaN : Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** Resolve one title (null if the article does not exist). */
 export async function resolveTitleCached(
   env: Env,

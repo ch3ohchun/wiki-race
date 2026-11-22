@@ -124,8 +124,23 @@ describe("QuickMatch move errors", () => {
     expect(navigates()).toBe(1);
     // ...until the server answers. An ERROR must release the board.
     await socket.push("ERROR", { code: "UPSTREAM_ERROR", message: "Failed to resolve link" });
+    // ...and say why the click didn't move them.
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("Wikipedia didn't answer in time");
     fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
     expect(navigates()).toBe(2);
+  });
+
+  it("jumps to the server's page when this screen fell behind", async () => {
+    const socket = await startRace();
+    fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
+    await socket.push("ERROR", { code: "NAV_OUT_OF_SYNC", message: "x", currentPageId: 2, steps: 1 });
+    await screen.findByRole("heading", { name: "Mid" });
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("a page behind");
+  });
+
+  it("does not blame the player's click for an error that isn't about a move", async () => {
+    await startRace().then((socket) => socket.push("ERROR", { code: "BAD_MESSAGE", message: "x" }));
+    expect(screen.queryByTestId("reader-notice")).toBeNull();
   });
 
   it("shows the error screen when the connection drops mid-race", async () => {

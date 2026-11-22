@@ -67,6 +67,42 @@ export function retryingFetch(
 }
 
 /**
+ * KV key of a cached article. Shared with the room DO, which validates moves
+ * against the cached page's `links`.
+ * v3: every language now comes from action=parse with exact link metadata (red
+ * links dropped, "Title: Subtitle" articles kept), so v2 lists are not reused.
+ */
+export function articleCacheKey(language: string, pageId: number): string {
+  return `article:v3:${language}:${pageId}`;
+}
+
+/** Legal link titles from a cached article body, or null if it can't be read. */
+export function linksFromCachedArticle(raw: string | null): string[] | null {
+  if (raw === null) return null;
+  try {
+    const body = JSON.parse(raw) as { links?: unknown };
+    return Array.isArray(body.links) && body.links.every((l) => typeof l === "string")
+      ? (body.links as string[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ArticleOptions {
+  /** KV TTL for a freshly fetched article (default {@link CACHE_TTL_SECONDS}). */
+  ttlSeconds?: number;
+  /** Skip the cache read and fetch a fresh copy (the pre-warmer's refresh). */
+  refresh?: boolean;
+}
+
+/** KV metadata stored with each cached article. */
+export interface ArticleCacheMetadata {
+  /** When the article was fetched from Wikipedia (epoch ms). */
+  fetchedAt: number;
+}
+
+/**
  * Serve a sanitized article by page id: KV cache → Wikipedia (with retry).
  * Redirects are followed and reported via `redirectedFrom`.
  */
@@ -75,13 +111,12 @@ export async function handleArticle(
   language: string,
   pageId: number,
   upstream: FetchLike,
+  options: ArticleOptions = {},
 ): Promise<Response> {
-  // v2: bumped when the fetch/conversion changed (zh variants now via action=parse)
-  // so stale pre-conversion entries are not served.
-  const cacheKey = `article:v2:${language}:${pageId}`;
+  const cacheKey = articleCacheKey(language, pageId);
 
   // KV is only a cache: a read failure falls through to a live fetch.
-  const cached = await env.CACHE.get(cacheKey).catch(() => null);
+  const cached = options.refresh === true ? null : await env.CACHE.get(cacheKey).catch(() => null);
   if (cached !== null) {
     return new Response(cached, {
       headers: { "content-type": "application/json", "X-Cache": "HIT" },
@@ -93,38 +128,20 @@ export async function handleArticle(
   const target = wikiTarget(language);
   const client = new WikipediaClient({ ...target, fetch: retryingFetch(upstream) });
 
+  // One action=parse request for every language: it follows redirects, is
+  // served from Wikipedia's parser cache, converts Chinese script variants, and
+  // reports which links exist (see WikipediaClient.fetchParsedById).
   let article;
-  let redirectedFrom: number | null = null;
   try {
-    if (target.variant !== undefined) {
-      // Chinese variants: action=parse converts the text + title reliably. Link
-      // hrefs stay canonical, so the path shows e.g. Traditional while navigation
-      // keeps working. (REST with_html Accept-Language conversion is flaky.)
-      const parsed = await client.fetchParsedById(pageId);
-      if (parsed.kind !== "article") {
-        return Response.json({ error: "not_found" }, { status: 404 });
-      }
-      article = parsed.article;
-      redirectedFrom = article.pageId !== pageId ? pageId : null;
-    } else {
-      const result = await client.fetchRawById(pageId);
-      if (result.kind === "not_found") {
-        return Response.json({ error: "not_found" }, { status: 404 });
-      }
-      if (result.kind === "redirect") {
-        const t = await client.getArticle(result.to);
-        if (t.kind !== "article") {
-          return Response.json({ error: "not_found" }, { status: 404 });
-        }
-        article = t.article;
-        redirectedFrom = pageId;
-      } else {
-        article = result.article;
-      }
+    const parsed = await client.fetchParsedById(pageId);
+    if (parsed.kind !== "article") {
+      return Response.json({ error: "not_found" }, { status: 404 });
     }
+    article = parsed.article;
   } catch {
     return Response.json({ error: "upstream_error" }, { status: 503 });
   }
+  const redirectedFrom = article.pageId !== pageId ? pageId : null;
 
   const body: ArticleResponseBody = {
     pageId: article.pageId,
@@ -139,7 +156,11 @@ export async function handleArticle(
   // A failed cache write (e.g. KV's 1 write/sec/key limit when many players open
   // the same page at once, or an exhausted quota) must not fail the request.
   try {
-    await env.CACHE.put(cacheKey, serialized, { expirationTtl: CACHE_TTL_SECONDS });
+    const metadata: ArticleCacheMetadata = { fetchedAt: Date.now() };
+    await env.CACHE.put(cacheKey, serialized, {
+      expirationTtl: options.ttlSeconds ?? CACHE_TTL_SECONDS,
+      metadata,
+    });
   } catch {
     // serve uncached
   }

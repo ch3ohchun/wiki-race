@@ -51,6 +51,24 @@ export const de: Translation = {
     ghost: "Deine Bestleistung",
     ghostAhead: "Du liegst vorn",
     ghostBehind: "Hol auf!",
+    timeLeft: "noch {{time}}",
+    timeUpTitle: "Zeit abgelaufen – das Ziel war „{{target}}“",
+    timeUpDetail: "Eine Runde dauert höchstens {{minutes}} Minuten und endet dann von selbst.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "Diesen Artikel gibt es in Wikipedia nicht. Probiere einen anderen Link.",
+      notAllowed: "Diesem Link kann von dieser Seite aus nicht gefolgt werden. Probiere einen anderen.",
+      busy: "Wikipedia hat nicht rechtzeitig geantwortet. Bitte klicke noch einmal.",
+      offline: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und klicke noch einmal.",
+      failed: "Dieser Zug ist nicht angekommen. Bitte klicke noch einmal.",
+      resynced: "Deine Anzeige hing eine Seite hinterher – jetzt bist du dort, wo das Spiel dich sieht.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "Diesen Artikel gibt es in Wikipedia noch nicht, deshalb kannst du nicht dorthin.",
+      external: "Links außerhalb von Wikipedia zählen nicht – nur blaue Artikellinks.",
+      notArticle: "Nur blaue Artikellinks zählen (keine Dateien, Kategorien oder Hilfeseiten).",
+    },
   },
   card: {
     start: "Start",

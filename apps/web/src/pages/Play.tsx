@@ -13,9 +13,10 @@ import {
   startMatch as apiStartMatch,
 } from "../api/client";
 import { type GhostStep, createGhostReplay } from "../game/ghost";
+import { navErrorKey } from "../game/nav-errors";
 import { cancelQueued, getPrefetched, prefetch } from "../game/prefetch";
 import { withRetry } from "../lib/retry";
-import { Reader } from "../game/Reader";
+import { type Notice, Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
 import { type BestRecord, getChosenName, updateBest } from "../lib/player";
@@ -38,7 +39,13 @@ const defaultDeps: PlayDeps = {
   getPercentile: apiGetPercentile,
 };
 
-type Phase = "loading" | "playing" | "finished" | "gaveup" | "error";
+type Phase = "loading" | "playing" | "finished" | "gaveup" | "timeup" | "error";
+
+/** Fallback when a server doesn't say (older deploys used the 10-minute cap). */
+const DEFAULT_LIMIT_MS = 10 * 60_000;
+
+/** Thrown inside the navigate retry so a Wikipedia hiccup is retried, not shown. */
+class UpstreamBusy extends Error {}
 
 export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: PlayDeps }) {
   const { t, i18n } = useTranslation();
@@ -59,6 +66,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [percentile, setPercentile] = useState<number | null>(null);
   const [ghost, setGhost] = useState<GhostRun | null>(null);
   const [ghostStep, setGhostStep] = useState(0);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [limitMs, setLimitMs] = useState(DEFAULT_LIMIT_MS);
   const startedAt = useRef(0);
   const path = useRef<string[]>([]);
   // The current run's timeline (toPageId + ms-since-start), saved as your ghost.
@@ -97,6 +106,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         );
         setGhost(getGhostRun(ghostStorageKey.current));
         setGhostStep(0);
+        setLimitMs(started.limitMs ?? DEFAULT_LIMIT_MS);
         startedAt.current = Date.now();
         setElapsedMs(0);
         setPhase("playing");
@@ -111,11 +121,26 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     };
   }, [mode, wikiLanguage, deps]);
 
+  // The game ends when it runs out of time — the server settles it then, and
+  // would reject every later click — so end it here too, and say why.
+  const endTimeUp = useCallback(() => {
+    setElapsedMs(Date.now() - startedAt.current);
+    setFinalPath([...path.current]);
+    setNavigating(false);
+    setPhase("timeup");
+  }, []);
+
   useEffect(() => {
     if (phase !== "playing") return;
-    const id = setInterval(() => setElapsedMs(Date.now() - startedAt.current), 250);
+    const id = setInterval(() => {
+      const elapsed = Date.now() - startedAt.current;
+      setElapsedMs(elapsed);
+      if (elapsed >= limitMs) endTimeUp();
+    }, 250);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [phase, limitMs, endTimeUp]);
+
+  const say = useCallback((text: string) => setNotice({ text, id: Date.now() }), []);
 
   // Replay your best run as a "ghost", on its original timeline, so you can
   // race your past self (most useful on the Daily's fixed route).
@@ -129,6 +154,30 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     );
     return () => replay.stop();
   }, [phase, ghost, match]);
+
+  /** The player reached the target with `finalSteps`: record it and show the result. */
+  const finishGame = useCallback(
+    (finalSteps: number) => {
+      if (match === null) return;
+      const elapsed = Date.now() - startedAt.current;
+      setElapsedMs(elapsed);
+      setFinalPath([...path.current]);
+      // Save this run as your ghost if it beats your previous best route.
+      saveGhostRun(ghostStorageKey.current, { steps: finalSteps, path: timeline.current });
+      const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
+      setBestResult(best);
+      setNewBest(isNewBest);
+      setPhase("finished");
+      setNavigating(false);
+      // "Beat X% of players" — only where there's a shared pool (politics/daily).
+      if (mode === "politics" || mode === "daily") {
+        void deps
+          .getPercentile(mode, match.wikiLanguage, finalSteps)
+          .then((p) => setPercentile(p));
+      }
+    },
+    [match, mode, deps],
+  );
 
   const onNavigate = useCallback(
     async (title: string, displayTitle: string) => {
@@ -156,19 +205,66 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       };
       let ack: Awaited<ReturnType<PlayDeps["navigate"]>>;
       try {
-        ack = await withRetry(() => deps.navigate(match.roomId, move), 4, 500);
-      } catch {
-        // Still no answer after the retries: most likely offline. Undo the
-        // optimistic render so the board shows the server's last known page.
+        ack = await withRetry(
+          async () => {
+            const result = await deps.navigate(match.roomId, move);
+            // Wikipedia didn't answer while the server checked the link: nothing
+            // was applied, so the same action is safe to send again.
+            if (result.type === "ERROR" && result.payload.code === "UPSTREAM_ERROR") {
+              throw new UpstreamBusy();
+            }
+            return result;
+          },
+          4,
+          500,
+        );
+      } catch (err) {
+        // Still no answer after the retries. Undo the optimistic render so the
+        // board shows the server's last known page, and say what went wrong.
         if (pre !== null) setArticle(previous);
         setNavigating(false);
+        say(t(err instanceof UpstreamBusy ? "play.nav.busy" : "play.nav.offline"));
         return;
       }
 
-      if (ack.type !== "NAVIGATION_ACK" || ack.payload.currentPageId === undefined) {
+      if (ack.type !== "NAVIGATION_ACK" || ack.payload?.currentPageId === undefined) {
         if (pre !== null) setArticle(previous); // move rejected — undo optimistic render
+        // A 401/429 body has no payload at all.
+        const code = ack.payload?.code;
+        const serverPage = ack.payload?.currentPageId;
+        if (code === "NO_MATCH") {
+          endTimeUp(); // the server already ended this game (its time limit)
+          return;
+        }
+        if (
+          (code === "NAV_OUT_OF_SYNC" || code === "NAV_ALREADY_FINISHED") &&
+          serverPage !== undefined
+        ) {
+          // This screen fell behind the server (a lost response, another tab).
+          // Jump to where the server has the player instead of failing forever.
+          const serverSteps = ack.payload.steps ?? steps;
+          setSteps(serverSteps);
+          if (serverPage === match.targetPageId) {
+            path.current = [...path.current, targetTitle];
+            finishGame(serverSteps);
+            return;
+          }
+          try {
+            const page = await withRetry(() => deps.getArticle(match.wikiLanguage, serverPage));
+            path.current = [...path.current, page.title];
+            setArticle(page);
+            say(t("play.nav.resynced"));
+          } catch {
+            setErrorCode("article_failed");
+            setPhase("error");
+          } finally {
+            setNavigating(false);
+          }
+          return;
+        }
         setNavigating(false);
-        return; // illegal/blocked move — Reader already gates, so this is rare
+        say(t(navErrorKey(code)));
+        return;
       }
       setSteps(ack.payload.steps ?? steps);
       const current = ack.payload.currentPageId;
@@ -179,23 +275,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         { toPageId: current, relativeMs: Date.now() - startedAt.current },
       ];
       if (current === match.targetPageId) {
-        const elapsed = Date.now() - startedAt.current;
-        const finalSteps = ack.payload.steps ?? steps;
-        setElapsedMs(elapsed);
-        setFinalPath([...path.current]);
-        // Save this run as your ghost if it beats your previous best route.
-        saveGhostRun(ghostStorageKey.current, { steps: finalSteps, path: timeline.current });
-        const { best, isNewBest } = updateBest(mode, finalSteps, elapsed);
-        setBestResult(best);
-        setNewBest(isNewBest);
-        setPhase("finished");
-        setNavigating(false);
-        // "Beat X% of players" — only where there's a shared pool (politics/daily).
-        if (mode === "politics" || mode === "daily") {
-          void deps
-            .getPercentile(mode, match.wikiLanguage, finalSteps)
-            .then((p) => setPercentile(p));
-        }
+        finishGame(ack.payload.steps ?? steps);
         return;
       }
 
@@ -215,7 +295,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         setNavigating(false);
       }
     },
-    [match, article, steps, deps, navigating, mode],
+    [match, article, steps, deps, navigating, finishGame, endTimeUp, say, t, targetTitle],
   );
 
   const onPrefetch = useCallback(
@@ -249,7 +329,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     );
   }
 
-  if (phase === "gaveup") {
+  if (phase === "gaveup" || phase === "timeup") {
     const shareData: ShareCardData = {
       brand: "WikiRace",
       challengeNumber: t(`modes.${mode}.title`),
@@ -269,7 +349,14 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     };
     return (
       <ResultScreen
-        heading={t("play.gaveUpTitle", { target: targetTitle })}
+        heading={
+          phase === "timeup"
+            ? t("play.timeUpTitle", { target: targetTitle })
+            : t("play.gaveUpTitle", { target: targetTitle })
+        }
+        {...(phase === "timeup"
+          ? { detail: t("play.timeUpDetail", { minutes: Math.round(limitMs / 60_000) }) }
+          : {})}
         steps={steps}
         elapsedMs={elapsedMs}
         path={finalPath}
@@ -351,6 +438,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           ghost={ghost !== null ? { stepIndex: ghostStep, bestSteps: ghost.steps } : null}
           onGiveUp={onGiveUp}
           onPrefetch={onPrefetch}
+          notice={notice}
+          limitMs={limitMs}
         />
       )}
     </div>

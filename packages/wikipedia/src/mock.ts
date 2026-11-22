@@ -5,6 +5,7 @@ import {
   WikipediaClient,
   normalizeTitle,
 } from "./client";
+import { hrefToTitle } from "./links";
 
 export interface MockPage {
   id: number;
@@ -82,6 +83,23 @@ function parseTitleFromUrl(url: string): string {
   }
 }
 
+/**
+ * The `prop=links` list the real API would return for a fixture's HTML: every
+ * wikilink, namespaced when its title has a prefix, and always existing (the
+ * fixtures don't model red links — a test that needs them builds its own).
+ */
+function mockLinkInfo(html: string): Array<{ ns: number; title: string; exists: boolean }> {
+  const seen = new Set<string>();
+  const out: Array<{ ns: number; title: string; exists: boolean }> = [];
+  for (const m of html.matchAll(/href="([^"]*)"/g)) {
+    const title = hrefToTitle(m[1]!);
+    if (title === null || seen.has(title)) continue;
+    seen.add(title);
+    out.push({ ns: title.includes(":") ? 14 : 0, title, exists: true });
+  }
+  return out;
+}
+
 function httpResponse(status: number, data: unknown): WikiHttpResponse {
   const body = JSON.stringify(data);
   return {
@@ -115,6 +133,7 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
           revid: page.revisionId,
           displaytitle: page.title,
           text: page.html ?? "",
+          links: mockLinkInfo(page.html ?? ""),
         },
       });
     }

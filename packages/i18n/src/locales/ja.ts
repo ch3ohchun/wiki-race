@@ -51,6 +51,24 @@ export const ja: Translation = {
     ghost: "自己ベスト",
     ghostAhead: "リード中",
     ghostBehind: "追いつこう！",
+    timeLeft: "残り {{time}}",
+    timeUpTitle: "時間切れ · ゴールは「{{target}}」でした",
+    timeUpDetail: "1ゲームは最大 {{minutes}} 分です。時間になると自動で終了します。",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "この記事はウィキペディアに存在しません。別のリンクを試してください。",
+      notAllowed: "このページからはこのリンクに進めません。別のリンクを試してください。",
+      busy: "ウィキペディアの応答が間に合いませんでした。もう一度クリックしてください。",
+      offline: "サーバーに接続できません。接続を確認して、もう一度クリックしてください。",
+      failed: "この一手は反映されませんでした。もう一度クリックしてください。",
+      resynced: "画面が1ページ遅れていたので、ゲーム上の現在地に移動しました。",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "この記事はまだウィキペディアにないため、移動できません。",
+      external: "ウィキペディア外へのリンクは使えません。青い記事リンクだけが有効です。",
+      notArticle: "使えるのは青い記事リンクだけです（画像・カテゴリ・ヘルプは不可）。",
+    },
   },
   card: {
     start: "スタート",

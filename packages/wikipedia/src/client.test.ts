@@ -203,6 +203,62 @@ describe("fetchParsedById (variant-converted article)", () => {
     const client = new WikipediaClient({ language: "zh", variant: "zh-tw", fetch });
     expect((await client.fetchParsedById(9)).kind).toBe("not_found");
   });
+
+  it("throws (retryable upstream failure) on any other API error, e.g. rate limiting", async () => {
+    const fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: { code: "ratelimited" } }),
+      text: async () => "",
+    })) as unknown as import("./client").FetchLike;
+    const client = new WikipediaClient({ language: "en", fetch });
+    await expect(client.fetchParsedById(9)).rejects.toThrow(/ratelimited/);
+  });
+});
+
+describe("legal links from action=parse prop=links", () => {
+  function fetchWith(text: string, links: Array<{ ns: number; title: string; exists?: boolean }>) {
+    return (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        parse: { title: "Page", pageid: 1, revid: 2, displaytitle: "Page", text, links },
+      }),
+      text: async () => "",
+    })) as unknown as import("./client").FetchLike;
+  }
+
+  it("drops red links (Parsoid and legacy markup) and keeps ':' titles in namespace 0", async () => {
+    const text =
+      '<p><a href="/wiki/Mission:_Impossible">MI</a> ' +
+      '<a href="/w/index.php?title=Nowhere&amp;action=edit&amp;redlink=1" class="new">Nowhere</a> ' +
+      '<a href="./Ghost_town?action=edit&redlink=1" class="new">Ghost</a> ' +
+      '<a href="/wiki/Deleted_page">gone</a> ' +
+      '<a href="/wiki/File:Cat.jpg">img</a> ' +
+      '<a href="/wiki/Help:Contents">help</a> ' +
+      '<a href="/wiki/Science">Science</a></p>';
+    const client = new WikipediaClient({
+      language: "en",
+      fetch: fetchWith(text, [
+        { ns: 0, title: "Mission: Impossible", exists: true },
+        { ns: 0, title: "Nowhere", exists: false },
+        { ns: 0, title: "Ghost town", exists: false },
+        { ns: 0, title: "Deleted page", exists: false },
+        { ns: 12, title: "Help:Contents", exists: true },
+        { ns: 0, title: "Science", exists: true },
+      ]),
+    });
+    const r = await client.fetchParsedById(1);
+    expect(r.kind === "article" && r.article.links).toEqual(["Mission: Impossible", "Science"]);
+  });
+
+  it("without prop=links, still drops red links and ':' titles", () => {
+    const html =
+      '<a href="/w/index.php?title=Nowhere&amp;action=edit&amp;redlink=1" class="new">x</a>' +
+      '<a href="./Ghost?action=edit&redlink=1">y</a><a href="./Real">z</a><a href="./A:B">w</a>';
+    expect(extractInternalLinks(html)).toEqual(["Real"]);
+    expect(normalizeInternalTitle("/w/index.php?title=Foo")).toBeNull();
+  });
 });
 
 describe("User-Agent (Wikimedia API policy)", () => {

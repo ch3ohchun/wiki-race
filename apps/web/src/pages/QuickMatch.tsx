@@ -1,5 +1,5 @@
 import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { getChosenName } from "../lib/player";
@@ -14,7 +14,8 @@ import {
 } from "../api/client";
 import { cancelQueued, getPrefetched, prefetch } from "../game/prefetch";
 import { withRetry } from "../lib/retry";
-import { Reader } from "../game/Reader";
+import { navErrorKey } from "../game/nav-errors";
+import { type Notice, Reader } from "../game/Reader";
 import {
   type PlayerSummary,
   type ServerFrame,
@@ -46,6 +47,8 @@ const defaultDeps: QuickDeps = {
 
 type Phase = "searching" | "timeout" | "playing" | "finished" | "error";
 const POLL_INTERVAL_MS = 1500;
+/** Head-to-head races end after 10 minutes (the server's DEFAULT_MATCH_LIMIT_MS). */
+const QUICK_LIMIT_MS = 10 * 60_000;
 
 export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const { t, i18n } = useTranslation();
@@ -67,6 +70,14 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const targetTitleRef = useRef("");
   const pendingDisplay = useRef("");
   const pendingTitle = useRef("");
+  // A move is in flight: an ERROR frame now is that move's rejection.
+  const navPending = useRef(false);
+  // Why the last click didn't move you (an i18n key; translated when shown).
+  const [notice, setNotice] = useState<{ key: string; id: number } | null>(null);
+  const shownNotice = useMemo<Notice | null>(
+    () => (notice === null ? null : { text: t(notice.key), id: notice.id }),
+    [notice, t],
+  );
 
   const ws = useRef<WebSocket | null>(null);
   const ticket = useRef<string | null>(null);
@@ -134,6 +145,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           break;
         }
         case "NAVIGATION_ACK": {
+          navPending.current = false;
           setMySteps((frame.payload.steps as number) ?? 0);
           const current = frame.payload.currentPageId as number;
           // Record the page reached using the link's visible (display) text.
@@ -162,7 +174,31 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         }
         case "ERROR": {
           // A rejected move (e.g. the server couldn't reach Wikipedia): let the
-          // player click again instead of freezing the board for the whole match.
+          // player click again instead of freezing the board for the whole match,
+          // and tell them why the click didn't move them.
+          const wasMove = navPending.current;
+          navPending.current = false;
+          const code = frame.payload.code as string | undefined;
+          const serverPage = frame.payload.currentPageId as number | undefined;
+          if (wasMove && code === "NAV_OUT_OF_SYNC" && serverPage !== undefined) {
+            // This screen fell behind the server: jump to where it has the player.
+            setMySteps((frame.payload.steps as number | undefined) ?? 0);
+            try {
+              const page = await withRetry(() => deps.getArticle(wikiLanguage, serverPage));
+              if (!cancelled.current) {
+                path.current = [...path.current, page.title];
+                setArticle(page);
+                setNotice({ key: "play.nav.resynced", id: Date.now() });
+              }
+            } catch {
+              if (!cancelled.current) setPhase("error");
+            } finally {
+              if (!cancelled.current) setNavigating(false);
+            }
+            break;
+          }
+          // NO_MATCH: the race just ended — MATCH_FINISHED follows; nothing to say.
+          if (wasMove && code !== "NO_MATCH") setNotice({ key: navErrorKey(code), id: Date.now() });
           setNavigating(false);
           break;
         }
@@ -273,6 +309,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   function onNavigate(title: string, displayTitle: string) {
     if (article === null || navigating) return;
     setNavigating(true);
+    navPending.current = true;
     cancelQueued();
     pendingDisplay.current = displayTitle;
     pendingTitle.current = title;
@@ -394,6 +431,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           onNavigate={onNavigate}
           loading={navigating}
           onPrefetch={onPrefetch}
+          notice={shownNotice}
+          limitMs={QUICK_LIMIT_MS}
         />
       )}
     </div>

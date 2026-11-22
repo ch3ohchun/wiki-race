@@ -1,7 +1,12 @@
 import { env } from "cloudflare:test";
 import { WikipediaClient, createMockFetch } from "@wikirace/wikipedia";
 import { describe, expect, it } from "vitest";
-import { resolvePairCached, resolveTitleCached, resolveTitlesCached } from "../src/title-cache";
+import {
+  peekTitleCached,
+  resolvePairCached,
+  resolveTitleCached,
+  resolveTitlesCached,
+} from "../src/title-cache";
 
 /** A mock-fixture client that counts upstream requests. */
 function countingClient() {
@@ -84,5 +89,15 @@ describe("title → page id cache", () => {
       },
     } as unknown as KVNamespace;
     expect(await resolveTitleCached({ ...env, CACHE: brokenKv }, "t5", "Science", client)).toBe(200);
+  });
+
+  it("peek answers from KV only — a miss never goes upstream", async () => {
+    const { client, counter } = countingClient();
+    expect(await peekTitleCached(env, "peek", "Science")).toBeNull();
+    await resolveTitleCached(env, "peek", "Science", client);
+    const calls = counter.calls;
+    expect(await peekTitleCached(env, "peek", "Science")).toBe(200);
+    expect(await peekTitleCached(env, "peek", "Science\t")).toBeNull();
+    expect(counter.calls).toBe(calls);
   });
 });

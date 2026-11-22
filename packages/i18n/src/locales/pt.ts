@@ -51,6 +51,24 @@ export const pt: Translation = {
     ghost: "Seu recorde",
     ghostAhead: "Você está na frente",
     ghostBehind: "Alcance-o!",
+    timeLeft: "Faltam {{time}}",
+    timeUpTitle: "Acabou o tempo — o destino era “{{target}}”",
+    timeUpDetail: "Uma partida dura no máximo {{minutes}} minutos e depois termina sozinha.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "Esse artigo não existe na Wikipédia. Tente outro link.",
+      notAllowed: "Esse link não pode ser seguido a partir desta página. Tente outro.",
+      busy: "A Wikipédia não respondeu a tempo. Clique de novo.",
+      offline: "Não foi possível falar com o servidor. Verifique sua conexão e clique de novo.",
+      failed: "Essa jogada não foi registrada. Clique de novo.",
+      resynced: "Sua tela estava uma página atrás; agora você está onde a partida registrou.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "Este artigo ainda não existe na Wikipédia, então não dá para ir até ele.",
+      external: "Links fora da Wikipédia não contam: só valem os links azuis para artigos.",
+      notArticle: "Só valem os links azuis para artigos (não arquivos, categorias nem páginas de ajuda).",
+    },
   },
   card: {
     start: "Início",

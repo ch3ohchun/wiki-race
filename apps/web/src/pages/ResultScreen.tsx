@@ -6,6 +6,8 @@ import { downloadResultCard, shareResultCard, svgToDataUrl } from "../share/card
 
 export interface ResultScreenProps {
   heading: string;
+  /** A line under the heading (e.g. why the game ended). */
+  detail?: string;
   steps: number;
   elapsedMs: number;
   /** The articles visited, in order (start → … → target). */
@@ -21,6 +23,7 @@ export interface ResultScreenProps {
 
 export function ResultScreen({
   heading,
+  detail,
   steps,
   elapsedMs,
   path,
@@ -38,6 +41,7 @@ export function ResultScreen({
       {celebrate && <Confetti />}
 
       <h2 className="mb-2 text-2xl font-bold">{heading}</h2>
+      {detail !== undefined && <p className="mb-2 text-sm text-gray-600">{detail}</p>}
       {shareData.title !== undefined && shareData.title !== "" && (
         <p className="mb-2 text-lg font-semibold text-blue-700">「{shareData.title}」</p>
       )}

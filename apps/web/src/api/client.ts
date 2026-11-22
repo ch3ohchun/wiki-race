@@ -13,6 +13,8 @@ export interface StartResult {
   targetTitle?: string;
   /** The start article, bundled by the server so the game can render at once. */
   startArticle?: Article | null;
+  /** The game's time limit; the server ends the game after it. */
+  limitMs?: number;
 }
 
 export interface NavResult {

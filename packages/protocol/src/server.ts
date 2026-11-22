@@ -109,6 +109,9 @@ export const errorMessage = z.object({
   payload: z.object({
     code: z.string().min(1),
     message: z.string().min(1),
+    /** On a rejected move: where the server has the player (to resync a stale client). */
+    currentPageId: pageId.optional(),
+    steps: z.number().int().nonnegative().optional(),
   }),
 });
 

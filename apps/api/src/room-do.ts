@@ -2,6 +2,7 @@ import {
   type ArticleLinks,
   DEFAULT_MATCH_LIMIT_MS,
   LinkSnapshot,
+  SOLO_MATCH_LIMIT_MS,
   type NavigateCommand,
   type PlayerProgress,
   type PlayerResult,
@@ -13,7 +14,7 @@ import {
 import { parseClientMessage } from "@wikirace/protocol";
 import type { PlayerSummary, RoomStatus, ServerMessage } from "@wikirace/protocol";
 import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
-import { retryingFetch } from "./article-proxy";
+import { articleCacheKey, linksFromCachedArticle, retryingFetch } from "./article-proxy";
 import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
 import { recordGhost } from "./ghost";
@@ -55,6 +56,8 @@ interface MatchConfig {
   live?: boolean;
   /** Set for daily-challenge matches (for ranked submission). */
   challengeId?: string | null;
+  /** Hard time limit; defaults to DEFAULT_MATCH_LIMIT_MS (single-player modes get longer). */
+  limitMs?: number;
   /** Game mode recorded at settlement (solo/daily/politics/quick). */
   mode?: string;
 }
@@ -89,7 +92,23 @@ interface NavInput {
   toPageId?: number;
   toTitle?: string;
   serverTime: number;
+  /**
+   * What the calling Worker already knows from its own (same-colo) KV cache:
+   * the from-page's legal link titles and the clicked title's page id. Only the
+   * Worker sets this — never a client — and it is used only when `language`
+   * matches the match's, so validation needs no Wikipedia call at all.
+   */
+  hints?: NavHints;
 }
+
+export interface NavHints {
+  language: string;
+  fromLinks?: string[];
+  toPageId?: number;
+}
+
+/** In-memory link lists kept per DO instance (pages a player is on or about to be). */
+const LINK_CACHE_MAX = 32;
 
 interface NavEventRecord {
   userId: string;
@@ -117,6 +136,8 @@ export class RoomDO {
   private titleResolver: ((title: string) => Promise<number | null>) | null = null;
   /** Injectable per-page legal link TITLES loader (fast validation). */
   private titlesLoader: ((pageId: number) => Promise<string[]>) | null = null;
+  /** Link titles per `${language}:${pageId}`, loaded or loading (LINK_CACHE_MAX). */
+  private readonly pageTitles = new Map<string, Promise<string[]>>();
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -144,23 +165,52 @@ export class RoomDO {
    * client just fetched this page to render it) → usually zero upstream calls,
    * avoiding resolving hundreds of link titles to page ids per move.
    */
-  private async loadPageTitles(match: MatchConfig, pageId: number): Promise<string[]> {
-    if (this.titlesLoader !== null) return await this.titlesLoader(pageId);
-    const cached = await this.env.CACHE.get(`article:v2:${match.wikiLanguage}:${pageId}`).catch(() => null);
-    if (cached !== null) {
-      try {
-        const body = JSON.parse(cached) as { links?: string[] };
-        if (Array.isArray(body.links)) return body.links;
-      } catch {
-        // fall through to a live fetch
-      }
+  private loadPageTitles(match: MatchConfig, pageId: number): Promise<string[]> {
+    const key = `${match.wikiLanguage}:${pageId}`;
+    const known = this.pageTitles.get(key);
+    if (known !== undefined) return known;
+    const loading =
+      this.titlesLoader !== null
+        ? this.titlesLoader(pageId)
+        : this.fetchPageTitles(match.wikiLanguage, pageId);
+    this.pageTitles.set(key, loading);
+    if (this.pageTitles.size > LINK_CACHE_MAX) {
+      const oldest = this.pageTitles.keys().next().value;
+      if (oldest !== undefined) this.pageTitles.delete(oldest);
     }
+    // Keep only good answers: a failure or an empty list is retried next time.
+    loading.then(
+      (titles) => {
+        if (titles.length === 0) this.pageTitles.delete(key);
+      },
+      () => this.pageTitles.delete(key),
+    );
+    return loading;
+  }
+
+  /** KV (the article the player was served) → one live action=parse request. */
+  private async fetchPageTitles(language: string, pageId: number): Promise<string[]> {
+    const cached = linksFromCachedArticle(
+      await this.env.CACHE.get(articleCacheKey(language, pageId)).catch(() => null),
+    );
+    if (cached !== null) return cached;
     const client = new WikipediaClient({
-      ...wikiTarget(match.wikiLanguage),
+      ...wikiTarget(language),
       fetch: retryingFetch((u, init) => fetch(u, init)),
     });
-    const result = await client.getArticleById(pageId);
+    const result = await client.fetchParsedById(pageId);
     return result.kind === "article" ? result.article.links : [];
+  }
+
+  /**
+   * Start loading a page's links in the background — the page a player just
+   * moved to — so their next click validates without waiting on Wikipedia.
+   * The promise is cached, so the click that follows simply awaits it.
+   */
+  private warmPageTitles(match: MatchConfig, pageId: number): void {
+    this.loadPageTitles(match, pageId).catch(() => {
+      // best-effort; the click path loads (and reports) it again
+    });
   }
 
   /** Resolve a clicked link title to its page id (injected resolver, else live). */
@@ -230,12 +280,18 @@ export class RoomDO {
         wikiLanguage: body.challenge.wikiLanguage,
         challengeId: body.challenge.challengeId ?? null,
         ...(body.challenge.mode !== undefined ? { mode: body.challenge.mode } : {}),
+        // Single-player (solo/daily/politics): a long cap that only ends games
+        // left open, never one being played.
+        limitMs: SOLO_MATCH_LIMIT_MS,
       });
+      // No link warm-up here: these single-player modes navigate over HTTP, and the
+      // Worker hands each move the links from its own cache (see NavHints).
       return Response.json({
         matchId: await this.getMatchId(),
         startPageId: body.challenge.startPageId,
         targetPageId: body.challenge.targetPageId,
         wikiLanguage: body.challenge.wikiLanguage,
+        limitMs: SOLO_MATCH_LIMIT_MS,
       });
     }
 
@@ -246,12 +302,14 @@ export class RoomDO {
         fromPageId: number;
         toPageId?: number;
         toTitle?: string;
+        hints?: NavHints;
       };
       const response = await this.handleNavigate(body.userId, {
         actionId: body.actionId,
         fromPageId: body.fromPageId,
         ...(body.toPageId !== undefined ? { toPageId: body.toPageId } : {}),
         ...(body.toTitle !== undefined ? { toTitle: body.toTitle } : {}),
+        ...(body.hints !== undefined ? { hints: body.hints } : {}),
         serverTime: Date.now(),
       });
       return Response.json(response);
@@ -355,7 +413,7 @@ export class RoomDO {
     await this.ctx.storage.put("players", players);
 
     // Hard cap: settle if nobody finishes within the match time limit.
-    const capAt = config.startedAt + DEFAULT_MATCH_LIMIT_MS;
+    const capAt = config.startedAt + (config.limitMs ?? DEFAULT_MATCH_LIMIT_MS);
     if (capAt > Date.now()) {
       await this.ctx.storage.setAlarm(capAt);
     }
@@ -369,6 +427,7 @@ export class RoomDO {
     wikiLanguage: string;
     challengeId?: string | null;
     mode?: string;
+    limitMs?: number;
   }): Promise<void> {
     await this.startMatch({
       startPageId: config.startPageId,
@@ -380,6 +439,7 @@ export class RoomDO {
       live: true,
       challengeId: config.challengeId ?? null,
       ...(config.mode !== undefined ? { mode: config.mode } : {}),
+      ...(config.limitMs !== undefined ? { limitMs: config.limitMs } : {}),
     });
   }
 
@@ -417,6 +477,21 @@ export class RoomDO {
     const meta = await this.ensureMeta("");
     const match = await this.ctx.storage.get<MatchConfig>("match");
     if (match === undefined || meta.status !== "in_progress") {
+      // A retry of a move that already counted (typically the winning one, whose
+      // response was lost) gets its ACK back, not "no match".
+      if (match !== undefined) {
+        const record = (await this.loadPlayers())[userId];
+        const progress = record ? (await this.loadProgress())[record.playerId] : undefined;
+        if (progress?.appliedActionIds.includes(input.actionId)) {
+          return this.ackEvent(meta, {
+            actionId: input.actionId,
+            accepted: true,
+            steps: progress.steps,
+            currentPageId: progress.currentPageId,
+            stateVersion: meta.stateVersion,
+          });
+        }
+      }
       return this.errorEvent(meta, "NO_MATCH", "No match in progress");
     }
 
@@ -429,13 +504,16 @@ export class RoomDO {
     let toPageId = input.toPageId;
     let snapshot: LinkSnapshot;
 
+    // Worker-supplied knowledge, trusted only for this match's language.
+    const hints = input.hints?.language === match.wikiLanguage ? input.hints : undefined;
+
     if (match.live === true && input.toTitle !== undefined && input.toPageId === undefined) {
       // Fast path: validate the clicked link by TITLE against the current page's
       // link titles (from KV cache) and resolve only that one title to a page id
       // — avoids resolving hundreds of links per move.
       let titles: string[];
       try {
-        titles = await this.loadPageTitles(match, input.fromPageId);
+        titles = hints?.fromLinks ?? (await this.loadPageTitles(match, input.fromPageId));
       } catch {
         this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "link_load" } });
         return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to load page links");
@@ -446,7 +524,7 @@ export class RoomDO {
       }
       let resolved: number | null;
       try {
-        resolved = await this.resolveToPageId(match, input.toTitle);
+        resolved = hints?.toPageId ?? (await this.resolveToPageId(match, input.toTitle));
       } catch {
         this.metricSink({ name: "upstream_error", value: 1, tags: { phase: "resolve" } });
         return this.errorEvent(meta, "UPSTREAM_ERROR", "Failed to resolve link");
@@ -505,7 +583,12 @@ export class RoomDO {
 
     if (!result.accepted) {
       const reason = result.rejection ?? "rejected";
-      return this.errorEvent(freshMeta, `NAV_${reason.toUpperCase()}`, `Navigation rejected (${reason})`);
+      // Tell the client where the server has it, so a client that fell behind
+      // (a lost response, a second tab) can jump there instead of being stuck.
+      return this.errorEvent(freshMeta, `NAV_${reason.toUpperCase()}`, `Navigation rejected (${reason})`, {
+        currentPageId: progress.currentPageId,
+        steps: progress.steps,
+      });
     }
 
     if (result.rejection === null) {
@@ -532,6 +615,10 @@ export class RoomDO {
 
       if (result.finished) {
         await this.onPlayerFinished(match);
+      } else if (input.toTitle !== undefined && input.hints === undefined) {
+        // A WebSocket race (no Worker in between to bring the links): the player
+        // is reading the new page now, so get its links ready for their next click.
+        this.warmPageTitles(match, result.progress.currentPageId);
       }
     }
 
@@ -665,7 +752,7 @@ export class RoomDO {
     const progressMap = await this.loadProgress();
     const first = this.earliestFinish(progressMap);
     if (first !== null) {
-      const deadline = effectiveDeadline(match.startedAt, first);
+      const deadline = effectiveDeadline(match.startedAt, first, match.limitMs);
       if (deadline <= Date.now()) {
         await this.settle();
       } else {
@@ -1063,7 +1150,12 @@ export class RoomDO {
     };
   }
 
-  private async errorEvent(meta: RoomMeta, code: string, message: string): Promise<ServerMessage> {
+  private async errorEvent(
+    meta: RoomMeta,
+    code: string,
+    message: string,
+    position?: { currentPageId: number; steps: number },
+  ): Promise<ServerMessage> {
     meta.seq += 1;
     await this.ctx.storage.put("meta", meta);
     return {
@@ -1071,7 +1163,7 @@ export class RoomDO {
       protocolVersion: 1,
       matchId: meta.roomId,
       sequenceNumber: meta.seq,
-      payload: { code, message },
+      payload: { code, message, ...(position ?? {}) },
     };
   }
 

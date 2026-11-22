@@ -57,6 +57,24 @@ export const fr: Translation = {
     ghost: "Votre record",
     ghostAhead: "Vous êtes en tête",
     ghostBehind: "Rattrapez-le\u202f!",
+    timeLeft: "Encore {{time}}",
+    timeUpTitle: "Temps écoulé — l’arrivée était «\u00a0{{target}}\u00a0»",
+    timeUpDetail: "Une partie dure au plus {{minutes}}\u00a0minutes, puis se termine d’elle-même.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "Cet article n’existe pas sur Wikipédia. Essayez un autre lien.",
+      notAllowed: "Ce lien ne peut pas être suivi depuis cette page. Essayez-en un autre.",
+      busy: "Wikipédia n’a pas répondu à temps. Cliquez à nouveau.",
+      offline: "Impossible de joindre le serveur. Vérifiez votre connexion et cliquez à nouveau.",
+      failed: "Ce coup n’a pas été pris en compte. Cliquez à nouveau.",
+      resynced: "Votre écran avait une page de retard\u00a0: vous voici là où la partie vous situe.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "Cet article n’existe pas encore sur Wikipédia, vous ne pouvez donc pas y aller.",
+      external: "Les liens hors de Wikipédia ne comptent pas\u00a0: seuls les liens bleus vers des articles comptent.",
+      notArticle: "Seuls les liens bleus vers des articles comptent (pas les fichiers, catégories ni pages d’aide).",
+    },
   },
   card: {
     start: "Départ",

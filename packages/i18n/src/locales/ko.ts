@@ -51,6 +51,24 @@ export const ko: Translation = {
     ghost: "최고 기록",
     ghostAhead: "앞서고 있어요",
     ghostBehind: "따라잡자!",
+    timeLeft: "{{time}} 남음",
+    timeUpTitle: "시간 종료 · 목표: ‘{{target}}’",
+    timeUpDetail: "한 게임은 최대 {{minutes}}분이고, 시간이 지나면 자동으로 끝나요.",
+    // Why a click didn't move you (shown briefly under the header).
+    nav: {
+      missing: "위키백과에 없는 문서예요. 다른 링크를 눌러 보세요.",
+      notAllowed: "이 페이지에서는 이 링크로 갈 수 없어요. 다른 링크를 눌러 보세요.",
+      busy: "위키백과가 제때 응답하지 않았어요. 다시 눌러 주세요.",
+      offline: "서버에 연결할 수 없어요. 연결을 확인하고 다시 눌러 주세요.",
+      failed: "이번 이동이 처리되지 않았어요. 다시 눌러 주세요.",
+      resynced: "화면이 한 페이지 뒤처져 있어서, 게임상의 현재 위치로 옮겼어요.",
+    },
+    // Why a link in the article isn't clickable.
+    link: {
+      missing: "위키백과에 아직 없는 문서라서 갈 수 없어요.",
+      external: "위키백과 밖의 링크는 쓸 수 없어요. 파란색 문서 링크만 돼요.",
+      notArticle: "파란색 문서 링크만 쓸 수 있어요(파일·분류·도움말은 안 돼요).",
+    },
   },
   card: {
     start: "출발",

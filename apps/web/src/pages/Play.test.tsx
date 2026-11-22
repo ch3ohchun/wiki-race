@@ -257,4 +257,128 @@ describe("Play (live single-player loop)", () => {
     expect(actionIds[0]).not.toBe("");
     expect(actionIds[1]).toBe(actionIds[0]);
   });
+
+  it("says why a move was rejected and stays on the page", async () => {
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async () => ({
+      type: "ERROR",
+      payload: { code: "UNRESOLVED_LINK", message: "Could not resolve link" },
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    expect(await screen.findByTestId("reader-notice")).toHaveTextContent(
+      "That article doesn't exist on Wikipedia",
+    );
+    expect(screen.getByRole("heading", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("retries a move the server couldn't check (Wikipedia busy), with the same actionId", async () => {
+    _resetPrefetch();
+    const deps = makeDeps();
+    const actionIds: string[] = [];
+    deps.navigate = vi.fn(async (_room: string, move: { actionId?: string }) => {
+      actionIds.push(move.actionId ?? "");
+      return actionIds.length === 1
+        ? { type: "ERROR", payload: { code: "UPSTREAM_ERROR", message: "Failed to load page links" } }
+        : { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } };
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" }, { timeout: 3000 });
+    expect(actionIds).toHaveLength(2);
+    expect(actionIds[1]).toBe(actionIds[0]);
+  });
+
+  it("jumps to where the server has the player when this screen fell behind", async () => {
+    _resetPrefetch();
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async () => ({
+      type: "ERROR",
+      payload: { code: "NAV_OUT_OF_SYNC", message: "x", currentPageId: 2, steps: 1 },
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" });
+    expect(screen.getByTestId("reader-steps")).toHaveTextContent("1");
+    expect(screen.getByTestId("reader-notice")).toHaveTextContent("a page behind");
+  });
+
+  it("shows a time's-up screen when the server has already ended the game", async () => {
+    const deps = makeDeps();
+    deps.startMatch = vi.fn(async () => ({
+      roomId: "r",
+      matchId: "m",
+      startPageId: 1,
+      targetPageId: 9,
+      wikiLanguage: "en",
+      startTitle: "Start",
+      targetTitle: "Politics",
+      limitMs: 30 * 60_000,
+    }));
+    deps.navigate = vi.fn(async () => ({
+      type: "ERROR",
+      payload: { code: "NO_MATCH", message: "No match in progress" },
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    expect(await screen.findByRole("heading", { name: /Time's up/ })).toHaveTextContent("Politics");
+    expect(screen.getByText(/at most 30 minutes/)).toBeInTheDocument();
+  });
+
+  it("ends the game on its own when the time limit runs out", async () => {
+    const deps = makeDeps();
+    deps.startMatch = vi.fn(async () => ({
+      roomId: "r",
+      matchId: "m",
+      startPageId: 1,
+      targetPageId: 9,
+      wikiLanguage: "en",
+      startTitle: "Start",
+      targetTitle: "Politics",
+      limitMs: 300,
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    await screen.findByRole("heading", { name: /Time's up/ }, { timeout: 3000 });
+    expect(deps.navigate).not.toHaveBeenCalled();
+  });
+
+  it("unfreezes the board when the response has no payload (401/429)", async () => {
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async () => ({ error: "rate_limited" }) as never);
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByTestId("reader-notice");
+    fireEvent.click(reader().getByText("Mid"));
+    await vi.waitFor(() => expect(deps.navigate).toHaveBeenCalledTimes(2));
+  });
 });
