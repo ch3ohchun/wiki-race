@@ -57,6 +57,8 @@ export function getPrefetched(lang: string, title: string): Article | null {
 export interface PrefetchOptions {
   /** Put this request at the front of the queue (e.g. the player is hovering it). */
   urgent?: boolean;
+  /** Page id of the article the link is on (the server only warms that page's links). */
+  from?: number | undefined;
 }
 
 /**
@@ -90,7 +92,7 @@ export function prefetch(
     key: k,
     run: () => {
       active += 1;
-      void apiPrefetch(lang, title, fetchFn)
+      void apiPrefetch(lang, title, fetchFn, options.from)
         .then((article) => {
           if (article) {
             resolved.set(k, article);

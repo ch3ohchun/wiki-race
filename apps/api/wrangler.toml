@@ -61,6 +61,12 @@ name = "RL_HEAVY"
 namespace_id = "1003"
 simple = { limit = 1200, period = 60 }
 
+# Wikipedia fetches one client may cause per minute (cache misses on public reads).
+[[ratelimits]]
+name = "RL_UPSTREAM"
+namespace_id = "1004"
+simple = { limit = 300, period = 60 }
+
 # The built SPA (apps/web/dist) is served from the same Worker as the API (same
 # origin → session cookies + fetch work without CORS). Configured per live
 # environment (staging/production) below, not in the default/test env so the
@@ -83,6 +89,8 @@ workers_dev = true
 
 [env.staging.vars]
 WARM_ON_CRON = "true"
+# Friend rooms / Quick Match are hidden in the UI: their endpoints stay off too.
+MULTIPLAYER = "off"
 
 [env.staging.observability]
 enabled = true
@@ -130,6 +138,12 @@ name = "RL_HEAVY"
 namespace_id = "2003"
 simple = { limit = 1200, period = 60 }
 
+# Wikipedia fetches one client may cause per minute (cache misses on public reads).
+[[env.staging.ratelimits]]
+name = "RL_UPSTREAM"
+namespace_id = "2004"
+simple = { limit = 300, period = 60 }
+
 [env.staging.assets]
 directory = "../web/dist"
 binding = "ASSETS"
@@ -144,6 +158,8 @@ workers_dev = true
 
 [env.production.vars]
 WARM_ON_CRON = "true"
+# Friend rooms / Quick Match are hidden in the UI: their endpoints stay off too.
+MULTIPLAYER = "off"
 
 [env.production.observability]
 enabled = true
@@ -190,6 +206,12 @@ simple = { limit = 60, period = 60 }
 name = "RL_HEAVY"
 namespace_id = "3003"
 simple = { limit = 1200, period = 60 }
+
+# Wikipedia fetches one client may cause per minute (cache misses on public reads).
+[[env.production.ratelimits]]
+name = "RL_UPSTREAM"
+namespace_id = "3004"
+simple = { limit = 300, period = 60 }
 
 [env.production.assets]
 directory = "../web/dist"

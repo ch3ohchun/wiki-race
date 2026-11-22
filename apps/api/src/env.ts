@@ -13,4 +13,10 @@ export interface Env {
   RL_STRICT?: RateLimit;
   RL_NORMAL?: RateLimit;
   RL_HEAVY?: RateLimit;
+  RL_UPSTREAM?: RateLimit;
+  /**
+   * "off" turns off the head-to-head endpoints (friend rooms, Quick Match queue,
+   * room WebSockets) while the UI hides them. Unset (tests) = on.
+   */
+  MULTIPLAYER?: string;
 }

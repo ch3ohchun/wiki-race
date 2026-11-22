@@ -198,16 +198,21 @@ export class PrefetchThrottled extends Error {
  * prefetch a link before the player clicks it. Best-effort: returns null on any
  * failure, so callers can ignore it — except a 429, which throws
  * {@link PrefetchThrottled} so the prefetcher can back off.
+ *
+ * `fromPageId` is the page the link is on: the server only warms links of that
+ * page, so the endpoint can't be used to fetch arbitrary Wikipedia pages.
  */
 export async function prefetchArticle(
   language: string,
   title: string,
   fetchFn: typeof fetch = fetch,
+  fromPageId?: number,
 ): Promise<Article | null> {
+  const from = fromPageId === undefined ? "" : `?from=${fromPageId}`;
   let res: Response;
   try {
     res = await fetchFn(
-      `${API_BASE}/api/prefetch/${encodeURIComponent(language)}/${encodeURIComponent(title)}`,
+      `${API_BASE}/api/prefetch/${encodeURIComponent(language)}/${encodeURIComponent(title)}${from}`,
       { credentials: "same-origin" },
     );
   } catch {

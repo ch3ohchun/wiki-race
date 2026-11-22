@@ -22,6 +22,16 @@ describe("prefetch", () => {
     expect(getPrefetched("en", "Science")).toEqual(a);
   });
 
+  it("tells the server which page the link is on (it only warms that page's links)", async () => {
+    const urls: string[] = [];
+    const recording = (async (url: string) => {
+      urls.push(url);
+      return { ok: true, json: async () => article(5, "Science") } as unknown as Response;
+    }) as unknown as typeof fetch;
+    await prefetch("en", "Science", recording, { from: 42 });
+    expect(urls).toEqual(["/api/prefetch/en/Science?from=42"]);
+  });
+
   it("de-duplicates: an already-fetched title is not fetched again", async () => {
     const rec = { calls: 0 };
     await prefetch("en", "Science", fetchReturning(article(5, "Science"), rec));

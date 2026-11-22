@@ -1,5 +1,6 @@
 import { type FetchLike, WikipediaClient, wikiTarget } from "@wikirace/wikipedia";
 import type { Env } from "./env";
+import { rateLimited } from "./rate-limit";
 
 // 24h: article link-graphs change slowly, and a long TTL means the first visitor
 // to a page warms it for everyone else all day (free-plan KV allows ~1k writes/day,
@@ -94,6 +95,12 @@ export interface ArticleOptions {
   ttlSeconds?: number;
   /** Skip the cache read and fetch a fresh copy (the pre-warmer's refresh). */
   refresh?: boolean;
+  /**
+   * Asked only on a cache miss, before going to Wikipedia; `false` answers 429
+   * instead. Public routes use it to cap how many upstream fetches one client
+   * can cause (cached pages are always served).
+   */
+  beforeUpstream?: () => Promise<boolean>;
 }
 
 /** KV metadata stored with each cached article. */
@@ -121,6 +128,9 @@ export async function handleArticle(
     return new Response(cached, {
       headers: { "content-type": "application/json", "X-Cache": "HIT" },
     });
+  }
+  if (options.beforeUpstream !== undefined && !(await options.beforeUpstream())) {
+    return rateLimited();
   }
 
   // Map the app code (e.g. zh-tw) → zh host + display variant; cache stays keyed

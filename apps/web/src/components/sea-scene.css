@@ -231,6 +231,76 @@
   pointer-events: none;
 }
 
+/* The WikiRace wordmark: the same book serif as the link-preview image. */
+.sea-wordmark {
+  font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+/* Home page: the horizon between the title (sky) and the modes (sea), with the
+   ship slowly crossing it (centred and still under reduced motion). */
+.sea-band--home {
+  height: 160px;
+}
+.sea-band .sea-ship--cross {
+  width: 110px;
+  /* Waterline (64% of the width) on the near wave's baseline (126px). */
+  top: 56px;
+  left: calc(50% - 55px);
+  /* Already under way when the page opens, not waiting off-screen. */
+  animation: sea-cross 45s linear -18s infinite;
+}
+
+/* The reader's loading line: a still wave; while loading, a little ship sails it.
+   Clipped sideways (the ship sails off the edge) but not upward (its masts rise
+   above the line). */
+.sea-line {
+  position: relative;
+  height: 14px;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+.sea-line__water {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.sea-line__wave {
+  display: block;
+  width: calc(100% + 60px);
+  height: 14px;
+}
+.sea-line--loading .sea-line__wave {
+  animation: sea-wave 2.4s linear infinite;
+}
+.sea-tiny-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* The ship's waterline (16px down its 17px) on the wave's baseline (8px). */
+  top: -8px;
+  height: 18px;
+  opacity: 0;
+  pointer-events: none;
+  animation:
+    sea-show 0.2s ease-out 0.3s forwards,
+    sea-tiny-sail 2.8s linear 0.3s infinite;
+}
+.sea-tiny {
+  width: 22px;
+}
+.sea-tiny svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.sea-tiny-rock {
+  transform-box: view-box;
+  transform-origin: 25px 40px;
+  animation: sea-rock-tiny 1.4s ease-in-out infinite;
+}
+
 /* Buttons: cream on the sea, brown ink on the sky. */
 .sea-btn {
   display: inline-flex;
@@ -404,6 +474,36 @@
     opacity: 0.45;
   }
 }
+@keyframes sea-cross {
+  from {
+    transform: translateX(calc(-50vw - 140px));
+  }
+  to {
+    transform: translateX(calc(50vw + 140px));
+  }
+}
+@keyframes sea-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sea-tiny-sail {
+  from {
+    transform: translateX(-24px);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes sea-rock-tiny {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
 @keyframes sea-fog-a {
   0%,
   100% {
@@ -429,5 +529,9 @@
   .sea-scene,
   .sea-scene * {
     animation: none !important;
+  }
+  /* Still shown while loading, just not sailing. */
+  .sea-line--loading .sea-tiny-track {
+    opacity: 1;
   }
 }

@@ -71,7 +71,6 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const [reachedTarget, setReachedTarget] = useState(false);
   const path = useRef<string[]>([]);
   const targetTitleRef = useRef("");
-  const pendingDisplay = useRef("");
   const pendingTitle = useRef("");
   // A move is in flight: an ERROR frame now is that move's rejection.
   const navPending = useRef(false);
@@ -151,9 +150,17 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           navPending.current = false;
           setMySteps((frame.payload.steps as number) ?? 0);
           const current = frame.payload.currentPageId as number;
-          // Record the page reached using the link's visible (display) text.
-          path.current = [...path.current, pendingDisplay.current || targetTitleRef.current];
-          if (current === target.current) {
+          // Record the article actually reached, never the link's text (a link
+          // reading "Politics" may lead elsewhere). Recorded now, by the best title
+          // known, since the race can end before the next article loads.
+          const pre = getPrefetched(wikiLanguage, pendingTitle.current);
+          const known = pre !== null && pre.pageId === current ? pre : null;
+          const reached = current === target.current;
+          path.current = [
+            ...path.current,
+            reached ? targetTitleRef.current : (known?.title ?? pendingTitle.current),
+          ];
+          if (reached) {
             setFinalPath([...path.current]);
             setReachedTarget(true);
             setNavigating(false);
@@ -161,12 +168,10 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           }
           // Use the prefetched copy when it is the page we landed on (instant), else
           // fetch it — retrying, since the move already counted on the server.
-          const pre = getPrefetched(wikiLanguage, pendingTitle.current);
           try {
-            const next =
-              pre !== null && pre.pageId === current
-                ? pre
-                : await withRetry(() => deps.getArticle(wikiLanguage, current));
+            const next = known ?? (await withRetry(() => deps.getArticle(wikiLanguage, current)));
+            // The page's own (display-variant) title replaces the link's.
+            path.current = [...path.current.slice(0, -1), next.title];
             if (!cancelled.current) setArticle(next);
           } catch {
             if (!cancelled.current) setPhase("error");
@@ -312,22 +317,23 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
     };
   }, [deps, wikiLanguage, restartKey]);
 
-  function onNavigate(title: string, displayTitle: string) {
+  function onNavigate(title: string) {
     if (article === null || navigating) return;
     setNavigating(true);
     navPending.current = true;
     cancelQueued();
-    pendingDisplay.current = displayTitle;
     pendingTitle.current = title;
     ws.current?.send(buildFrame("NAVIGATE", userId.current, { fromPageId: article.pageId, toTitle: title }));
   }
 
   // Warm legal links (server KV cache) so the next article loads fast after the ACK.
+  // `from`: the page they're on — the server only prefetches that page's links.
+  const currentPageId = article?.pageId;
   const onPrefetch = useCallback(
     (title: string, urgent?: boolean) => {
-      void prefetch(wikiLanguage, title, undefined, { urgent: urgent === true });
+      void prefetch(wikiLanguage, title, undefined, { urgent: urgent === true, from: currentPageId });
     },
-    [wikiLanguage],
+    [wikiLanguage, currentPageId],
   );
 
   if (phase === "searching") {

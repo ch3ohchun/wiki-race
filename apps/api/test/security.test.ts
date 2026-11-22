@@ -69,7 +69,6 @@ describe("rate limiting", () => {
     expect(routeLimit("GET", "/assets/index.js")).toBeNull();
     expect(routeLimit("POST", "/api/rooms/join")).toEqual({ tier: "strict", group: "join" });
     expect(routeLimit("POST", "/api/solo/live")).toEqual({ tier: "normal", group: "start" });
-    expect(routeLimit("POST", "/api/events")).toEqual({ tier: "normal", group: "events" });
     expect(routeLimit("GET", "/api/prefetch/en/Science")).toEqual({ tier: "heavy", group: "prefetch" });
     expect(routeLimit("GET", "/api/article/en/123")).toEqual({ tier: "heavy", group: "read" });
     expect(routeLimit("POST", "/api/match/poll")).toEqual({ tier: "heavy", group: "poll" });

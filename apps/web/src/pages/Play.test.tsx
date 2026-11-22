@@ -100,6 +100,40 @@ describe("Play (live single-player loop)", () => {
     expect(cardSvg()).toContain(">Mid</text>");
   });
 
+  it("records the article a link leads to, not the link's text", async () => {
+    // A piped link: it reads "Politics" but leads to Political Marxism, so the
+    // target isn't reached yet, and the path must not pretend it was.
+    const marxism: Article = {
+      ...mid,
+      pageId: 3,
+      title: "Political Marxism",
+      html: '<a href="./Politics">Politics</a>',
+      links: ["Politics"],
+    };
+    const tricky: Article = { ...start, html: '<a href="./Political_Marxism">Politics</a>', links: ["Political Marxism"] };
+    const deps = makeDeps();
+    deps.getArticle = vi.fn(async (_lang: string, id: number) => (id === 3 ? marxism : tricky));
+    deps.navigate = vi.fn(async (_room: string, move: { toTitle: string }) =>
+      move.toTitle === "Political Marxism"
+        ? { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 3 } }
+        : { type: "NAVIGATION_ACK", payload: { steps: 2, currentPageId: 9 } },
+    );
+    render(
+      <MemoryRouter>
+        <Play mode="politics" deps={deps} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Politics"));
+    await screen.findByRole("heading", { name: "Political Marxism" });
+    fireEvent.click(reader().getByText("Politics"));
+    await screen.findByText("You reached the target!");
+
+    expect(screen.getByTestId("result-path")).toHaveTextContent("Start → Political Marxism → Politics");
+    expect(cardSvg()).toContain(">Political Marxism</text>");
+  });
+
   it("keeps the Daily's route off the share card, but not off your own result screen", async () => {
     const deps = makeDeps();
     render(

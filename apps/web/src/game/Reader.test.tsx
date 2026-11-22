@@ -35,7 +35,20 @@ describe("Reader", () => {
   it("emits NAVIGATE for a legal snapshot link", () => {
     const onNavigate = renderReader();
     fireEvent.click(screen.getByText("Science"));
-    expect(onNavigate).toHaveBeenCalledWith("Science", "Science");
+    expect(onNavigate).toHaveBeenCalledWith("Science");
+  });
+
+  it("sails the little ship along the line under the header only while loading", () => {
+    const props = { article, targetTitle: "Politics", steps: 2, elapsedMs: 0, onNavigate: vi.fn() };
+    const { rerender } = render(<Reader {...props} />);
+    expect(screen.getByTestId("reader-loading-line")).toBeInTheDocument();
+    expect(screen.queryByTestId("reader-loading-ship")).toBeNull();
+
+    rerender(<Reader {...props} loading />);
+    expect(screen.getByTestId("reader-loading-ship")).toBeInTheDocument();
+
+    rerender(<Reader {...props} loading={false} />);
+    expect(screen.queryByTestId("reader-loading-ship")).toBeNull();
   });
 
   it("blocks a link that is not in the snapshot", () => {
@@ -186,7 +199,7 @@ describe("Reader", () => {
       />,
     );
     fireEvent.click(screen.getByText("MI"));
-    expect(onNavigate).toHaveBeenCalledWith("Mission: Impossible", "MI");
+    expect(onNavigate).toHaveBeenCalledWith("Mission: Impossible");
   });
 
   it("shows the time left only once the limit is near", () => {

@@ -1,0 +1,12 @@
+# Security headers for the site's static files (Cloudflare Workers Static Assets).
+# The Worker adds its own to the responses it generates (apps/api/src/index.ts).
+#
+# script-src 'self': only our own bundle runs. No inline scripts and no
+# javascript: URLs, so even a link that slipped through the article sanitizer
+# couldn't run. frame-ancestors 'none': the game can't be framed (clickjacking).
+/*
+  Content-Security-Policy: script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

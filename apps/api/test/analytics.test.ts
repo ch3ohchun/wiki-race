@@ -48,22 +48,15 @@ describe("analytics events", () => {
     expect(await countOfType("share_action_clicked")).toBeGreaterThanOrEqual(1);
   });
 
-  it("accepts a valid event over POST /api/events", async () => {
+  it("has no public write endpoint: POST /api/events is gone", async () => {
+    // The app never called it, and it let anyone write unbounded rows into D1.
+    const before = await countOfType("challenge_viewed");
     const res = await SELF.fetch("https://wikirace.test/api/events", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "challenge_viewed", sessionId: "s1" }),
+      body: JSON.stringify({ type: "challenge_viewed", properties: { junk: "x".repeat(1000) } }),
     });
-    expect(res.status).toBe(200);
-    expect(await countOfType("challenge_viewed")).toBeGreaterThanOrEqual(1);
-  });
-
-  it("rejects an unknown event type with 400", async () => {
-    const res = await SELF.fetch("https://wikirace.test/api/events", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "bogus_event" }),
-    });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
+    expect(await countOfType("challenge_viewed")).toBe(before);
   });
 });

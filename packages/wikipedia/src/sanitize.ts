@@ -58,11 +58,19 @@ function escapeAttr(value: string): string {
 }
 
 /**
+ * ASCII control characters (incl. tab/newline) and DEL. Browsers drop tabs and
+ * newlines anywhere in a URL and control characters around it, so
+ * "java\tscript:" or "\u0001javascript:" would still run as javascript:.
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const URL_CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
+/**
  * Returns a safe URL, or null if it must be dropped.
  * Rejects javascript:/data:/vbscript:/file: schemes outright.
  */
 function sanitizeUrl(raw: string, isImage: boolean): string | null {
-  const url = raw.trim();
+  const url = raw.replace(URL_CONTROL_CHARS, "").trim();
   if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
     // Has an explicit scheme — allow only http(s).
     if (/^https?:\/\//i.test(url)) return isImage ? (/^https:\/\//i.test(url) ? url : null) : url;

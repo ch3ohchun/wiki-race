@@ -272,6 +272,76 @@ export function SeaVoyage({ mood, children }: { mood: VoyageMood; children: Reac
   );
 }
 
+/**
+ * The home page's horizon: sun, clouds and gulls above the sea, and the ship
+ * slowly crossing it. The sea below continues as the page's lower half.
+ */
+export function HomeBand() {
+  const sea = CLEAR_SEA;
+  return (
+    <div className="sea-band sea-band--home" aria-hidden="true" data-testid="home-sea">
+      <Sun style={{ right: "max(16px, calc(50% - 280px))", top: 2, width: 64, height: 64 }} />
+      <Cloud style={{ left: "8%", top: 18 }} />
+      <Cloud style={{ left: "52%", top: 6, width: 52, height: 24, animationDelay: "-13s" }} />
+      <Gull style={{ left: "28%", top: 58 }} />
+      <Gull style={{ left: "32%", top: 50, width: 16, height: 5 }} delay="-0.45s" />
+      <Waves top="82px" amp={4} color={sea.far} seconds={9} />
+      <Waves top="96px" amp={6} color={sea.mid} seconds={6} />
+      <div className="sea-ship sea-ship--cross">
+        <SailShip />
+      </div>
+      <Waves top="118px" amp={8} color={sea.near} seconds={4.5} foam={0.6} />
+      <Waves top="144px" amp={5} color={sea.deep} seconds={7} />
+    </div>
+  );
+}
+
+/** The icon's little ship (the favicon's drawing, moved to the origin), for tight spots. */
+function TinyShip() {
+  return (
+    <svg viewBox="0 0 54 42" focusable="false">
+      <g className="sea-tiny-rock" stroke={INK} strokeLinejoin="round" strokeLinecap="round">
+        <path d="M13 32 V12 M25 33 V1 M37 32 V7 M46 32 L53 27.5" fill="none" strokeWidth={2.2} />
+        <path d="M38 10 L51 28.5 L43 30.5 Z" fill={CREAM} strokeWidth={1.6} />
+        <path d="M8 15 H18 Q20 22 18 29 H8 Q10 22 8 15 Z" fill={CREAM} strokeWidth={1.8} />
+        <path d="M18 5 H32 Q35 17 32 29 H18 Q21 17 18 5 Z" fill={CREAM} strokeWidth={1.8} />
+        <path d="M31 10 H43 Q45.5 19.5 43 29 H31 Q33.5 19.5 31 10 Z" fill={CREAM} strokeWidth={1.8} />
+        <path d="M25 1 L32.5 3.5 L25 6 Z" fill={GOLD} strokeWidth={1.2} />
+        <rect x="1" y="26.5" width="10" height="7.5" rx="1" fill={HULL} strokeWidth={1.8} />
+        <path d="M1 33 Q25 38 50 31 L47 40 Q44 46 37 46 L13 46 Q6 46 3.5 40 Z" fill={HULL} strokeWidth={2.4} />
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * The line under the reader's header: a still wave while reading. While the next
+ * article loads, the waves flow and the little ship sails across (after a short
+ * pause, so a fast load doesn't flash it).
+ */
+export function SeaLoadingLine({ loading }: { loading: boolean }) {
+  return (
+    <div
+      className={loading ? "sea-scene sea-line sea-line--loading" : "sea-scene sea-line"}
+      aria-hidden="true"
+      data-testid="reader-loading-line"
+    >
+      <div className="sea-line__water">
+        <svg className="sea-line__wave" focusable="false">
+          <path d={crest(3)} fill="none" stroke={CLEAR_SEA.mid} strokeWidth={1.5} />
+        </svg>
+      </div>
+      {loading && (
+        <div className="sea-tiny-track" data-testid="reader-loading-ship">
+          <div className="sea-tiny">
+            <TinyShip />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A four-point sparkle centred on (cx, cy). */
 function star(cx: number, cy: number, s: number): string {
   const p = (dx: number, dy: number) => `${cx + dx * s} ${cy + dy * s}`;

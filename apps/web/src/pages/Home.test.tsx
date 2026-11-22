@@ -13,11 +13,12 @@ function renderHome() {
 }
 
 describe("Home", () => {
-  it("renders the three modes (default English)", () => {
+  it("renders the three modes (default English), afloat below the ship's horizon", () => {
     renderHome();
     for (const label of ["Daily Challenge", "Solo Challenge", "All Currents Lead to State"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.getByTestId("home-sea")).toBeInTheDocument();
   });
 
   it("offers no head-to-head mode for now: neither Quick Match nor the Friend room", () => {

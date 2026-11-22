@@ -5,9 +5,12 @@ import type { Env } from "./env";
  * `[[ratelimits]]`). Unlike the old KV counter it costs no KV write per request
  * and is atomic per location. Three tiers, each a fixed limit per 60s:
  *
- * - strict  (10/min)   — invite-code guessing
- * - normal  (60/min)   — creating things: guest sessions, games, rooms, events
- * - heavy   (1200/min) — gameplay reads: articles, prefetch, moves, queue polls
+ * - strict   (10/min)   — invite-code guessing
+ * - normal   (60/min)   — creating things: guest sessions, games, rooms
+ * - heavy    (1200/min) — gameplay reads: articles, prefetch, moves, queue polls
+ * - upstream (300/min)  — Wikipedia fetches a client causes through public reads
+ *   (cache misses only), so nobody can push our traffic to Wikipedia up to the
+ *   point where it throttles or blocks the game for everyone
  *
  * Limits are per IP (per /64 for IPv6) and per route group, and generous on
  * purpose: a school or office NAT can put many real players behind one
@@ -15,7 +18,7 @@ import type { Env } from "./env";
  * real game. Speculative prefetch has its own group so it can't starve the
  * loads a game needs.
  */
-export type LimitTier = "strict" | "normal" | "heavy";
+export type LimitTier = "strict" | "normal" | "heavy" | "upstream";
 
 export interface RouteLimit {
   tier: LimitTier;
@@ -38,7 +41,6 @@ const START_PATHS = new Set([
 export function routeLimit(method: string, pathname: string): RouteLimit | null {
   if (pathname === "/health") return null;
   if (method === "POST" && pathname === "/api/rooms/join") return { tier: "strict", group: "join" };
-  if (method === "POST" && pathname === "/api/events") return { tier: "normal", group: "events" };
   if (method === "POST" && START_PATHS.has(pathname)) return { tier: "normal", group: "start" };
   if (ROOM_CONNECT.test(pathname)) return { tier: "normal", group: "ws" };
   if (method === "POST" && SOLO_NAVIGATE.test(pathname)) return { tier: "heavy", group: "nav" };
@@ -72,6 +74,7 @@ export function clientBucket(ip: string): string {
 function bindingFor(env: Env, tier: LimitTier): RateLimit | undefined {
   if (tier === "strict") return env.RL_STRICT;
   if (tier === "normal") return env.RL_NORMAL;
+  if (tier === "upstream") return env.RL_UPSTREAM;
   return env.RL_HEAVY;
 }
 

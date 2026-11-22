@@ -181,7 +181,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   );
 
   const onNavigate = useCallback(
-    async (title: string, displayTitle: string) => {
+    async (title: string) => {
       if (match === null || article === null || navigating) return;
       setNavigating(true);
       // Leaving this page: its not-yet-started prefetches are no longer useful and
@@ -269,13 +269,18 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       }
       setSteps(ack.payload.steps ?? steps);
       const current = ack.payload.currentPageId;
-      // Record the page reached using the link's visible (display-variant) text.
-      path.current = [...path.current, displayTitle];
       timeline.current = [
         ...timeline.current,
         { toPageId: current, relativeMs: Date.now() - startedAt.current },
       ];
-      if (current === match.targetPageId) {
+      // The path records the article actually reached, never the link's text:
+      // a link reading "政治" can lead to 政治馬克思主義, and showing "政治"
+      // there would look like the target was reached early. Record it now (the
+      // game may end before the next article loads) by the best title known.
+      const known = pre !== null && pre.pageId === current ? pre : (ack.article ?? null);
+      const reachedTarget = current === match.targetPageId;
+      path.current = [...path.current, reachedTarget ? targetTitle : (known?.title ?? title)];
+      if (reachedTarget) {
         finishGame(ack.payload.steps ?? steps);
         return;
       }
@@ -284,10 +289,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       // shown), else the ACK's bundled one, else fetch it (retrying, since staying
       // on the old page would desync every later move).
       try {
-        const next =
-          pre !== null && pre.pageId === current
-            ? pre
-            : (ack.article ?? (await withRetry(() => deps.getArticle(match.wikiLanguage, current))));
+        const next = known ?? (await withRetry(() => deps.getArticle(match.wikiLanguage, current)));
+        // The page's own (display-variant) title replaces the link's, e.g. 政治馬克思主義.
+        path.current = [...path.current.slice(0, -1), next.title];
         setArticle(next);
       } catch {
         setErrorCode("article_failed");
@@ -299,12 +303,16 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     [match, article, steps, deps, navigating, finishGame, endTimeUp, say, t, targetTitle],
   );
 
+  // The page whose links are being warmed (the server only prefetches its links).
+  const currentPageId = article?.pageId;
   const onPrefetch = useCallback(
     (title: string, urgent?: boolean) => {
       const lang = match?.wikiLanguage;
-      if (lang !== undefined) prefetch(lang, title, undefined, { urgent: urgent === true });
+      if (lang !== undefined) {
+        prefetch(lang, title, undefined, { urgent: urgent === true, from: currentPageId });
+      }
     },
-    [match],
+    [match, currentPageId],
   );
 
   const onGiveUp = useCallback(() => {

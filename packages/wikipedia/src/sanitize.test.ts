@@ -32,6 +32,23 @@ describe("sanitizeHtml", () => {
     expect(out.toLowerCase()).not.toContain("javascript:");
   });
 
+  it("strips javascript: URLs hidden with tabs, newlines, control characters or entities", () => {
+    // Browsers ignore these characters in URLs, so each would still run as javascript:.
+    for (const href of [
+      "java\tscript:alert(1)",
+      "java\nscript:alert(1)",
+      "\u0001javascript:alert(1)",
+      " \u0000javascript:alert(1)",
+      "jav&#x61;script:alert(1)",
+      "&#106;avascript:alert(1)",
+    ]) {
+      const html = sanitizeHtml(`<a href="${href}">x</a>`);
+      expect(html, href).toBe("<a>x</a>");
+    }
+    // Ordinary relative links are untouched.
+    expect(sanitizeHtml('<a href="./Foo_bar">x</a>')).toBe('<a href="./Foo_bar">x</a>');
+  });
+
   it("keeps safe anchors and text", () => {
     expect(out).toContain("safe link");
     expect(out).toContain('href="./Science"');

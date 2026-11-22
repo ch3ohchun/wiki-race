@@ -1,5 +1,6 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SeaLoadingLine } from "../components/SeaScene";
 import "../styles/wiki-article.css";
 import type { Article } from "./types";
 import { type BlockedReason, blockedReason, normalizeWikiHref } from "./wiki-links";
@@ -10,12 +11,12 @@ export interface ReaderProps {
   steps: number;
   elapsedMs: number;
   /**
-   * Called when a legal in-snapshot link is clicked, with the canonical title
-   * (for navigation) and the link's visible text (the display-variant title,
-   * used for the path so e.g. Traditional Chinese stays Traditional).
+   * Called when a legal in-snapshot link is clicked, with the canonical title the
+   * link leads to. (Not its visible text: a link reading "Politics" can lead to
+   * another article, so pages record the article they actually reach.)
    */
-  onNavigate: (title: string, displayTitle: string) => void;
-  /** Show a loading bar while the next article is being fetched. */
+  onNavigate: (title: string) => void;
+  /** Sail the little ship along the line under the header while the next article loads. */
   loading?: boolean;
   /**
    * Your past-best run replaying alongside you: `stepIndex` is where that run
@@ -191,8 +192,7 @@ export function Reader({
     const title = normalizeWikiHref(href);
     if (title !== null && legalLinks.has(title)) {
       setShown(null);
-      const display = (anchor.textContent ?? "").trim();
-      onNavigate(title, display === "" ? title : display);
+      onNavigate(title);
       return;
     }
     // Not a legal move (red link, external, file, category…): say why, instead
@@ -213,7 +213,7 @@ export function Reader({
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
       <div className="sticky top-0 z-10 mb-4 bg-white/95 backdrop-blur">
-        <header className="flex items-center justify-between gap-2 border-b border-gray-300 py-2 text-sm">
+        <header className="flex items-center justify-between gap-2 py-2 text-sm">
           <span data-testid="reader-steps">
             {t("play.steps")} <strong>{steps}</strong>
           </span>
@@ -264,7 +264,7 @@ export function Reader({
             </span>
           </div>
         )}
-        <div className="h-[3px]">{loading && <div className="wiki-loading" />}</div>
+        <SeaLoadingLine loading={loading} />
         {/* A live region that is always mounted, so screen readers announce it. */}
         <div role="status" aria-live="polite">
           {shown !== null && (

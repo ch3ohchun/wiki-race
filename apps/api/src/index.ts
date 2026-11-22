@@ -1,5 +1,4 @@
-import { WikipediaClient } from "@wikirace/wikipedia";
-import { isEventType, recordEvent } from "./analytics";
+import { type FetchLike, WikipediaClient, normalizeTitle } from "@wikirace/wikipedia";
 import {
   type ArticleResponseBody,
   articleCacheKey,
@@ -170,26 +169,6 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
     );
   }
   return Response.json({ user });
-}
-
-/** POST /api/events — record a funnel analytics event (PRD §5.3). */
-async function handleEvent(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => ({}))) as {
-    type?: string;
-    sessionId?: string;
-    referralId?: string;
-    properties?: Record<string, unknown>;
-  };
-  if (body.type === undefined || !isEventType(body.type)) {
-    return Response.json({ error: "invalid_event_type" }, { status: 400 });
-  }
-  await recordEvent(env, {
-    type: body.type,
-    sessionId: body.sessionId ?? null,
-    referralId: body.referralId ?? null,
-    ...(body.properties !== undefined ? { properties: body.properties } : {}),
-  });
-  return Response.json({ ok: true });
 }
 
 /** POST /api/rooms — host creates a private room for a chosen puzzle. */
@@ -530,6 +509,86 @@ async function handleSoloNavigate(request: Request, env: Env, roomId: string): P
   return Response.json(ack, { status: res.status });
 }
 
+/**
+ * GET /api/prefetch/:lang/:title?from=:pageId — warm an article by title before
+ * the player clicks it. Only a link of the page the player is on (`from`, read
+ * from the article cache) is accepted, so this can't be used to make the server
+ * fetch arbitrary Wikipedia pages; and each client may cause only so many
+ * Wikipedia fetches a minute (the "upstream" limit; cached pages are free).
+ */
+export async function handlePrefetch(
+  request: Request,
+  env: Env,
+  rawLang: string,
+  rawTitle: string,
+  upstream: FetchLike,
+): Promise<Response> {
+  const lang = rawLang.toLowerCase();
+  if (!isSupportedLanguage(lang)) {
+    return Response.json({ error: "unsupported_language" }, { status: 404 });
+  }
+  let title: string;
+  try {
+    title = decodeURIComponent(rawTitle);
+  } catch {
+    title = rawTitle;
+  }
+  const from = Number(new URL(request.url).searchParams.get("from"));
+  if (!Number.isInteger(from) || from <= 0) {
+    return Response.json({ error: "missing_from" }, { status: 400 });
+  }
+  const links = linksFromCachedArticle(await env.CACHE.get(articleCacheKey(lang, from)).catch(() => null));
+  const wanted = normalizeTitle(title);
+  if (links === null || !links.some((link) => normalizeTitle(link) === wanted)) {
+    return Response.json({ error: "not_a_link" }, { status: 404 });
+  }
+
+  const allowUpstream = () => allowRequest(env, request, "upstream", "miss");
+  let pageId = await peekTitleCached(env, lang, title);
+  if (pageId === null) {
+    if (!(await allowUpstream())) return rateLimited();
+    pageId = await resolveTitleCached(env, lang, title);
+  }
+  if (pageId === null) {
+    return Response.json({ error: "unresolved" }, { status: 404 });
+  }
+  return handleArticle(env, lang, pageId, upstream, { beforeUpstream: allowUpstream });
+}
+
+/** The head-to-head endpoints, switched off with MULTIPLAYER=off (solo modes don't use them). */
+function isMultiplayerRoute(method: string, pathname: string): boolean {
+  if (ROOM_CONNECT.test(pathname)) return true;
+  if (method !== "POST") return false;
+  return pathname === "/api/rooms" || pathname === "/api/rooms/join" || pathname.startsWith("/api/match/");
+}
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+};
+
+/** Worker-rendered pages (the /c/ share page) run no script at all. */
+const PAGE_CSP =
+  "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; " +
+  "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * Security headers on everything the Worker answers (static files get theirs
+ * from apps/web/public/_headers). A WebSocket upgrade is passed through as is.
+ */
+export function withSecurityHeaders(response: Response): Response {
+  if (response.status === 101 || response.webSocket !== null) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  if ((headers.get("content-type") ?? "").startsWith("text/html") && !headers.has("Content-Security-Policy")) {
+    headers.set("Content-Security-Policy", PAGE_CSP);
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 /** POST /api/rooms/join — resolve an invite code to a room id. */
 async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
@@ -545,12 +604,18 @@ async function handleJoinRoom(request: Request, env: Env): Promise<Response> {
   return Response.json({ roomId });
 }
 
-export default {
+/** Routes and crons; the exported Worker below adds security headers. */
+const handler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({ ok: true });
+    }
+
+    // Head-to-head is hidden in the UI for now; its endpoints are closed too.
+    if (env.MULTIPLAYER === "off" && isMultiplayerRoute(request.method, url.pathname)) {
+      return Response.json({ error: "multiplayer_disabled" }, { status: 404 });
     }
 
     // Per-IP abuse limits (generous — see rate-limit.ts). Fails open.
@@ -618,10 +683,6 @@ export default {
       return handleDailyPath(request, env);
     }
 
-    if (request.method === "POST" && url.pathname === "/api/events") {
-      return handleEvent(request, env);
-    }
-
     if (request.method === "POST" && url.pathname === "/api/rooms") {
       return handleCreateRoom(request, env);
     }
@@ -683,31 +744,21 @@ export default {
       if (!isSupportedLanguage(articleMatch[1]!)) {
         return Response.json({ error: "unsupported_language" }, { status: 404 });
       }
-      return handleArticle(env, articleMatch[1]!.toLowerCase(), Number(articleMatch[2]), (u, init) =>
-        fetch(u, init),
+      return handleArticle(
+        env,
+        articleMatch[1]!.toLowerCase(),
+        Number(articleMatch[2]),
+        (u, init) => fetch(u, init),
+        // Any page id can be asked for: cap the Wikipedia fetches one client causes.
+        { beforeUpstream: () => allowRequest(env, request, "upstream", "miss") },
       );
     }
 
-    // Prefetch an article by TITLE: resolve → warm the KV article cache → return
-    // it, so the client can warm a link before the player clicks (near-instant
-    // navigation). Best-effort: a bad title just 404s and the client ignores it.
+    // Prefetch a link of the current page by TITLE (see handlePrefetch), so the
+    // click renders near-instantly. Best-effort: the client ignores failures.
     const prefetchMatch = PREFETCH.exec(url.pathname);
     if (request.method === "GET" && prefetchMatch) {
-      const lang = prefetchMatch[1]!.toLowerCase();
-      if (!isSupportedLanguage(lang)) {
-        return Response.json({ error: "unsupported_language" }, { status: 404 });
-      }
-      let title: string;
-      try {
-        title = decodeURIComponent(prefetchMatch[2]!);
-      } catch {
-        title = prefetchMatch[2]!;
-      }
-      const pageId = await resolveTitleCached(env, lang, title);
-      if (pageId === null) {
-        return Response.json({ error: "unresolved" }, { status: 404 });
-      }
-      return handleArticle(env, lang, pageId, (u, init) => fetch(u, init));
+      return handlePrefetch(request, env, prefetchMatch[1]!, prefetchMatch[2]!, (u, init) => fetch(u, init));
     }
 
     const roomMatch = ROOM_CONNECT.exec(url.pathname);
@@ -752,4 +803,11 @@ export default {
       await warmPredictable(env, date);
     }
   },
+} satisfies ExportedHandler<Env>;
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return withSecurityHeaders(await handler.fetch(request, env));
+  },
+  scheduled: handler.scheduled,
 } satisfies ExportedHandler<Env>;
