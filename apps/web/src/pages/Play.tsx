@@ -403,8 +403,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       reached: false,
-      // Everyone races the same Daily/Custom route: the card must not give it away.
-      hideMiddleStops: mode === "daily" || mode === "custom",
+      // The Daily is a global race on one route, so its card hides the middle stops.
+      // The Custom Daily is shared by its owner, who wants the path visible — show it.
+      hideMiddleStops: mode === "daily",
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -447,8 +448,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       title: t(`titles.${stepTitleTier(steps)}`),
-      // Everyone races the same Daily/Custom route: the card must not give it away.
-      hideMiddleStops: mode === "daily" || mode === "custom",
+      // The Daily is a global race on one route, so its card hides the middle stops.
+      // The Custom Daily is shared by its owner, who wants the path visible — show it.
+      hideMiddleStops: mode === "daily",
       labels: cardLabels(t),
       locale: i18n.language,
     };
