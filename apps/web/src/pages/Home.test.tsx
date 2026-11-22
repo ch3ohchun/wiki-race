@@ -80,4 +80,15 @@ describe("Home", () => {
 
     localStorage.removeItem("wikirace:locale");
   });
+
+  it("keeps the name in this browser and says where it shows", () => {
+    renderHome();
+    const field = screen.getByRole("textbox", { name: /Your name/ });
+    expect(field).toHaveAccessibleDescription(
+      "Shown next to your results on the rankings. It stays in this browser.",
+    );
+    fireEvent.change(field, { target: { value: "Mei" } });
+    expect(JSON.parse(localStorage.getItem("wikirace:me") ?? "{}")).toMatchObject({ name: "Mei" });
+    localStorage.clear();
+  });
 });

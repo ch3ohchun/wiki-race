@@ -5,11 +5,14 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ApiError,
   type LiveMode,
+  type Standing,
   type StartResult,
   ensureSession as apiEnsureSession,
   getArticle as apiGetArticle,
   getPercentile as apiGetPercentile,
+  getStanding as apiGetStanding,
   navigate as apiNavigate,
+  saveDisplayName as apiSaveDisplayName,
   startMatch as apiStartMatch,
 } from "../api/client";
 import { HowToPlayButton } from "../components/HowToPlay";
@@ -31,6 +34,10 @@ export interface PlayDeps {
   getArticle: typeof apiGetArticle;
   navigate: typeof apiNavigate;
   getPercentile: typeof apiGetPercentile;
+  /** Where the finished game stands: the Daily's rank and top 10, Politics' same-start count. */
+  getStanding?: typeof apiGetStanding;
+  /** Send the name the player chose (kept in this browser) so the rankings can show it. */
+  saveDisplayName?: typeof apiSaveDisplayName;
 }
 
 const defaultDeps: PlayDeps = {
@@ -39,6 +46,8 @@ const defaultDeps: PlayDeps = {
   getArticle: apiGetArticle,
   navigate: apiNavigate,
   getPercentile: apiGetPercentile,
+  getStanding: apiGetStanding,
+  saveDisplayName: apiSaveDisplayName,
 };
 
 type Phase = "loading" | "playing" | "finished" | "gaveup" | "timeup" | "error";
@@ -73,6 +82,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [bestResult, setBestResult] = useState<BestRecord | null>(null);
   const [newBest, setNewBest] = useState(false);
   const [percentile, setPercentile] = useState<number | null>(null);
+  const [standing, setStanding] = useState<Standing | null>(null);
   const [ghost, setGhost] = useState<GhostRun | null>(null);
   const [ghostStep, setGhostStep] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -167,6 +177,30 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     );
     return () => replay.stop();
   }, [phase, ghost, match]);
+
+  // The rankings show the name kept in this browser, if the player chose one:
+  // sent once the session exists (the same session the game start waits for).
+  useEffect(() => {
+    const chosen = getChosenName();
+    if (chosen === null) return;
+    void deps
+      .ensureSession()
+      .then(() => (deps.saveDisplayName ?? apiSaveDisplayName)(chosen))
+      .catch(() => {});
+  }, [deps]);
+
+  // Once finished: where this run stands among runs of the same race — today's
+  // Daily board, or Politics' players from the same start.
+  useEffect(() => {
+    if (phase !== "finished" || match === null || (mode !== "daily" && mode !== "politics")) return;
+    let live = true;
+    void (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps).then((s) => {
+      if (live) setStanding(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [phase, match, mode, steps, deps]);
 
   /** The player reached the target with `finalSteps`: record it and show the result. */
   const finishGame = useCallback(
@@ -428,6 +462,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         reached
         best={bestResult}
         isNewBest={newBest}
+        sameStartOnly={mode === "politics"}
+        standing={standing}
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}

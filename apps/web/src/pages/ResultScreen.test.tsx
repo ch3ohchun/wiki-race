@@ -1,0 +1,90 @@
+import type { ShareCardData } from "@wikirace/ui";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { BoardRow, Standing } from "../api/client";
+import { ResultScreen } from "./ResultScreen";
+
+function card(percentile: number | null): ShareCardData {
+  return {
+    brand: "WikiRace",
+    challengeNumber: "Daily",
+    startTitle: "Sailing ship",
+    targetTitle: "Politics",
+    nickname: null,
+    steps: 4,
+    elapsedMs: 80_000,
+    percentile,
+    challengeUrl: "https://wikirace.test",
+  };
+}
+
+function rows(n: number, youAt?: number): BoardRow[] {
+  return Array.from({ length: n }, (_, i) => ({
+    rank: i + 1,
+    name: `Player ${i + 1}`,
+    steps: 3,
+    elapsedMs: 30_000 + i * 1000,
+    you: i + 1 === youAt,
+  }));
+}
+
+function show(props: { percentile?: number | null; standing?: Standing | null; sameStartOnly?: boolean }) {
+  render(
+    <ResultScreen
+      heading="You reached the target!"
+      steps={4}
+      elapsedMs={80_000}
+      path={[]}
+      shareData={card(props.percentile ?? null)}
+      reached
+      sameStartOnly={props.sameStartOnly ?? false}
+      standing={props.standing ?? null}
+    />,
+  );
+}
+
+describe("ResultScreen: where the run stands", () => {
+  it("Daily: your rank among today's players, and the top 10 with you marked", () => {
+    show({
+      percentile: 83,
+      standing: { mode: "daily", total: 340, you: { rank: 3, steps: 3, elapsedMs: 32_000, thisRun: true }, top: rows(10, 3) },
+    });
+    expect(screen.getByTestId("result-rank")).toHaveTextContent("Today's rank: #3 of 340");
+    expect(screen.getByText("Beat 83% of players by steps")).toBeInTheDocument();
+
+    const board = screen.getByTestId("daily-board");
+    expect(within(board).getByText("Today's top 10")).toBeInTheDocument();
+    expect(within(board).getByText("340 players")).toBeInTheDocument();
+    const items = within(board).getAllByRole("listitem");
+    expect(items).toHaveLength(10);
+    expect(items[2]).toHaveTextContent("Player 3You");
+    expect(items[2]).toHaveClass("bg-[#F6CF5A]");
+  });
+
+  it("Daily: further down, your place follows the top 10, ranked by your first finish", () => {
+    show({
+      standing: { mode: "daily", total: 340, you: { rank: 57, steps: 6, elapsedMs: 200_000, thisRun: false }, top: rows(10) },
+    });
+    expect(screen.getByTestId("result-rank")).toHaveTextContent("Today's rank: #57 of 340");
+    expect(screen.getByTestId("result-rank")).toHaveTextContent("Your first finish today is the one that's ranked");
+    const items = within(screen.getByTestId("daily-board")).getAllByRole("listitem");
+    expect(items[items.length - 1]).toHaveTextContent("57You6 steps · 03:20");
+  });
+
+  it("Politics: compared only with players from the same start", () => {
+    show({ percentile: 40, sameStartOnly: true, standing: { mode: "politics", percentile: 40, others: 12 } });
+    expect(screen.getByText("Beat 40% of players from the same start")).toBeInTheDocument();
+    expect(screen.queryByTestId("daily-board")).toBeNull();
+  });
+
+  it("Politics: the first explorer of a start is told so; a start with too few players says nothing", () => {
+    show({ sameStartOnly: true, standing: { mode: "politics", percentile: null, others: 0 } });
+    expect(screen.getByText("You're the first to set out from this start!")).toBeInTheDocument();
+  });
+
+  it("says nothing about others when too few have played that start", () => {
+    show({ sameStartOnly: true, standing: { mode: "politics", percentile: null, others: 2 } });
+    expect(screen.queryByText(/first to set out/)).toBeNull();
+    expect(screen.queryByText(/Beat/)).toBeNull();
+  });
+});

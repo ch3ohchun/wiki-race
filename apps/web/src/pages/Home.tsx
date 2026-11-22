@@ -89,9 +89,14 @@ export function Home() {
               setName(e.target.value);
               setPlayerName(e.target.value);
             }}
+            aria-describedby="player-name-hint"
             className={`px-2 py-1 ${FIELD}`}
           />
         </label>
+        {/* No accounts: the name stays in this browser, and goes with your results. */}
+        <p id="player-name-hint" className="mt-1 text-xs text-[#6B4A2B]">
+          {t("home.nameHint")}
+        </p>
       </section>
 
       <HomeBand />

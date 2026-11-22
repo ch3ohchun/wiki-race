@@ -25,7 +25,9 @@ import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
 import { allowRequest, rateLimited, routeLimit } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
-import { dailyPercentile, politicsPercentile } from "./stats";
+import { handleSetName } from "./profile";
+import { handleDailyStanding, handlePoliticsPercentile, lastRun } from "./standings";
+import { dailyPercentile } from "./stats";
 import {
   SESSION_COOKIE,
   buildSessionCookie,
@@ -278,10 +280,10 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
   // Start + target resolve together (cached), not one live lookup after another.
   const startTitle = poolFor(language)[Math.floor(Math.random() * poolFor(language).length)]!;
   const explicitStart = Number(url.searchParams.get("start"));
+  // Only a drawn start is ranked: a chosen one could be a page next to Politics.
+  const chosenStart = Number.isInteger(explicitStart) && explicitStart > 0;
   const [startPageId, targetPageId] = await Promise.all([
-    Number.isInteger(explicitStart) && explicitStart > 0
-      ? Promise.resolve(explicitStart)
-      : resolveTitleCached(env, language, startTitle),
+    chosenStart ? Promise.resolve(explicitStart) : resolveTitleCached(env, language, startTitle),
     resolveTitleCached(env, language, targetTitle),
   ]);
   if (startPageId === null) {
@@ -309,6 +311,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
           wikiLanguage: language,
           rulesetVersion: POLITICS_RULESET_VERSION,
           mode: "politics",
+          ranked: !chosenStart,
         },
       }),
     }),
@@ -723,11 +726,17 @@ const handler = {
       return handleDailyLeaderboard(request, env);
     }
 
+    // The result screen: where the game just finished stands (see standings.ts).
+    if (request.method === "GET" && url.pathname === "/api/daily/standing") {
+      return handleDailyStanding(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/session/name") {
+      return handleSetName(request, env);
+    }
+
     if (request.method === "GET" && url.pathname === "/api/politics/percentile") {
-      const lang = url.searchParams.get("lang") ?? "en";
-      const steps = Number(url.searchParams.get("steps"));
-      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
-      return Response.json({ percentile: await politicsPercentile(env, lang, steps) });
+      return handlePoliticsPercentile(request, env);
     }
 
     if (request.method === "GET" && url.pathname === "/api/daily/percentile") {
@@ -737,8 +746,10 @@ const handler = {
       const date = new Date().toISOString().slice(0, 10);
       const challenge = await ensureDailyChallenge(env, date, lang);
       if (challenge === null) return Response.json({ percentile: null });
+      // Compared as the run the server recorded (time breaks ties; you're not in your own pool).
+      const run = await lastRun(env, request, "daily", lang);
       return Response.json({
-        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps),
+        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps, run?.steps === steps ? run : null),
       });
     }
 

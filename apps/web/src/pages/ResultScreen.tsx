@@ -1,6 +1,7 @@
 import { type ShareCardData, formatElapsed, renderShareCardSvg } from "@wikirace/ui";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import type { BoardRow, Standing } from "../api/client";
 import { CLEAR_SEA, HarborBand, MISTY_SEA, ResultSky, seaButton } from "../components/SeaScene";
 import { downloadResultCard, shareResultCard, svgToDataUrl } from "../share/card-image";
 
@@ -18,8 +19,69 @@ export interface ResultScreenProps {
   /** The player's personal best for this mode (shown under the card). */
   best?: { steps: number; elapsedMs: number } | null;
   isNewBest?: boolean;
+  /** Politics: the percentile only counts players who set out from the same start page. */
+  sameStartOnly?: boolean;
+  /** Where this finish stands among the same race's runs (null while loading or unknown). */
+  standing?: Standing | null;
   /** Action buttons (play again / home), styled with `seaButton` since they sit on the sea. */
   children?: ReactNode;
+}
+
+/** One line of the Daily's board; your own row is highlighted (and badged, unless named "You"). */
+function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <li
+      className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-1 tabular-nums ${
+        row.you ? "bg-[#F6CF5A] font-semibold" : ""
+      }`}
+    >
+      <span className="text-right text-[#6B4A2B]">{row.rank}</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate">{row.name}</span>
+        {row.you && badge && (
+          <span className="shrink-0 rounded bg-[#3B2A1A] px-1.5 text-[11px] leading-4 text-[#FBF4E4]">
+            {t("play.boardYou")}
+          </span>
+        )}
+      </span>
+      <span className="text-[13px]">{t("play.result", { steps: row.steps, time: formatElapsed(row.elapsedMs) })}</span>
+    </li>
+  );
+}
+
+/** Today's top 10, and your own place under it when you're further down. */
+function DailyBoard({ standing }: { standing: Extract<Standing, { mode: "daily" }> }) {
+  const { t } = useTranslation();
+  const you = standing.you;
+  const youOnBoard = standing.top.some((row) => row.you);
+  return (
+    <section
+      data-testid="daily-board"
+      className="mx-auto mt-6 max-w-md rounded-xl border border-[#C9B27C] bg-[#FBF4E4] p-4 text-left text-[#3B2A1A] shadow-[0_8px_20px_rgba(15,38,46,0.35)]"
+    >
+      <div className="mb-2 flex items-baseline justify-between gap-3 px-2">
+        <h3 className="font-semibold">{t("play.boardTitle")}</h3>
+        <span className="text-xs text-[#6B4A2B]">{t("play.boardTotal", { total: standing.total })}</span>
+      </div>
+      <ol className="space-y-0.5 text-sm">
+        {standing.top.map((row) => (
+          <BoardLine key={row.rank} row={row} />
+        ))}
+        {!youOnBoard && you !== null && (
+          <>
+            <li aria-hidden="true" className="text-center leading-3 text-[#6B4A2B]">
+              ⋯
+            </li>
+            <BoardLine
+              row={{ rank: you.rank, name: t("play.boardYou"), steps: you.steps, elapsedMs: you.elapsedMs, you: true }}
+              badge={false}
+            />
+          </>
+        )}
+      </ol>
+    </section>
+  );
 }
 
 /**
@@ -36,11 +98,15 @@ export function ResultScreen({
   reached = false,
   best = null,
   isNewBest = false,
+  sameStartOnly = false,
+  standing = null,
   children,
 }: ResultScreenProps) {
   const { t } = useTranslation();
   const previewUrl = useMemo(() => svgToDataUrl(renderShareCardSvg(shareData, "square")), [shareData]);
   const sea = reached ? CLEAR_SEA : MISTY_SEA;
+  const pct = shareData.percentile ?? (standing?.mode === "politics" ? standing.percentile : null);
+  const daily = standing?.mode === "daily" ? standing : null;
 
   return (
     <main
@@ -56,8 +122,21 @@ export function ResultScreen({
           <p className="mt-1.5 text-lg font-semibold text-[#7A5200]">「{shareData.title}」</p>
         )}
         <p className="mt-1 text-[17px]">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
-        {shareData.percentile !== null && (
-          <p className="mt-1 text-sm text-[#6B4A2B]">{t("play.beatPlayers", { pct: shareData.percentile })}</p>
+        {pct !== null ? (
+          <p className="mt-1 text-sm text-[#6B4A2B]">
+            {sameStartOnly ? t("play.beatSameStart", { pct }) : t("play.beatPlayers", { pct })}
+          </p>
+        ) : (
+          standing?.mode === "politics" &&
+          standing.others === 0 && <p className="mt-1 text-sm text-[#6B4A2B]">{t("play.firstFromStart")}</p>
+        )}
+        {daily?.you != null && (
+          <p data-testid="result-rank" className="mt-1 text-sm font-semibold text-[#7A5200]">
+            {t("play.rank", { rank: daily.you.rank, total: daily.total })}
+            {!daily.you.thisRun && (
+              <span className="block text-xs font-normal text-[#6B4A2B]">{t("play.rankFirstRun")}</span>
+            )}
+          </p>
         )}
       </section>
 
@@ -97,6 +176,8 @@ export function ResultScreen({
               ))}
             </div>
           )}
+
+          {daily !== null && daily.top.length > 0 && <DailyBoard standing={daily} />}
 
           <div className="mt-5 flex justify-center gap-3">
             <button

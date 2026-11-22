@@ -263,3 +263,92 @@ export async function navigate(
   });
   return (await res.json()) as NavResult;
 }
+
+/** One row of the Daily's top 10 (names only: no ids leave the server). */
+export interface BoardRow {
+  rank: number;
+  name: string;
+  steps: number;
+  elapsedMs: number;
+  /** This row is you. */
+  you: boolean;
+}
+
+/**
+ * Where a finished game stands against the others, for the result screen. The
+ * server places the game it recorded for this browser, so it is always compared
+ * with the same race: the Daily with today's players, Politics with players
+ * who set out from the same start page.
+ */
+export type Standing =
+  | {
+      mode: "daily";
+      /** Ranked players today. */
+      total: number;
+      /** Your ranked result: your first finish today (`thisRun` if it's the one just played). */
+      you: { rank: number; steps: number; elapsedMs: number; thisRun: boolean } | null;
+      top: BoardRow[];
+    }
+  | {
+      mode: "politics";
+      percentile: number | null;
+      /** Other players from this start; null if this game isn't ranked. */
+      others: number | null;
+    };
+
+/** Where the game just finished stands, or null if that can't be told right now. */
+export async function getStanding(
+  mode: "daily" | "politics",
+  language: string,
+  steps: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<Standing | null> {
+  try {
+    const lang = encodeURIComponent(language);
+    const url =
+      mode === "daily"
+        ? `${API_BASE}/api/daily/standing?lang=${lang}`
+        : `${API_BASE}/api/politics/percentile?lang=${lang}&steps=${steps}`;
+    const res = await fetchFn(url, { credentials: "same-origin" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, unknown>;
+    if (mode === "daily") {
+      return {
+        mode,
+        total: Number(data.total ?? 0),
+        you: (data.you as Extract<Standing, { mode: "daily" }>["you"]) ?? null,
+        top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
+      };
+    }
+    return {
+      mode,
+      percentile: typeof data.percentile === "number" ? data.percentile : null,
+      others: typeof data.others === "number" ? data.others : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// The name last saved this page load, per fetch implementation (tests stay independent).
+const savedName = new WeakMap<typeof fetch, string>();
+
+/**
+ * Show this name next to the player's results on the rankings. There are no
+ * accounts: the name lives in the browser and is sent along once per visit
+ * (or when it changes). Best effort — a failure just keeps the old name.
+ */
+export async function saveDisplayName(name: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  if (savedName.get(fetchFn) === name) return;
+  try {
+    const res = await fetchFn(`${API_BASE}/api/session/name`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (res.ok) savedName.set(fetchFn, name);
+  } catch {
+    // offline or blocked: try again next game
+  }
+}

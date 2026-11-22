@@ -14,6 +14,7 @@ import {
 import { parseClientMessage } from "@wikirace/protocol";
 import type { PlayerSummary, RoomStatus, ServerMessage } from "@wikirace/protocol";
 import { WikipediaClient, normalizeTitle, wikiTarget } from "@wikirace/wikipedia";
+import { isAnomalousResult } from "./anti-cheat";
 import { articleCacheKey, linksFromCachedArticle, retryingFetch } from "./article-proxy";
 import { submitDailyResult } from "./daily";
 import type { Env } from "./env";
@@ -60,6 +61,11 @@ interface MatchConfig {
   limitMs?: number;
   /** Game mode recorded at settlement (solo/daily/politics/quick). */
   mode?: string;
+  /**
+   * Counts toward the mode's shared ranking (Politics, from a drawn start).
+   * Settlement marks each finisher's row `is_ranked` unless the pace is implausible.
+   */
+  ranked?: boolean;
 }
 
 interface Challenge {
@@ -270,6 +276,7 @@ export class RoomDO {
           wikiLanguage: string;
           rulesetVersion: string;
           mode?: string;
+          ranked?: boolean;
         };
       };
       await this.ensurePlayer(body.userId, body.displayName);
@@ -280,6 +287,7 @@ export class RoomDO {
         wikiLanguage: body.challenge.wikiLanguage,
         challengeId: body.challenge.challengeId ?? null,
         ...(body.challenge.mode !== undefined ? { mode: body.challenge.mode } : {}),
+        ...(body.challenge.ranked === true ? { ranked: true } : {}),
         // Single-player (solo/daily/politics): a long cap that only ends games
         // left open, never one being played.
         limitMs: SOLO_MATCH_LIMIT_MS,
@@ -428,6 +436,7 @@ export class RoomDO {
     challengeId?: string | null;
     mode?: string;
     limitMs?: number;
+    ranked?: boolean;
   }): Promise<void> {
     await this.startMatch({
       startPageId: config.startPageId,
@@ -440,6 +449,7 @@ export class RoomDO {
       challengeId: config.challengeId ?? null,
       ...(config.mode !== undefined ? { mode: config.mode } : {}),
       ...(config.limitMs !== undefined ? { limitMs: config.limitMs } : {}),
+      ...(config.ranked === true ? { ranked: true } : {}),
     });
   }
 
@@ -828,6 +838,10 @@ export class RoomDO {
       const p = progressMap[record.playerId];
       const rank = rankByPlayer.get(record.playerId);
       const finished = p !== undefined && p.finishedAt !== null;
+      const elapsedMs = finished ? (p as PlayerProgress).finishedAt! - match.startedAt : null;
+      // Ranked: a finish in a ranked match, at a pace a person can manage.
+      const ranked =
+        match.ranked === true && elapsedMs !== null && !isAnomalousResult((p as PlayerProgress).steps, elapsedMs);
       statements.push(
         db
           .prepare(
@@ -837,10 +851,10 @@ export class RoomDO {
             match.matchId,
             userId,
             p?.steps ?? 0,
-            finished ? (p as PlayerProgress).finishedAt! - match.startedAt : null,
+            elapsedMs,
             finished ? (p as PlayerProgress).finishedAt : null,
             rank?.outcome ?? "dnf",
-            0,
+            ranked ? 1 : 0,
           ),
       );
     }

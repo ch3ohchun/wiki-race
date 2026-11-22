@@ -52,6 +52,8 @@ export function routeLimit(method: string, pathname: string): RouteLimit | null 
   if (pathname.startsWith("/api/article/")) return { tier: "heavy", group: "read" };
   // /api/session is limited inside its handler (only guest creation costs anything).
   if (pathname === "/api/session") return null;
+  // Setting your name writes to the database, like creating things.
+  if (method === "POST" && pathname === "/api/session/name") return { tier: "normal", group: "name" };
   if (pathname.startsWith("/api/") || pathname.startsWith("/c/")) return { tier: "heavy", group: "meta" };
   return null;
 }

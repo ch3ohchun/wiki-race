@@ -1,0 +1,273 @@
+import { SELF, env, runInDurableObject } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vitest";
+import { cleanDisplayName } from "../src/profile";
+import { routeLimit } from "../src/rate-limit";
+import type { RoomDO } from "../src/room-do";
+
+const BASE = "https://wikirace.test";
+const TARGET = 900; // the Politics article
+const TODAY = new Date().toISOString().slice(0, 10);
+const DAILY_LANG = "vi"; // a language no other test publishes today
+// Invisible characters, built from code points so the source shows what they are.
+const RLO = String.fromCodePoint(0x202e); // right-to-left override
+const PDF = String.fromCodePoint(0x202c); // pop directional formatting
+const ZWSP = String.fromCodePoint(0x200b); // zero-width space
+const ZWJ = String.fromCodePoint(0x200d); // zero-width joiner
+
+async function newSession(): Promise<{ cookie: string; userId: string }> {
+  const res = await SELF.fetch(`${BASE}/api/session`);
+  const cookie = (res.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+  const body = (await res.json()) as { user: { id: string } };
+  return { cookie, userId: body.user.id };
+}
+
+async function seedUser(id: string, name = id): Promise<void> {
+  await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
+    .bind(id, name, 0)
+    .run();
+}
+
+/** A finished game: one matches row and the player's match_players row. */
+async function seedGame(
+  userId: string,
+  game: { mode: string; lang: string; start: number; steps: number; ms: number; ranked?: boolean; at?: number },
+): Promise<string> {
+  const matchId = crypto.randomUUID();
+  const at = game.at ?? Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO matches (id, mode, wiki_language, start_page_id, target_page_id, ruleset_version, status, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?)",
+    ).bind(matchId, game.mode, game.lang, game.start, TARGET, "v1", "finished", at - game.ms, at),
+    env.DB.prepare(
+      "INSERT INTO match_players (match_id, user_id, steps, elapsed_ms, finished_at, result, is_ranked) VALUES (?,?,?,?,?,?,?)",
+    ).bind(matchId, userId, game.steps, game.ms, at, "win", game.ranked === false ? 0 : 1),
+  ]);
+  return matchId;
+}
+
+async function get(path: string, cookie?: string): Promise<Record<string, unknown>> {
+  const res = await SELF.fetch(`${BASE}${path}`, cookie === undefined ? {} : { headers: { Cookie: cookie } });
+  return (await res.json()) as Record<string, unknown>;
+}
+
+describe("Politics: only players from the same start are compared", () => {
+  const START = 501;
+
+  beforeAll(async () => {
+    for (const id of ["pa", "pb", "pc", "pd", "pe", "pf", "pg"]) await seedUser(id);
+    const pol = (start: number, steps: number, ms: number, extra: { ranked?: boolean; lang?: string } = {}) => ({
+      mode: "politics",
+      lang: extra.lang ?? "en",
+      start,
+      steps,
+      ms,
+      ranked: extra.ranked ?? true,
+      at: Date.now() - 3_600_000,
+    });
+    await seedGame("pa", pol(START, 3, 50_000));
+    await seedGame("pa", pol(START, 5, 20_000)); // pa's worse run: only their best counts
+    await seedGame("pb", pol(START, 4, 70_000));
+    await seedGame("pc", pol(START, 3, 40_000));
+    await seedGame("pd", pol(START, 3, 90_000));
+    await seedGame("pe", pol(START, 9, 30_000, { ranked: false })); // a chosen start / too fast
+    await seedGame("pf", pol(502, 9, 30_000)); // another start
+    await seedGame("pg", pol(START, 9, 30_000, { lang: "ja" })); // another language
+  });
+
+  it("ranks your run among the others' best runs from that start: steps, then time", async () => {
+    const me = await newSession();
+    await seedGame(me.userId, { mode: "politics", lang: "en", start: START, steps: 3, ms: 60_000 });
+    // Others: pa 3/50s, pb 4/70s, pc 3/40s, pd 3/90s → you (3/60s) beat pb and pd.
+    expect(await get("/api/politics/percentile?lang=en&steps=3", me.cookie)).toEqual({ percentile: 50, others: 4 });
+  });
+
+  it("says how many set out from a start before there are enough to rank against", async () => {
+    const me = await newSession();
+    await seedGame(me.userId, { mode: "politics", lang: "en", start: 502, steps: 2, ms: 30_000 });
+    expect(await get("/api/politics/percentile?lang=en&steps=2", me.cookie)).toEqual({ percentile: null, others: 1 });
+
+    const first = await newSession();
+    await seedGame(first.userId, { mode: "politics", lang: "en", start: 777, steps: 2, ms: 30_000 });
+    expect(await get("/api/politics/percentile?lang=en&steps=2", first.cookie)).toEqual({ percentile: null, others: 0 });
+  });
+
+  it("places nothing for an unranked run, a run it can't find, or a stranger", async () => {
+    const me = await newSession();
+    await seedGame(me.userId, { mode: "politics", lang: "en", start: START, steps: 3, ms: 60_000, ranked: false });
+    expect(await get("/api/politics/percentile?lang=en&steps=3", me.cookie)).toEqual({ percentile: null, others: null });
+
+    const other = await newSession();
+    await seedGame(other.userId, { mode: "politics", lang: "en", start: START, steps: 3, ms: 60_000 });
+    // The client's step count must match the game the server recorded.
+    expect(await get("/api/politics/percentile?lang=en&steps=7", other.cookie)).toEqual({ percentile: null, others: null });
+    expect(await get("/api/politics/percentile?lang=en&steps=3")).toEqual({ percentile: null, others: null });
+  });
+});
+
+describe("Daily: today's rank and top 10", () => {
+  let challengeId = "";
+
+  async function seedDaily(userId: string, steps: number, ms: number, submittedAt: number, eligible = 1): Promise<string> {
+    const matchId = await seedGame(userId, { mode: "daily", lang: DAILY_LANG, start: 1, steps, ms, at: submittedAt });
+    await env.DB.prepare(
+      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, DAILY_LANG, userId, matchId, steps, ms, eligible, submittedAt)
+      .run();
+    return matchId;
+  }
+
+  beforeAll(async () => {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), TODAY, "s", "t", "published", 0)
+      .run();
+    const row = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ?").bind(TODAY).first<{ id: string }>();
+    challengeId = row!.id;
+    await env.DB.prepare(
+      "INSERT INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, DAILY_LANG, 1, TARGET, "v1", "active")
+      .run();
+
+    const t0 = Date.now() - 7_200_000;
+    for (let i = 0; i < 12; i++) {
+      await seedUser(`d${i}`, `Player ${i}`);
+      // d0 is the best (2 steps); then 3 steps at growing times; d11 the slowest at 6 steps.
+      await seedDaily(`d${i}`, i === 0 ? 2 : i === 11 ? 6 : 3, 30_000 + i * 1000, t0 + i);
+    }
+    await seedUser("cheat", "Cheat");
+    await seedDaily("cheat", 1, 100, t0, 0); // flagged: never on the board
+  });
+
+  it("shows your rank among everyone, by your first finish, with the top 10", async () => {
+    const me = await newSession();
+    await SELF.fetch(`${BASE}/api/session/name`, {
+      method: "POST",
+      headers: { Cookie: me.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Marco" }),
+    });
+    await seedDaily(me.userId, 4, 80_000, Date.now() - 60_000);
+    // A replay later in the day is played, but the first finish is the ranked one.
+    await seedGame(me.userId, { mode: "daily", lang: DAILY_LANG, start: 1, steps: 3, ms: 31_500 });
+
+    const standing = await get(`/api/daily/standing?lang=${DAILY_LANG}`, me.cookie);
+    expect(standing.total).toBe(13);
+    expect(standing.you).toEqual({ rank: 12, steps: 4, elapsedMs: 80_000, thisRun: false });
+    const top = standing.top as Array<{ rank: number; name: string; steps: number; you: boolean }>;
+    expect(top).toHaveLength(10);
+    expect(top[0]).toMatchObject({ rank: 1, name: "Player 0", steps: 2, you: false });
+    expect(top.map((r) => r.name)).not.toContain("Cheat");
+    expect(JSON.stringify(standing)).not.toMatch(/userId|"d\d+"/); // no ids leave the server
+
+    // The percentile compares this replay (3 steps, 31.5s) with the others only:
+    // it beats d2…d10 (3 steps, slower) and d11 (6 steps) = 10 of 12.
+    expect(await get(`/api/daily/percentile?lang=${DAILY_LANG}&steps=3`, me.cookie)).toEqual({ percentile: 83 });
+  });
+
+  it("marks you on the board when you're in the top 10, under the name you chose", async () => {
+    const me = await newSession();
+    await SELF.fetch(`${BASE}/api/session/name`, {
+      method: "POST",
+      headers: { Cookie: me.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Swift" }),
+    });
+    await seedDaily(me.userId, 2, 20_000, Date.now());
+
+    const standing = await get(`/api/daily/standing?lang=${DAILY_LANG}`, me.cookie);
+    expect(standing.you).toEqual({ rank: 1, steps: 2, elapsedMs: 20_000, thisRun: true });
+    const top = standing.top as Array<{ name: string; you: boolean }>;
+    expect(top[0]).toMatchObject({ name: "Swift", you: true });
+  });
+
+  it("answers an empty board for a language with no Daily today", async () => {
+    expect(await get("/api/daily/standing?lang=xx")).toEqual({ total: 0, you: null, top: [] });
+  });
+});
+
+describe("the name a player picks in their browser", () => {
+  it("is cleaned up for a public board", () => {
+    expect(cleanDisplayName("  Alice \n\t Wonder ")).toBe("Alice Wonder");
+    expect(cleanDisplayName(`${RLO}evil${PDF}${ZWSP}`)).toBe("evil"); // no bidi tricks, no hidden characters
+    expect(cleanDisplayName("Ａｌｉｃｅ")).toBe("Alice"); // full-width folded
+    expect(cleanDisplayName(`👩${ZWJ}💻 dev`)).toBe(`👩${ZWJ}💻 dev`); // emoji sequences kept
+    expect(cleanDisplayName("x".repeat(40))).toBe("x".repeat(24));
+    expect(cleanDisplayName(` ${ZWSP} `)).toBeNull();
+    expect(cleanDisplayName(42)).toBeNull();
+  });
+
+  it("is saved for the player's results, and needs their session", async () => {
+    const stranger = await SELF.fetch(`${BASE}/api/session/name`, {
+      method: "POST",
+      body: JSON.stringify({ name: "Nobody" }),
+    });
+    expect(stranger.status).toBe(401);
+
+    const me = await newSession();
+    const post = (body: string) =>
+      SELF.fetch(`${BASE}/api/session/name`, {
+        method: "POST",
+        headers: { Cookie: me.cookie, "content-type": "application/json" },
+        body,
+      });
+    const ok = await post(JSON.stringify({ name: `  小明 ${RLO} ` }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ name: "小明" });
+    const row = await env.DB.prepare("SELECT display_name FROM users WHERE id = ?")
+      .bind(me.userId)
+      .first<{ display_name: string }>();
+    expect(row?.display_name).toBe("小明");
+
+    expect((await post(JSON.stringify({ name: "   " }))).status).toBe(400);
+    expect((await post("not json")).status).toBe(400);
+    expect((await post(JSON.stringify({ name: "x".repeat(2000) }))).status).toBe(400);
+  });
+
+  it("is rate limited like creating things", () => {
+    expect(routeLimit("POST", "/api/session/name")).toEqual({ tier: "normal", group: "name" });
+  });
+});
+
+describe("which Politics games are ranked", () => {
+  const graph: Record<number, number[]> = { 1: [2], 2: [TARGET], [TARGET]: [] };
+
+  async function play(room: string, user: string, challenge: Record<string, unknown>, ageMs: number) {
+    await seedUser(user);
+    const stub = env.ROOM.get(env.ROOM.idFromName(room));
+    await runInDurableObject(stub, async (instance) => {
+      (instance as unknown as RoomDO).setLinkLoader(async (pageId) => graph[pageId] ?? []);
+    });
+    await stub.fetch(
+      new Request(`https://room/${room}/live/start`, {
+        method: "POST",
+        body: JSON.stringify({
+          userId: user,
+          displayName: user,
+          challenge: { challengeId: null, startPageId: 1, targetPageId: TARGET, wikiLanguage: "en", rulesetVersion: "v1", mode: "politics", ...challenge },
+        }),
+      }),
+    );
+    await runInDurableObject(stub, async (instance, state) => {
+      // Pretend the game started `ageMs` ago, so the pace check sees a real game.
+      const match = (await state.storage.get<{ startedAt: number }>("match"))!;
+      await state.storage.put("match", { ...match, startedAt: Date.now() - ageMs });
+      const room = instance as unknown as RoomDO;
+      await room.handleNavigate(user, { actionId: "a1", fromPageId: 1, toPageId: 2, serverTime: Date.now() });
+      await room.handleNavigate(user, { actionId: "a2", fromPageId: 2, toPageId: TARGET, serverTime: Date.now() });
+    });
+    const row = await env.DB.prepare("SELECT is_ranked FROM match_players WHERE user_id = ?")
+      .bind(user)
+      .first<{ is_ranked: number }>();
+    return row?.is_ranked;
+  }
+
+  it("a drawn start, played at a human pace", async () => {
+    expect(await play("rank-a", "rank-a", { ranked: true }, 40_000)).toBe(1);
+  });
+
+  it("not a chosen start, nor a superhuman pace", async () => {
+    expect(await play("rank-b", "rank-b", {}, 40_000)).toBe(0);
+    expect(await play("rank-c", "rank-c", { ranked: true }, 0)).toBe(0);
+  });
+});

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getGhostRun, ghostKey, saveGhostRun } from "./ghost-store";
+import { MAX_GHOSTS, getGhostRun, ghostKey, saveGhostRun } from "./ghost-store";
 
 describe("ghost-store", () => {
   beforeEach(() => localStorage.clear());
@@ -37,5 +37,19 @@ describe("ghost-store", () => {
     const key = ghostKey("solo", "en", 1, 2);
     localStorage.setItem(key, "{not json");
     expect(getGhostRun(key)).toBeNull();
+  });
+
+  it("keeps only the most recent routes' ghosts, so storage stays small", () => {
+    // Two ghosts from before the cap existed are adopted, then the oldest go first.
+    localStorage.setItem(ghostKey("solo", "en", 900, 1), JSON.stringify({ steps: 2, path: [] }));
+    localStorage.setItem(ghostKey("solo", "en", 901, 1), JSON.stringify({ steps: 2, path: [] }));
+    for (let i = 0; i < MAX_GHOSTS; i++) {
+      saveGhostRun(ghostKey("politics", "en", i, 9), { steps: 3, path: [{ toPageId: 9, relativeMs: 900 }] });
+    }
+    const ghosts = Object.keys(localStorage).filter((k) => k.startsWith("wikirace:ghost:"));
+    expect(ghosts).toHaveLength(MAX_GHOSTS);
+    expect(getGhostRun(ghostKey("solo", "en", 900, 1))).toBeNull();
+    expect(getGhostRun(ghostKey("politics", "en", 0, 9))?.steps).toBe(3);
+    expect(getGhostRun(ghostKey("politics", "en", MAX_GHOSTS - 1, 9))?.steps).toBe(3);
   });
 });
