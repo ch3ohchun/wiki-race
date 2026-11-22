@@ -315,7 +315,7 @@ describe("Play (live single-player loop)", () => {
     fireEvent.click(reader().getByText("Mid"));
     await screen.findByRole("heading", { name: "Mid" });
     expect(screen.getByTestId("reader-steps")).toHaveTextContent("1");
-    expect(screen.getByTestId("reader-notice")).toHaveTextContent("a page behind");
+    expect(await screen.findByTestId("reader-notice")).toHaveTextContent("a page behind");
   });
 
   it("shows a time's-up screen when the server has already ended the game", async () => {

@@ -135,7 +135,7 @@ describe("QuickMatch move errors", () => {
     fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
     await socket.push("ERROR", { code: "NAV_OUT_OF_SYNC", message: "x", currentPageId: 2, steps: 1 });
     await screen.findByRole("heading", { name: "Mid" });
-    expect(screen.getByTestId("reader-notice")).toHaveTextContent("a page behind");
+    expect(await screen.findByTestId("reader-notice")).toHaveTextContent("a page behind");
   });
 
   it("does not blame the player's click for an error that isn't about a move", async () => {
