@@ -16,12 +16,13 @@ export const vi: Translation = {
     quick: { title: "Đấu nhanh", description: "Đua thời gian thực với một đối thủ ngẫu nhiên" },
     solo: { title: "Thử thách đơn", description: "Đua giữa hai bài viết thật ngẫu nhiên" },
     politics: {
-      title: "Mọi con đường đều dẫn đến chính trị",
+      title: "Mọi dòng chảy đều đổ về nhà nước",
       description: "Đích cố định “Chính trị”, xuất phát tự do",
     },
   },
   quick: {
     searching: "Đang tìm đối thủ…",
+    found: "Đã tìm thấy đối thủ!",
     timeout: "Chưa tìm thấy đối thủ.",
     keepWaiting: "Tiếp tục chờ",
     switchSolo: "Chơi một mình",

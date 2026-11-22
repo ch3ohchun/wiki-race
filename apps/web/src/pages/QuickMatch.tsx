@@ -2,6 +2,7 @@ import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
+import { SeaVoyage, seaButton } from "../components/SeaScene";
 import { getChosenName } from "../lib/player";
 import { cardLabels } from "../share/card-labels";
 import { ResultScreen } from "./ResultScreen";
@@ -56,6 +57,8 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
   const wikiLanguage = searchParams.get("wiki") ?? "en";
 
   const [phase, setPhase] = useState<Phase>("searching");
+  // Matched with an opponent, waiting for the race to start.
+  const [found, setFound] = useState(false);
   const [article, setArticle] = useState<Article | null>(null);
   const [targetTitle, setTargetTitle] = useState("");
   const [mySteps, setMySteps] = useState(0);
@@ -256,6 +259,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         }
         if (cancelled.current) return;
         if (r.status === "matched") {
+          setFound(true);
           connect(r.roomId);
         } else if (r.status === "timeout") {
           setPhase("timeout");
@@ -276,6 +280,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
 
     async function startSearch() {
       setPhase("searching");
+      setFound(false);
       const session = await deps.getSession();
       if (cancelled.current) return;
       userId.current = session.userId;
@@ -288,6 +293,7 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         return;
       }
       if (join.status === "matched") {
+        setFound(true);
         connect(join.roomId);
       } else {
         ticket.current = join.ticket;
@@ -326,35 +332,40 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
 
   if (phase === "searching") {
     return (
-      <Centered>
-        <p className="mb-4">{t("quick.searching")}</p>
-        <Link className="text-blue-600 underline" to="/">
+      <SeaVoyage mood={found ? "found" : "search"}>
+        <p
+          role="status"
+          className={found ? "text-lg font-semibold tracking-wide text-[#8A4210]" : "text-lg tracking-wide"}
+        >
+          {found ? t("quick.found") : t("quick.searching")}
+        </p>
+        <Link className="sea-link" to="/">
           {t("play.home")}
         </Link>
-      </Centered>
+      </SeaVoyage>
     );
   }
 
   if (phase === "timeout") {
     return (
-      <Centered>
-        <p className="mb-4">{t("quick.timeout")}</p>
-        <div className="flex gap-3">
+      <SeaVoyage mood="idle">
+        <p className="text-lg">{t("quick.timeout")}</p>
+        <div className="mt-2 flex gap-3">
           <button
             type="button"
             onClick={() => {
               ticket.current = null;
               setRestartKey((k) => k + 1);
             }}
-            className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+            className={seaButton.skyPrimary}
           >
             {t("quick.keepWaiting")}
           </button>
-          <Link to={`/solo?wiki=${wikiLanguage}`} className="rounded-lg border border-gray-300 px-4 py-2">
+          <Link to={`/solo?wiki=${wikiLanguage}`} className={seaButton.skySecondary}>
             {t("quick.switchSolo")}
           </Link>
         </div>
-      </Centered>
+      </SeaVoyage>
     );
   }
 
@@ -384,16 +395,12 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
         elapsedMs={elapsedMs}
         path={finalPath}
         shareData={shareData}
-        celebrate={result === "win"}
+        reached={reachedTarget}
       >
-        <Link
-          to={`/quick?wiki=${wikiLanguage}`}
-          reloadDocument
-          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
-        >
+        <Link to={`/quick?wiki=${wikiLanguage}`} reloadDocument className={seaButton.primary}>
           {t("play.again")}
         </Link>
-        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+        <Link to="/" className={seaButton.secondary}>
           {t("play.home")}
         </Link>
       </ResultScreen>
@@ -408,6 +415,17 @@ export function QuickMatch({ deps = defaultDeps }: { deps?: QuickDeps }) {
           {t("play.home")}
         </Link>
       </Centered>
+    );
+  }
+
+  // The race has started; its first article is still on the way.
+  if (article === null) {
+    return (
+      <SeaVoyage mood="sail">
+        <p role="status" className="text-lg tracking-wide">
+          {t("play.loading")}
+        </p>
+      </SeaVoyage>
     );
   }
 

@@ -1,0 +1,433 @@
+/*
+ * The voyage scenes: an orange sailing ship on the WikiRace sea. Shown while a
+ * race loads, while matchmaking, and on the result screen, where the ship
+ * arrives in port if the target was reached and waits at anchor in the fog if
+ * it wasn't. Colours follow the share card: paper sky, brown ink, gold flag.
+ */
+
+.sea-voyage {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  color: #3b2a1a;
+  /* The horizon sits two thirds down; the ship grows a little on tall screens. */
+  --horizon: 66%;
+  --ship-w: clamp(150px, 22vh, 230px);
+}
+
+.sea-sun,
+.sea-cloud,
+.sea-gull,
+.sea-ship,
+.sea-rings,
+.sea-wake,
+.sea-opponent,
+.sea-harbor,
+.sea-chain,
+.sea-far-light,
+.sea-pale-sun,
+.sea-fog {
+  position: absolute;
+}
+
+/* A band of sea: a long wave outline that slides one wavelength (60px) and loops. */
+.sea-layer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(100% + 60px);
+  animation: sea-wave 6s linear infinite;
+}
+.sea-layer > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sea-sun {
+  width: 88px;
+  height: 88px;
+}
+.sea-cloud {
+  width: 64px;
+  height: 30px;
+  animation: sea-sway 26s ease-in-out infinite alternate;
+}
+.sea-gull {
+  width: 22px;
+  height: 7px;
+  overflow: visible;
+}
+.sea-gull path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sea-flap 0.9s ease-in-out infinite;
+}
+
+.sea-ship svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.sea-bob {
+  animation: sea-bob 2.6s ease-in-out infinite;
+}
+.sea-rock {
+  transform-box: view-box;
+  transform-origin: 100px 126px;
+  animation: sea-rock 3.8s ease-in-out infinite;
+}
+.sea-flag {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: sea-flag 1.4s ease-in-out infinite;
+}
+.sea-calm .sea-bob {
+  animation-name: sea-bob-calm;
+}
+.sea-calm .sea-rock {
+  animation-name: sea-rock-calm;
+}
+.sea-calm .sea-flag {
+  animation-name: sea-flag-calm;
+}
+
+/* Full-screen voyage (loading and matchmaking). */
+.sea-voyage .sea-ship {
+  width: var(--ship-w);
+  left: calc(50% - var(--ship-w) / 2);
+  /* The waterline (64% of the ship's width from its top) on the near wave. */
+  top: calc(var(--horizon) + 42px - 0.64 * var(--ship-w));
+}
+.sea-voyage__text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42%;
+  transform: translateY(-50%);
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.sea-wake {
+  left: calc(50% - var(--ship-w) * 0.43 - 30px);
+  top: calc(var(--horizon) + 44px);
+  width: 40px;
+  height: 16px;
+}
+.sea-wake span {
+  position: absolute;
+  height: 2.4px;
+  border-radius: 2px;
+  background: #fbf4e4;
+  animation: sea-wake 1.8s linear infinite;
+}
+.sea-rings {
+  left: calc(50% - 150px);
+  top: calc(var(--horizon) + 2px);
+  width: 300px;
+  height: 80px;
+  overflow: visible;
+}
+.sea-ping {
+  transform-box: view-box;
+  transform-origin: 150px 40px;
+  animation: sea-ping 1.8s ease-out infinite;
+}
+.sea-opponent {
+  width: 54px;
+  height: 41px;
+  left: calc(50% + var(--ship-w) / 2 + 4px);
+  top: calc(var(--horizon) - 25px);
+  animation: sea-opp-in 1.1s ease-out both;
+}
+
+/* Result screen: a band between the sky (the stats) and the sea (card, actions). */
+.sea-band {
+  position: relative;
+  height: 200px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.sea-stage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  max-width: 420px;
+}
+.sea-band .sea-ship {
+  width: 130px;
+  top: 73px;
+}
+.sea-ship--dock {
+  /* Bow stops just short of the jetty. */
+  right: 194px;
+  animation: sea-sail-in 3.8s cubic-bezier(0.25, 0.6, 0.3, 1) both;
+}
+.sea-ship--anchor {
+  left: calc(50% - 65px);
+}
+.sea-harbor {
+  right: 0;
+  top: 0;
+  width: 190px;
+  height: 200px;
+}
+.sea-raise {
+  animation: sea-raise 0.9s ease-out 3.4s both;
+}
+.sea-sparkle {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sea-sparkle 1.3s ease-out 4.1s both;
+}
+.sea-glow {
+  animation: sea-glow 2.4s ease-in-out infinite;
+}
+.sea-chain {
+  left: calc(50% + 51px);
+  top: 136px;
+  width: 34px;
+  height: 36px;
+}
+.sea-far-light {
+  right: 12px;
+  top: 84px;
+  width: 90px;
+  height: 44px;
+}
+.sea-pale-sun {
+  right: 64px;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f1e2b6;
+}
+.sea-fog {
+  border-radius: 999px;
+  background: #f7f4ec;
+  animation: sea-fog-a 16s ease-in-out infinite;
+}
+.sea-fog--b {
+  animation-name: sea-fog-b;
+}
+.sea-sky {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 260px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Buttons: cream on the sea, brown ink on the sky. */
+.sea-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sea-btn--primary {
+  background: #fbf4e4;
+  border-color: #fbf4e4;
+  color: #3b2a1a;
+}
+.sea-btn--primary:hover {
+  background: #ffffff;
+}
+.sea-btn--ghost {
+  border-color: #fbf4e4;
+  color: #fbf4e4;
+}
+.sea-btn--ghost:hover {
+  background: rgba(251, 244, 228, 0.12);
+}
+.sea-btn--ink {
+  background: #3b2a1a;
+  border-color: #3b2a1a;
+  color: #fbf4e4;
+}
+.sea-btn--ink:hover {
+  background: #4a3520;
+}
+.sea-btn--outline {
+  border-color: #3b2a1a;
+  color: #3b2a1a;
+}
+.sea-btn--outline:hover {
+  background: rgba(59, 42, 26, 0.08);
+}
+.sea-link {
+  display: inline-block;
+  padding: 11px 12px;
+  color: #3b2a1a;
+  text-decoration: underline;
+}
+.sea-btn:focus-visible,
+.sea-link:focus-visible {
+  outline: 3px solid #f6cf5a;
+  outline-offset: 2px;
+}
+
+@keyframes sea-wave {
+  to {
+    transform: translateX(-60px);
+  }
+}
+@keyframes sea-sway {
+  from {
+    transform: translateX(-24px);
+  }
+  to {
+    transform: translateX(24px);
+  }
+}
+@keyframes sea-flap {
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes sea-bob {
+  50% {
+    transform: translateY(3px);
+  }
+}
+@keyframes sea-rock {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes sea-flag {
+  50% {
+    transform: scaleX(0.8) skewY(8deg);
+  }
+}
+@keyframes sea-bob-calm {
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes sea-rock-calm {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg);
+  }
+}
+@keyframes sea-flag-calm {
+  50% {
+    transform: scaleX(0.9) skewY(4deg);
+  }
+}
+@keyframes sea-wake {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(-48px);
+    opacity: 0;
+  }
+}
+@keyframes sea-ping {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(5);
+    opacity: 0;
+  }
+}
+@keyframes sea-opp-in {
+  from {
+    transform: translateX(30px);
+    opacity: 0;
+  }
+}
+@keyframes sea-sail-in {
+  from {
+    transform: translateX(calc(-50vw - 220px));
+  }
+}
+@keyframes sea-raise {
+  from {
+    transform: translateY(36px);
+  }
+}
+@keyframes sea-sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+@keyframes sea-glow {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes sea-fog-a {
+  0%,
+  100% {
+    transform: translateX(-24px);
+  }
+  50% {
+    transform: translateX(28px);
+  }
+}
+@keyframes sea-fog-b {
+  0%,
+  100% {
+    transform: translateX(30px);
+  }
+  50% {
+    transform: translateX(-26px);
+  }
+}
+
+/* Still pictures for people who ask for less motion: everything rests in place
+   (the ship docked, the flag up, the opponent on the horizon). */
+@media (prefers-reduced-motion: reduce) {
+  .sea-scene,
+  .sea-scene * {
+    animation: none !important;
+  }
+}

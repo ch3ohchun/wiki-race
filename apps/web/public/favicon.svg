@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- WikiRace icon: the orange sailing ship on the paper-and-sea palette. -->
+  <defs>
+    <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="#F3E8D3"/>
+    <path d="M0 43 q4 -2 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 V64 H0 Z" fill="#A7C7C6"/>
+    <g stroke="#3B2A1A" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M20 40 V20 M32 41 V9 M44 40 V15 M53 40 L60 35.5" fill="none" stroke-width="1.9"/>
+      <path d="M45 18 L58 36.5 L50 38.5 Z" fill="#FBF4E4" stroke-width="1.4"/>
+      <path d="M15 23 H25 Q27 30 25 37 H15 Q17 30 15 23 Z" fill="#FBF4E4" stroke-width="1.5"/>
+      <path d="M25 13 H39 Q42 25 39 37 H25 Q28 25 25 13 Z" fill="#FBF4E4" stroke-width="1.5"/>
+      <path d="M38 18 H50 Q52.5 27.5 50 37 H38 Q40.5 27.5 38 18 Z" fill="#FBF4E4" stroke-width="1.5"/>
+      <path d="M32 9 L39.5 11.5 L32 14 Z" fill="#F0C030" stroke-width="1"/>
+      <rect x="8" y="34.5" width="10" height="7.5" rx="1" fill="#E8702A" stroke-width="1.6"/>
+      <path d="M8 41 Q32 46 57 39 L54 48 Q51 54 44 54 L20 54 Q13 54 10.5 48 Z" fill="#E8702A" stroke-width="2"/>
+    </g>
+    <path d="M10.5 44.3 Q32 49 55.6 42.6" fill="none" stroke="#FBF4E4" stroke-width="1.6"/>
+    <path d="M0 49 q4 -2.5 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 V64 H0 Z" fill="#3F7584"/>
+    <path d="M0 57 q4 -2 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 V64 H0 Z" fill="#2C5A68"/>
+  </g>
+</svg>

@@ -13,27 +13,23 @@ function renderHome() {
 }
 
 describe("Home", () => {
-  it("renders the four modes (default English)", () => {
+  it("renders the three modes (default English)", () => {
     renderHome();
-    for (const label of [
-      "Daily Challenge",
-      "Quick Match",
-      "Solo Challenge",
-      "All Roads Lead to Politics",
-    ]) {
+    for (const label of ["Daily Challenge", "Solo Challenge", "All Currents Lead to State"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
 
-  it("offers Quick Match but not the private Friend room", () => {
+  it("offers no head-to-head mode for now: neither Quick Match nor the Friend room", () => {
     renderHome();
-    expect(screen.getByText("Quick Match")).toBeInTheDocument();
+    expect(screen.queryByText("Quick Match")).toBeNull();
     expect(screen.queryByText("Friend Battle")).toBeNull();
+    expect(document.querySelector('a[href^="/quick"]')).toBeNull();
   });
 
   it("defaults mode links to English Wikipedia", () => {
     renderHome();
-    expect(screen.getByText("All Roads Lead to Politics").closest("a")).toHaveAttribute(
+    expect(screen.getByText("All Currents Lead to State").closest("a")).toHaveAttribute(
       "href",
       "/politics?wiki=en",
     );

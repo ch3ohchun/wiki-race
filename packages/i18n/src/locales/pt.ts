@@ -15,10 +15,11 @@ export const pt: Translation = {
     daily: { title: "Desafio diário", description: "O mesmo início e destino para todo mundo, todos os dias" },
     quick: { title: "Partida rápida", description: "Dispute em tempo real com um adversário aleatório" },
     solo: { title: "Desafio solo", description: "Corrida entre dois artigos reais aleatórios" },
-    politics: { title: "Todos os caminhos levam à política", description: "Destino fixo “Política”, início livre" },
+    politics: { title: "Todas as correntes levam ao Estado", description: "Destino fixo “Política”, início livre" },
   },
   quick: {
     searching: "Procurando um adversário…",
+    found: "Adversário encontrado!",
     timeout: "Nenhum adversário encontrado ainda.",
     keepWaiting: "Continuar esperando",
     switchSolo: "Jogar sozinho",

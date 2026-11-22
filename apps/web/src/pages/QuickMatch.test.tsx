@@ -86,6 +86,8 @@ describe("QuickMatch result card", () => {
     const svg = cardSvg();
     expect(svg).toContain("Not reached");
     expect(svg).not.toMatch(/>[IVX]+<\/text>/); // no earned tier
+    // You never reached the target, so your ship waits at anchor.
+    expect(screen.getByTestId("sea-anchor")).toBeInTheDocument();
   });
 
   it("gives the winner a title earned by reaching the target", async () => {
@@ -110,6 +112,53 @@ describe("QuickMatch result card", () => {
     expect(text).toContain("The Oracle Who Sees the Path");
     expect(svg).toContain(">I</text>");
     expect(svg).not.toContain("Not reached");
+    expect(screen.getByTestId("sea-arrive")).toBeInTheDocument();
+  });
+});
+
+describe("QuickMatch sea scenes", () => {
+  it("searches, sights the opponent, then sets sail while the race loads", async () => {
+    const socket = new FakeSocket();
+    let release: () => void = () => {};
+    const articlesReady = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const deps: QuickDeps = {
+      getSession: vi.fn(async () => ({ userId: "u1", displayName: "Racer" })),
+      matchJoin: vi.fn(async () => ({ status: "waiting" as const, ticket: "t" })),
+      matchPoll: vi.fn(async () => ({ status: "matched" as const, roomId: "room" })),
+      matchCancel: vi.fn(async () => {}),
+      getArticle: vi.fn(async (_lang: string, id: number) => {
+        await articlesReady;
+        return pages[id] ?? article(id, `Page ${id}`);
+      }),
+      createSocket: () => socket as unknown as WebSocket,
+    };
+    render(
+      <MemoryRouter>
+        <QuickMatch deps={deps} />
+      </MemoryRouter>,
+    );
+
+    // In the queue: the ship sends out ripples.
+    expect(await screen.findByRole("status")).toHaveTextContent("Finding an opponent…");
+    expect(screen.getByTestId("sea-voyage-search")).toBeInTheDocument();
+
+    // The next poll (1.5 s) finds a match: an opponent appears on the horizon.
+    await screen.findByText("Opponent found!", undefined, { timeout: 4000 });
+    expect(screen.getByTestId("sea-voyage-found")).toBeInTheDocument();
+
+    // The race starts while its first article is still loading: the ship sets sail.
+    await act(async () => {
+      socket.dispatchEvent(new Event("open"));
+    });
+    await socket.push("MATCH_STARTED", { startPageId: 1, targetPageId: 9 });
+    expect(screen.getByTestId("sea-voyage-sail")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Starting your race…");
+
+    release();
+    await screen.findByRole("heading", { name: "Start" });
+    expect(screen.queryByTestId("sea-voyage-sail")).toBeNull();
   });
 });
 

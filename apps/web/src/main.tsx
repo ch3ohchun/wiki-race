@@ -1,10 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { RouterProvider, createBrowserRouter } from "react-router-dom";
+import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
 import "./i18n";
 import { Home } from "./pages/Home";
 import { Play } from "./pages/Play";
-import { QuickMatch } from "./pages/QuickMatch";
 import "./index.css";
 
 const router = createBrowserRouter([
@@ -12,7 +11,9 @@ const router = createBrowserRouter([
   { path: "/solo", element: <Play mode="solo" /> },
   { path: "/daily", element: <Play mode="daily" /> },
   { path: "/politics", element: <Play mode="politics" /> },
-  { path: "/quick", element: <QuickMatch /> },
+  // Quick Match is hidden for now (players couldn't connect): old links go home.
+  // To bring it back, route this to <QuickMatch /> and re-add it on the Home menu.
+  { path: "/quick", element: <Navigate to="/" replace /> },
 ]);
 
 const rootElement = document.getElementById("root");

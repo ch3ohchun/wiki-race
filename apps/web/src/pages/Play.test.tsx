@@ -87,6 +87,9 @@ describe("Play (live single-player loop)", () => {
     fireEvent.click(reader().getByText("Politics"));
     await screen.findByText("You reached the target!");
     expect(screen.getByText(/2 steps/)).toBeInTheDocument();
+    // Reaching the target brings the ship into port.
+    expect(screen.getByTestId("sea-arrive")).toBeInTheDocument();
+    expect(screen.queryByTestId("sea-anchor")).toBeNull();
 
     // The result screen lists the path the player took, ending at the target.
     const path = screen.getByTestId("result-path");
@@ -150,11 +153,38 @@ describe("Play (live single-player loop)", () => {
     expect(screen.getByTestId("reader-giveup")).toHaveTextContent("Confirm?");
     expect(screen.getByTestId("reader-article")).toBeInTheDocument();
 
-    // Second click gives up → reveals the target, no celebration.
+    // Second click gives up → reveals the target, no celebration: the ship stays at anchor.
     fireEvent.click(screen.getByTestId("reader-giveup"));
     await screen.findByText(/You gave up/);
     expect(screen.getByText(/Politics/)).toBeInTheDocument();
+    expect(screen.getByTestId("sea-anchor")).toBeInTheDocument();
+    expect(screen.queryByTestId("sea-arrive")).toBeNull();
     expect(deps.navigate).not.toHaveBeenCalled();
+  });
+
+  it("shows the ship setting sail while the race loads", async () => {
+    const deps = makeDeps();
+    let release: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const startMatch = deps.startMatch;
+    deps.startMatch = vi.fn(async (...args: Parameters<PlayDeps["startMatch"]>) => {
+      await started;
+      return startMatch(...args);
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Starting your race…");
+    expect(screen.getByTestId("sea-voyage-sail")).toBeInTheDocument();
+
+    release();
+    await screen.findByRole("heading", { name: "Start" });
+    expect(screen.queryByTestId("sea-voyage-sail")).toBeNull();
   });
 
   it("shows an error state when starting the mode fails", async () => {

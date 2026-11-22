@@ -12,6 +12,7 @@ import {
   navigate as apiNavigate,
   startMatch as apiStartMatch,
 } from "../api/client";
+import { SeaVoyage, seaButton } from "../components/SeaScene";
 import { type GhostStep, createGhostReplay } from "../game/ghost";
 import { navErrorKey } from "../game/nav-errors";
 import { cancelQueued, getPrefetched, prefetch } from "../game/prefetch";
@@ -314,7 +315,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }, [phase]);
 
   if (phase === "loading") {
-    return <Centered>{t("play.loading")}</Centered>;
+    return (
+      <SeaVoyage mood="sail">
+        <p role="status" className="text-lg tracking-wide">
+          {t("play.loading")}
+        </p>
+      </SeaVoyage>
+    );
   }
 
   if (phase === "error") {
@@ -361,15 +368,12 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         elapsedMs={elapsedMs}
         path={finalPath}
         shareData={shareData}
+        reached={false}
       >
-        <Link
-          to={`/${mode}?wiki=${wikiLanguage}`}
-          reloadDocument
-          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
-        >
+        <Link to={`/${mode}?wiki=${wikiLanguage}`} reloadDocument className={seaButton.primary}>
           {t("play.again")}
         </Link>
-        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+        <Link to="/" className={seaButton.secondary}>
           {t("play.home")}
         </Link>
       </ResultScreen>
@@ -401,18 +405,14 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         elapsedMs={elapsedMs}
         path={finalPath}
         shareData={shareData}
-        celebrate
+        reached
         best={bestResult}
         isNewBest={newBest}
       >
-        <Link
-          to={`/${mode}?wiki=${wikiLanguage}`}
-          reloadDocument
-          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
-        >
+        <Link to={`/${mode}?wiki=${wikiLanguage}`} reloadDocument className={seaButton.primary}>
           {t("play.again")}
         </Link>
-        <Link to="/" className="rounded-lg border border-gray-300 px-4 py-2">
+        <Link to="/" className={seaButton.secondary}>
           {t("play.home")}
         </Link>
       </ResultScreen>

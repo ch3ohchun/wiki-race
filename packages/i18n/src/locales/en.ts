@@ -17,12 +17,13 @@ export const en = {
       description: "Race between two random real articles",
     },
     politics: {
-      title: "All Roads Lead to Politics",
+      title: "All Currents Lead to State",
       description: "Fixed target “Politics”, free start",
     },
   },
   quick: {
     searching: "Finding an opponent…",
+    found: "Opponent found!",
     timeout: "No opponent found yet.",
     keepWaiting: "Keep waiting",
     switchSolo: "Play solo instead",

@@ -16,12 +16,13 @@ export const it: Translation = {
     quick: { title: "Partita rapida", description: "Sfida in tempo reale un avversario casuale" },
     solo: { title: "Sfida in solitaria", description: "Una corsa tra due voci reali casuali" },
     politics: {
-      title: "Tutte le strade portano alla politica",
+      title: "Tutte le correnti portano allo Stato",
       description: "Arrivo fisso «Politica», partenza libera",
     },
   },
   quick: {
     searching: "Ricerca di un avversario…",
+    found: "Avversario trovato!",
     timeout: "Nessun avversario trovato per ora.",
     keepWaiting: "Continua ad aspettare",
     switchSolo: "Gioca da solo",

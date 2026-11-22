@@ -14,10 +14,11 @@ export const zhCN: Translation = {
     daily: { title: "每日挑战", description: "全球共同的每日起点与终点" },
     quick: { title: "快速配对", description: "即时与随机对手竞赛" },
     solo: { title: "单人挑战", description: "在两篇随机真实文章之间竞赛" },
-    politics: { title: "条条大路通政治", description: "固定终点「政治」，自由起点" },
+    politics: { title: "众潮所向", description: "固定终点「政治」，自由起点" },
   },
   quick: {
     searching: "正在寻找对手…",
+    found: "找到对手了！",
     timeout: "目前还找不到对手。",
     keepWaiting: "继续等",
     switchSolo: "改玩单人",

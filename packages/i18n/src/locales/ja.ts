@@ -15,10 +15,11 @@ export const ja: Translation = {
     daily: { title: "デイリーチャレンジ", description: "毎日、世界共通のスタートとゴール" },
     quick: { title: "クイックマッチ", description: "ランダムな相手とリアルタイムで対戦" },
     solo: { title: "ソロチャレンジ", description: "ランダムな2つの実在記事の間でレース" },
-    politics: { title: "すべての道は政治に通ず", description: "ゴールは「政治」固定、スタートは自由" },
+    politics: { title: "すべての潮流は国家に通ず", description: "ゴールは「政治」固定、スタートは自由" },
   },
   quick: {
     searching: "対戦相手を探しています…",
+    found: "対戦相手が見つかりました！",
     timeout: "まだ対戦相手が見つかりません。",
     keepWaiting: "待ち続ける",
     switchSolo: "ソロで遊ぶ",

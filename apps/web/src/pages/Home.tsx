@@ -5,11 +5,12 @@ import { Link } from "react-router-dom";
 import { rememberLocale } from "../i18n";
 import { getPlayerName, setPlayerName } from "../lib/player";
 
-const MODE_KEYS = ["politics", "daily", "solo", "quick"] as const;
+// Quick Match is off the menu for now: players couldn't connect to it. Its page
+// (QuickMatch.tsx) and the server's matchmaking stay, so it can come back.
+const MODE_KEYS = ["politics", "daily", "solo"] as const;
 
 const MODE_ROUTES: Record<(typeof MODE_KEYS)[number], string> = {
   daily: "/daily",
-  quick: "/quick",
   solo: "/solo",
   politics: "/politics",
 };

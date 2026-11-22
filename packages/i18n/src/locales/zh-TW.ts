@@ -14,10 +14,11 @@ export const zhTW: Translation = {
     daily: { title: "每日挑戰", description: "全球共同的每日起點與終點" },
     quick: { title: "快速配對", description: "即時與隨機對手競賽" },
     solo: { title: "單人挑戰", description: "在兩篇隨機真實文章之間競賽" },
-    politics: { title: "條條大路通政治", description: "固定終點「政治」，自由起點" },
+    politics: { title: "眾潮所向", description: "固定終點「政治」，自由起點" },
   },
   quick: {
     searching: "正在尋找對手…",
+    found: "找到對手了！",
     timeout: "目前還找不到對手。",
     keepWaiting: "繼續等",
     switchSolo: "改玩單人",

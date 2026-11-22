@@ -6,7 +6,7 @@ import { cardLabels } from "./card-labels";
 
 const data: ShareCardData = {
   brand: "WikiRace",
-  challengeNumber: "條條大路通政治",
+  challengeNumber: "眾潮所向",
   startTitle: "珍珠奶茶",
   targetTitle: "政治",
   nickname: "阿維 & <友>",

@@ -15,10 +15,11 @@ export const id: Translation = {
     daily: { title: "Tantangan Harian", description: "Titik awal dan tujuan yang sama untuk semua orang setiap hari" },
     quick: { title: "Laga Cepat", description: "Balapan langsung melawan lawan acak" },
     solo: { title: "Tantangan Solo", description: "Balapan di antara dua artikel nyata acak" },
-    politics: { title: "Semua Jalan Menuju Politik", description: "Tujuan tetap “Politik”, titik awal bebas" },
+    politics: { title: "Semua Arus Menuju Negara", description: "Tujuan tetap “Politik”, titik awal bebas" },
   },
   quick: {
     searching: "Mencari lawan…",
+    found: "Lawan ditemukan!",
     timeout: "Belum ada lawan yang ditemukan.",
     keepWaiting: "Tunggu lagi",
     switchSolo: "Main solo saja",

@@ -15,10 +15,11 @@ export const ko: Translation = {
     daily: { title: "데일리 챌린지", description: "매일 전 세계가 같은 출발점과 목표로 도전" },
     quick: { title: "빠른 대전", description: "무작위 상대와 실시간 대결" },
     solo: { title: "솔로 챌린지", description: "무작위로 고른 실제 문서 두 개 사이를 달리기" },
-    politics: { title: "모든 길은 정치로 통한다", description: "목표는 ‘정치’로 고정, 출발은 자유" },
+    politics: { title: "모든 물결은 국가로 통한다", description: "목표는 ‘정치’로 고정, 출발은 자유" },
   },
   quick: {
     searching: "상대를 찾는 중…",
+    found: "상대를 찾았어요!",
     timeout: "아직 상대를 찾지 못했어요.",
     keepWaiting: "계속 기다리기",
     switchSolo: "솔로로 플레이",
