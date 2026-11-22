@@ -28,6 +28,17 @@ describe("Home", () => {
     expect(document.querySelector('a[href^="/quick"]')).toBeNull();
   });
 
+  it("opens the animated how-to-play guide from the top bar or under the written rules", () => {
+    renderHome();
+    fireEvent.click(screen.getByRole("button", { name: "How to play" }));
+    expect(screen.getByRole("dialog", { name: "How to play" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Watch how it works" }));
+    expect(screen.getByRole("dialog", { name: "How to play" })).toBeInTheDocument();
+  });
+
   it("defaults mode links to English Wikipedia", () => {
     renderHome();
     expect(screen.getByText("All Currents Lead to State").closest("a")).toHaveAttribute(

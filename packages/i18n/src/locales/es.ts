@@ -37,6 +37,7 @@ export const es: Translation = {
     loading: "Preparando tu carrera…",
     target: "Destino",
     steps: "Pasos",
+    time: "Tiempo",
     finished: "¡Llegaste al destino!",
     result: "{{steps}} pasos · {{time}}",
     share: "Compartir",
@@ -92,6 +93,47 @@ export const es: Translation = {
     prefix: "Contenido de Wikipedia:",
     modified: "adaptado para el juego",
     images: "Imágenes de Wikimedia Commons: toca una para ver su autor y licencia.",
+  },
+  guide: {
+    open: "Cómo jugar",
+    title: "Cómo jugar",
+    watch: "Ver cómo funciona",
+    close: "Cerrar",
+    next: "Siguiente",
+    back: "Atrás",
+    pause: "Pausar",
+    resume: "Reproducir",
+    done: "¡Entendido, a jugar!",
+    page: "Página {{n}} de {{total}}",
+    startTag: "Inicio",
+    arrived: "¡Llegaste!",
+    example: {
+      start: "Velero",
+      wind: "Viento",
+      trade: "Comercio",
+      market: "Mercado",
+      target: "Política",
+    },
+    scene: {
+      target: {
+        title: "Mira tu destino",
+        body:
+          "Cada partida empieza en un artículo de Wikipedia. El artículo al que debes llegar se queda siempre arriba en la pantalla.",
+      },
+      tap: {
+        title: "Toca enlaces azules para avanzar",
+        body:
+          "Solo funcionan los enlaces azules del artículo. Cada toque te lleva a ese artículo y cuenta como un paso.",
+      },
+      route: {
+        title: "Acércate al destino",
+        body: "Desplázate en busca de pistas y elige el enlace que más probablemente te acerque al destino.",
+      },
+      win: {
+        title: "Llega al destino para terminar",
+        body: "Al entrar en el artículo de destino, terminas. Menos pasos y menos tiempo es mejor.",
+      },
+    },
   },
   disclaimer:
     "WikiRace es un proyecto no oficial hecho por fans, sin relación con la Fundación Wikimedia ni respaldado por ella. El texto de los artículos proviene de Wikipedia, con licencia CC BY-SA 4.0; las imágenes provienen de Wikimedia Commons, cada una con su propia licencia.",

@@ -1,3 +1,4 @@
+import { formatElapsed } from "@wikirace/ui";
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SeaLoadingLine } from "../components/SeaScene";
@@ -66,11 +67,28 @@ function legalTitleOf(anchor: Element, legalLinks: Set<string>): string | null {
   return title !== null && legalLinks.has(title) ? title : null;
 }
 
-function formatElapsed(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+// The header's numbers: a small label over a big value, so steps, target and
+// time read at a glance on a phone held at arm's length, and grow on wider screens.
+const HUD_LABEL = "block text-xs font-medium sm:text-sm";
+const HUD_NUMBER = "block text-xl leading-tight font-bold tabular-nums sm:text-2xl";
+
+/** A white flag: the give-up button's icon (its words show from tablet width up). */
+function GiveUpIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="h-[18px] w-[18px] shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 18 V3" />
+      <path d="M5 4 C8 2.4 10 5.6 14.5 4 V11 C10 12.6 8 9.4 5 11" />
+    </svg>
+  );
 }
 
 /** A page on the article's Wikipedia: its source, or an image's file page. */
@@ -108,6 +126,7 @@ export function Reader({
     notArticle: t("play.link.notArticle"),
   };
   const timeLeftMs = limitMs === undefined ? null : Math.max(0, limitMs - elapsedMs);
+  const nearLimit = timeLeftMs !== null && timeLeftMs <= TIME_WARNING_MS;
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
   const hasImages = useMemo(() => article.html.includes("<img"), [article.html]);
   const articleRef = useRef<HTMLElement>(null);
@@ -223,45 +242,71 @@ export function Reader({
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <div className="mx-auto max-w-4xl px-4 pt-2 pb-6">
       <div className="sticky top-0 z-10 mb-4 bg-white/95 backdrop-blur">
-        <header className="flex items-center justify-between gap-2 py-2 text-sm">
-          <span data-testid="reader-steps">
-            {t("play.steps")} <strong>{steps}</strong>
-          </span>
-          <span data-testid="reader-target" className="truncate">
-            {t("play.target")}: <strong>{targetTitle}</strong>
-          </span>
-          <span className="flex shrink-0 items-center gap-3">
-            <span data-testid="reader-timer" className="tabular-nums">
+        <header className="flex items-center gap-3 py-2 sm:gap-5 sm:py-3">
+          <div data-testid="reader-steps" className="shrink-0 text-center">
+            <span className={`${HUD_LABEL} text-gray-500`}>{t("play.steps")}</span>
+            <strong className={`${HUD_NUMBER} text-gray-900`}>{steps}</strong>
+          </div>
+          {/* The target leads: the biggest words in the header, on a cream card. A
+              long title wraps to a second line rather than being cut off. */}
+          <div
+            data-testid="reader-target"
+            className="min-w-0 flex-1 rounded-lg border border-[#E2C98A] bg-[#FDF6E3] px-3 py-1 sm:px-4 sm:py-1.5"
+          >
+            <span className={`${HUD_LABEL} text-[#8A5A1A]`}>{t("play.target")}</span>
+            <strong
+              title={targetTitle}
+              className="line-clamp-2 text-lg leading-tight font-bold break-words hyphens-auto text-[#3B2A1A] sm:text-2xl"
+            >
+              {targetTitle}
+            </strong>
+          </div>
+          <div className="shrink-0 text-right">
+            {nearLimit ? (
+              <span data-testid="reader-time-left" className={`${HUD_LABEL} tabular-nums font-semibold text-red-600`}>
+                {t("play.timeLeft", { time: formatElapsed(timeLeftMs ?? 0) })}
+              </span>
+            ) : (
+              <span className={`${HUD_LABEL} text-gray-500`}>{t("play.time")}</span>
+            )}
+            <span
+              data-testid="reader-timer"
+              className={`${HUD_NUMBER} ${nearLimit ? "text-red-600" : "text-gray-900"}`}
+            >
               {formatElapsed(elapsedMs)}
             </span>
-            {timeLeftMs !== null && timeLeftMs <= TIME_WARNING_MS && (
-              <span data-testid="reader-time-left" className="tabular-nums font-medium text-red-600">
-                {t("play.timeLeft", { time: formatElapsed(timeLeftMs) })}
-              </span>
-            )}
-            {onGiveUp !== undefined && (
-              <button
-                type="button"
-                data-testid="reader-giveup"
-                onClick={() => (confirmGiveUp ? onGiveUp() : setConfirmGiveUp(true))}
-                onBlur={() => setConfirmGiveUp(false)}
-                className={`rounded px-2 py-0.5 text-xs ${
-                  confirmGiveUp
-                    ? "bg-red-600 text-white"
-                    : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                }`}
-              >
-                {confirmGiveUp ? t("play.giveUpConfirm") : t("play.giveUp")}
-              </button>
-            )}
-          </span>
+          </div>
+          {onGiveUp !== undefined && (
+            <button
+              type="button"
+              data-testid="reader-giveup"
+              onClick={() => (confirmGiveUp ? onGiveUp() : setConfirmGiveUp(true))}
+              onBlur={() => setConfirmGiveUp(false)}
+              className={`relative flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-sm sm:min-h-9 ${
+                confirmGiveUp
+                  ? "bg-red-600 font-medium text-white"
+                  : "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              }`}
+            >
+              <GiveUpIcon />
+              {confirmGiveUp ? (
+                // On phones the question pops out under the button, so the header
+                // (and the target in it) doesn't reflow; wider screens show it inline.
+                <span className="absolute top-full right-0 mt-1.5 rounded-md bg-red-600 px-2.5 py-1.5 whitespace-nowrap shadow-lg sm:static sm:mt-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+                  {t("play.giveUpConfirm")}
+                </span>
+              ) : (
+                <span className="sr-only sm:not-sr-only">{t("play.giveUp")}</span>
+              )}
+            </button>
+          )}
         </header>
         {ghost !== null && (
           <div
             data-testid="reader-ghost"
-            className="flex items-center justify-between py-1 text-xs text-gray-500"
+            className="flex items-center justify-between py-1 text-sm text-gray-500"
           >
             <span>
               👻 {t("play.ghost")}: <strong className="tabular-nums">{ghost.stepIndex}</strong> /{" "}

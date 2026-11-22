@@ -33,6 +33,7 @@ export const zhCN: Translation = {
     loading: "正在开始你的比赛…",
     target: "目标",
     steps: "步数",
+    time: "时间",
     finished: "你抵达终点了！",
     result: "{{steps}} 步 · {{time}}",
     share: "分享",
@@ -88,6 +89,45 @@ export const zhCN: Translation = {
     prefix: "内容取自维基百科：",
     modified: "已为游戏调整格式",
     images: "图片来自维基共享资源，点击图片可查看作者与授权。",
+  },
+  guide: {
+    open: "玩法说明",
+    title: "玩法说明",
+    watch: "看动画说明",
+    close: "关闭",
+    next: "下一步",
+    back: "上一步",
+    pause: "暂停",
+    resume: "播放",
+    done: "知道了，开始玩！",
+    page: "第 {{n}} 页，共 {{total}} 页",
+    startTag: "起点",
+    arrived: "抵达！",
+    example: {
+      start: "帆船",
+      wind: "风",
+      trade: "贸易",
+      market: "市场",
+      target: "政治",
+    },
+    scene: {
+      target: {
+        title: "看清楚目标",
+        body: "每局从一篇维基百科条目出发，要抵达的目标条目会一直显示在画面最上方。",
+      },
+      tap: {
+        title: "点蓝色链接前进",
+        body: "只有文章里的蓝色链接可以点。每点一次就会前往那个条目，算一步。",
+      },
+      route: {
+        title: "找出更近的路",
+        body: "往下滚动找线索，挑最可能带你接近目标的链接。",
+      },
+      win: {
+        title: "抵达目标就完成",
+        body: "点进目标条目就完成了！步数越少、时间越短越好。",
+      },
+    },
   },
   disclaimer:
     "WikiRace 是非官方的爱好者项目，与维基媒体基金会无关联，亦未获其背书。文章文字取自维基百科，采 CC BY-SA 4.0 授权；图片取自维基共享资源，依各自的授权使用。",

@@ -37,6 +37,7 @@ export const it: Translation = {
     loading: "Preparazione della tua corsa…",
     target: "Arrivo",
     steps: "Passi",
+    time: "Tempo",
     finished: "Hai raggiunto l’arrivo!",
     result: "{{steps}} passi · {{time}}",
     share: "Condividi",
@@ -92,6 +93,47 @@ export const it: Translation = {
     prefix: "Contenuto da Wikipedia:",
     modified: "adattato per il gioco",
     images: "Immagini da Wikimedia Commons: tocca un’immagine per vederne autore e licenza.",
+  },
+  guide: {
+    open: "Come giocare",
+    title: "Come si gioca",
+    watch: "Guarda come funziona",
+    close: "Chiudi",
+    next: "Avanti",
+    back: "Indietro",
+    pause: "Pausa",
+    resume: "Riproduci",
+    done: "Ho capito, si parte!",
+    page: "Pagina {{n}} di {{total}}",
+    startTag: "Partenza",
+    arrived: "Ce l’hai fatta!",
+    example: {
+      start: "Veliero",
+      wind: "Vento",
+      trade: "Commercio",
+      market: "Mercato",
+      target: "Politica",
+    },
+    scene: {
+      target: {
+        title: "Tieni d’occhio l’arrivo",
+        body:
+          "Ogni partita parte da una voce di Wikipedia. La voce da raggiungere resta sempre in cima allo schermo.",
+      },
+      tap: {
+        title: "Tocca i link blu per avanzare",
+        body:
+          "Funzionano solo i link blu della voce. Ogni tocco ti porta a quella voce e conta come un passo.",
+      },
+      route: {
+        title: "Avvicinati all’arrivo",
+        body: "Scorri in cerca di indizi e scegli il link che più probabilmente ti avvicina all’arrivo.",
+      },
+      win: {
+        title: "Raggiungi l’arrivo",
+        body: "Quando arrivi sulla voce di arrivo hai finito. Meno passi e meno tempo, meglio è.",
+      },
+    },
   },
   disclaimer:
     "WikiRace è un progetto amatoriale non ufficiale, non affiliato alla Wikimedia Foundation né da essa approvato. I testi delle voci provengono da Wikipedia e sono rilasciati con licenza CC BY-SA 4.0; le immagini provengono da Wikimedia Commons, ciascuna con la propria licenza.",

@@ -34,6 +34,7 @@ export const id: Translation = {
     loading: "Memulai balapanmu…",
     target: "Tujuan",
     steps: "Langkah",
+    time: "Waktu",
     finished: "Kamu mencapai tujuan!",
     result: "{{steps}} langkah · {{time}}",
     share: "Bagikan",
@@ -89,6 +90,48 @@ export const id: Translation = {
     prefix: "Konten dari Wikipedia:",
     modified: "diadaptasi untuk permainan",
     images: "Gambar dari Wikimedia Commons: ketuk gambar untuk melihat pembuat dan lisensinya.",
+  },
+  guide: {
+    open: "Cara bermain",
+    title: "Cara bermain",
+    watch: "Lihat animasinya",
+    close: "Tutup",
+    next: "Lanjut",
+    back: "Kembali",
+    pause: "Jeda",
+    resume: "Putar",
+    done: "Mengerti, ayo main!",
+    page: "Halaman {{n}} dari {{total}}",
+    startTag: "Mulai",
+    arrived: "Sampai!",
+    example: {
+      start: "Kapal layar",
+      wind: "Angin",
+      trade: "Perdagangan",
+      market: "Pasar",
+      target: "Politik",
+    },
+    scene: {
+      target: {
+        title: "Lihat tujuanmu",
+        body:
+          "Setiap permainan dimulai dari sebuah artikel Wikipedia. Artikel yang harus kamu capai selalu tampil di bagian atas layar.",
+      },
+      tap: {
+        title: "Ketuk tautan biru untuk maju",
+        body:
+          "Hanya tautan biru di dalam artikel yang bisa diketuk. Setiap ketukan membawamu ke artikel itu dan dihitung satu langkah.",
+      },
+      route: {
+        title: "Cari jalan yang lebih dekat",
+        body:
+          "Gulir untuk mencari petunjuk, lalu pilih tautan yang paling mungkin membawamu mendekati tujuan.",
+      },
+      win: {
+        title: "Capai tujuan untuk selesai",
+        body: "Begitu masuk ke artikel tujuan, kamu selesai. Makin sedikit langkah dan waktu, makin baik.",
+      },
+    },
   },
   disclaimer:
     "WikiRace adalah proyek penggemar tidak resmi yang tidak berafiliasi dengan maupun didukung oleh Wikimedia Foundation. Teks artikel berasal dari Wikipedia dengan lisensi CC BY-SA 4.0; gambar berasal dari Wikimedia Commons, masing-masing dengan lisensinya sendiri.",

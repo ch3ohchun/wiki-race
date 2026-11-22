@@ -34,6 +34,7 @@ export const ko: Translation = {
     loading: "레이스를 시작하는 중…",
     target: "목표",
     steps: "걸음 수",
+    time: "시간",
     finished: "목표에 도착했어요!",
     result: "{{steps}}걸음 · {{time}}",
     share: "공유",
@@ -89,6 +90,45 @@ export const ko: Translation = {
     prefix: "위키백과의 콘텐츠:",
     modified: "게임에 맞게 형식 조정",
     images: "이미지는 위키미디어 공용에서 가져왔습니다. 이미지를 누르면 저작자와 라이선스를 볼 수 있습니다.",
+  },
+  guide: {
+    open: "게임 방법",
+    title: "게임 방법",
+    watch: "애니메이션으로 보기",
+    close: "닫기",
+    next: "다음",
+    back: "이전",
+    pause: "일시정지",
+    resume: "재생",
+    done: "알겠어요, 시작!",
+    page: "{{total}}쪽 중 {{n}}쪽",
+    startTag: "출발",
+    arrived: "도착!",
+    example: {
+      start: "범선",
+      wind: "바람",
+      trade: "무역",
+      market: "시장",
+      target: "정치",
+    },
+    scene: {
+      target: {
+        title: "목표부터 확인하세요",
+        body: "게임은 위키백과 문서 하나에서 시작해요. 도착해야 할 목표 문서는 화면 맨 위에 계속 표시돼요.",
+      },
+      tap: {
+        title: "파란 링크를 눌러 이동해요",
+        body: "문서 안의 파란 링크만 누를 수 있어요. 한 번 누르면 그 문서로 이동하고, 한 걸음으로 세요.",
+      },
+      route: {
+        title: "더 가까운 길을 찾아요",
+        body: "스크롤하며 단서를 찾고, 목표에 가장 가까워질 것 같은 링크를 고르세요.",
+      },
+      win: {
+        title: "목표에 도착하면 끝",
+        body: "목표 문서에 도착하면 완료예요! 걸음 수가 적고 시간이 짧을수록 좋아요.",
+      },
+    },
   },
   disclaimer:
     "WikiRace는 비공식 팬 프로젝트로, 위키미디어 재단과 관련이 없으며 재단의 보증을 받지 않았습니다. 문서의 글은 위키백과에서 가져왔으며 CC BY-SA 4.0 라이선스를 따릅니다. 이미지는 위키미디어 공용에서 가져왔으며 각각의 라이선스를 따릅니다.",

@@ -34,6 +34,7 @@ export const de: Translation = {
     loading: "Dein Rennen wird gestartet…",
     target: "Ziel",
     steps: "Schritte",
+    time: "Zeit",
     finished: "Du hast das Ziel erreicht!",
     result: "{{steps}} Schritte · {{time}}",
     share: "Teilen",
@@ -89,6 +90,48 @@ export const de: Translation = {
     prefix: "Inhalt aus Wikipedia:",
     modified: "für das Spiel angepasst",
     images: "Bilder von Wikimedia Commons: Tippe auf ein Bild, um Urheber und Lizenz zu sehen.",
+  },
+  guide: {
+    open: "Anleitung",
+    title: "So wird gespielt",
+    watch: "Als Animation ansehen",
+    close: "Schließen",
+    next: "Weiter",
+    back: "Zurück",
+    pause: "Pause",
+    resume: "Abspielen",
+    done: "Verstanden, los geht’s!",
+    page: "Seite {{n}} von {{total}}",
+    startTag: "Start",
+    arrived: "Angekommen!",
+    example: {
+      start: "Segelschiff",
+      wind: "Wind",
+      trade: "Handel",
+      market: "Markt",
+      target: "Politik",
+    },
+    scene: {
+      target: {
+        title: "Behalte das Ziel im Blick",
+        body:
+          "Jede Runde beginnt auf einem Wikipedia-Artikel. Der Artikel, den du erreichen musst, steht immer oben auf dem Bildschirm.",
+      },
+      tap: {
+        title: "Mit blauen Links weiter",
+        body:
+          "Nur die blauen Links im Artikel funktionieren. Jeder Klick bringt dich zu diesem Artikel und zählt als ein Schritt.",
+      },
+      route: {
+        title: "Such einen Weg näher ans Ziel",
+        body: "Scroll nach Hinweisen und wähle den Link, der dich am ehesten näher ans Ziel bringt.",
+      },
+      win: {
+        title: "Ziel erreicht, fertig",
+        body:
+          "Sobald du auf dem Zielartikel landest, bist du fertig. Weniger Schritte und weniger Zeit sind besser.",
+      },
+    },
   },
   disclaimer:
     "WikiRace ist ein inoffizielles Fanprojekt. Es steht in keiner Verbindung zur Wikimedia Foundation und wird nicht von ihr unterstützt. Artikeltexte stammen aus Wikipedia und stehen unter der Lizenz CC BY-SA 4.0; Bilder stammen von Wikimedia Commons und stehen unter ihrer jeweiligen Lizenz.",

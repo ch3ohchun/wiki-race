@@ -49,7 +49,7 @@ const WOOD = "#6B4A2B";
 
 /** A wave outline from x = 0: a crest every 60px, long enough for very wide screens. */
 const crests = new Map<number, string>();
-function crest(amp: number): string {
+export function crest(amp: number): string {
   let d = crests.get(amp);
   if (d === undefined) {
     d = `M0 8 q15 ${-amp} 30 0${" t30 0".repeat(99)}`;
@@ -59,7 +59,7 @@ function crest(amp: number): string {
 }
 
 /** One band of sea, sliding one wavelength and looping. */
-function Waves({
+export function Waves({
   top,
   amp,
   color,
@@ -297,7 +297,7 @@ export function HomeBand() {
 }
 
 /** The icon's little ship (the favicon's drawing, moved to the origin), for tight spots. */
-function TinyShip() {
+export function TinyShip() {
   return (
     <svg viewBox="0 0 54 42" focusable="false">
       <g className="sea-tiny-rock" stroke={INK} strokeLinejoin="round" strokeLinecap="round">

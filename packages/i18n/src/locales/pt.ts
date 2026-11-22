@@ -34,6 +34,7 @@ export const pt: Translation = {
     loading: "Preparando sua corrida…",
     target: "Destino",
     steps: "Passos",
+    time: "Tempo",
     finished: "Você chegou ao destino!",
     result: "{{steps}} passos · {{time}}",
     share: "Compartilhar",
@@ -89,6 +90,48 @@ export const pt: Translation = {
     prefix: "Conteúdo da Wikipédia:",
     modified: "adaptado para o jogo",
     images: "Imagens do Wikimedia Commons: toque numa para ver o autor e a licença.",
+  },
+  guide: {
+    open: "Como jogar",
+    title: "Como jogar",
+    watch: "Ver como funciona",
+    close: "Fechar",
+    next: "Próximo",
+    back: "Voltar",
+    pause: "Pausar",
+    resume: "Reproduzir",
+    done: "Entendi, vamos jogar!",
+    page: "Página {{n}} de {{total}}",
+    startTag: "Início",
+    arrived: "Chegou!",
+    example: {
+      start: "Veleiro",
+      wind: "Vento",
+      trade: "Comércio",
+      market: "Mercado",
+      target: "Política",
+    },
+    scene: {
+      target: {
+        title: "Veja o seu destino",
+        body:
+          "Cada partida começa em um artigo da Wikipédia. O artigo que você precisa alcançar fica sempre no topo da tela.",
+      },
+      tap: {
+        title: "Toque nos links azuis para avançar",
+        body:
+          "Só os links azuis do artigo funcionam. Cada toque leva você àquele artigo e conta como um passo.",
+      },
+      route: {
+        title: "Chegue mais perto",
+        body:
+          "Role a página em busca de pistas e escolha o link com mais chance de levar você para perto do destino.",
+      },
+      win: {
+        title: "Chegue ao destino para terminar",
+        body: "Ao entrar no artigo de destino, você termina. Menos passos e menos tempo é melhor.",
+      },
+    },
   },
   disclaimer:
     "WikiRace é um projeto não oficial feito por fãs, sem vínculo com a Fundação Wikimedia e sem o endosso dela. Os textos dos artigos são da Wikipédia, sob a licença CC BY-SA 4.0; as imagens são do Wikimedia Commons, cada uma sob a sua própria licença.",

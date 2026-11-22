@@ -37,6 +37,7 @@ export const vi: Translation = {
     loading: "Đang bắt đầu cuộc đua…",
     target: "Đích",
     steps: "Số bước",
+    time: "Thời gian",
     finished: "Bạn đã đến đích!",
     result: "{{steps}} bước · {{time}}",
     share: "Chia sẻ",
@@ -92,6 +93,46 @@ export const vi: Translation = {
     prefix: "Nội dung từ Wikipedia:",
     modified: "đã điều chỉnh cho trò chơi",
     images: "Hình ảnh từ Wikimedia Commons: chạm vào một hình để xem tác giả và giấy phép.",
+  },
+  guide: {
+    open: "Cách chơi",
+    title: "Cách chơi",
+    watch: "Xem hướng dẫn động",
+    close: "Đóng",
+    next: "Tiếp",
+    back: "Quay lại",
+    pause: "Tạm dừng",
+    resume: "Phát",
+    done: "Hiểu rồi, chơi thôi!",
+    page: "Trang {{n}}/{{total}}",
+    startTag: "Xuất phát",
+    arrived: "Đã đến đích!",
+    example: {
+      start: "Thuyền buồm",
+      wind: "Gió",
+      trade: "Thương mại",
+      market: "Thị trường",
+      target: "Chính trị",
+    },
+    scene: {
+      target: {
+        title: "Xem rõ đích đến",
+        body: "Mỗi ván bắt đầu từ một bài viết Wikipedia. Bài viết bạn cần đến luôn hiện ở đầu màn hình.",
+      },
+      tap: {
+        title: "Chạm liên kết xanh để đi tiếp",
+        body:
+          "Chỉ các liên kết màu xanh trong bài mới bấm được. Mỗi lần chạm sẽ đưa bạn đến bài đó và tính là một bước.",
+      },
+      route: {
+        title: "Tìm đường đến gần đích hơn",
+        body: "Cuộn trang tìm manh mối và chọn liên kết có khả năng đưa bạn đến gần đích nhất.",
+      },
+      win: {
+        title: "Đến đích là xong",
+        body: "Vào được bài viết đích là hoàn thành! Càng ít bước, càng ít thời gian càng tốt.",
+      },
+    },
   },
   disclaimer:
     "WikiRace là một dự án không chính thức do người hâm mộ thực hiện, không liên kết và không được Quỹ Wikimedia bảo trợ. Văn bản bài viết lấy từ Wikipedia, theo giấy phép CC BY-SA 4.0; hình ảnh lấy từ Wikimedia Commons, mỗi hình theo giấy phép riêng.",

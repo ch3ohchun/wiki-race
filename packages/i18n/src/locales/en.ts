@@ -38,6 +38,7 @@ export const en = {
     loading: "Starting your race…",
     target: "Target",
     steps: "Steps",
+    time: "Time",
     finished: "You reached the target!",
     result: "{{steps}} steps · {{time}}",
     share: "Share",
@@ -97,6 +98,49 @@ export const en = {
     prefix: "Content from Wikipedia:",
     modified: "modified for the game",
     images: "Images from Wikimedia Commons: tap one to see its author and license.",
+  },
+  // The animated how-to-play guide. Its example race (example.*) goes from a page
+  // about sailing ships, via Trade, to Politics; the scene captions explain each step.
+  guide: {
+    open: "How to play",
+    title: "How to play",
+    watch: "Watch how it works",
+    close: "Close",
+    next: "Next",
+    back: "Back",
+    pause: "Pause",
+    resume: "Play",
+    done: "Got it, let's race!",
+    page: "Page {{n}} of {{total}}",
+    startTag: "Start",
+    arrived: "Arrived!",
+    example: {
+      start: "Sailing ship",
+      wind: "Wind",
+      trade: "Trade",
+      market: "Market",
+      target: "Politics",
+    },
+    scene: {
+      target: {
+        title: "Know where you're headed",
+        body:
+          "Every race starts on a Wikipedia article. The article you have to reach stays at the top of the screen.",
+      },
+      tap: {
+        title: "Tap blue links to move",
+        body:
+          "Only the blue links in the article work. Each tap takes you to that article and counts as one step.",
+      },
+      route: {
+        title: "Find a way closer",
+        body: "Scroll for clues and pick the link most likely to bring you closer to the target.",
+      },
+      win: {
+        title: "Reach the target to finish",
+        body: "Land on the target article and you're done. Fewer steps and less time are better.",
+      },
+    },
   },
   disclaimer:
     "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text is from Wikipedia under CC BY-SA 4.0; images are from Wikimedia Commons, each under its own license.",

@@ -102,11 +102,34 @@ describe("Reader", () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
-  it("shows steps, target and timer", () => {
+  it("shows steps, target and time, each under its own label", () => {
     renderReader();
-    expect(screen.getByTestId("reader-steps")).toHaveTextContent("2");
-    expect(screen.getByTestId("reader-target")).toHaveTextContent("Politics");
+    expect(screen.getByTestId("reader-steps")).toHaveTextContent("Steps2");
+    expect(screen.getByTestId("reader-target")).toHaveTextContent("TargetPolitics");
     expect(screen.getByTestId("reader-timer")).toHaveTextContent("01:05");
+    expect(screen.getByText("Time")).toBeInTheDocument();
+    // A long target wraps to two lines at most; the full title stays on hover.
+    expect(screen.getByTitle("Politics")).toHaveTextContent("Politics");
+  });
+
+  it("gives up in two taps: the flag, then the question that confirms it", () => {
+    const onGiveUp = vi.fn();
+    render(
+      <Reader
+        article={article}
+        targetTitle="Politics"
+        steps={0}
+        elapsedMs={0}
+        onNavigate={vi.fn()}
+        onGiveUp={onGiveUp}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Give up" });
+    fireEvent.click(button);
+    expect(onGiveUp).not.toHaveBeenCalled();
+    expect(button).toHaveAccessibleName("Confirm?");
+    fireEvent.click(button);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
   });
 
   describe("prefetch", () => {
@@ -241,5 +264,8 @@ describe("Reader", () => {
     expect(screen.queryByTestId("reader-time-left")).toBeNull();
     rerender(<Reader {...props} elapsedMs={26 * 60_000} />);
     expect(screen.getByTestId("reader-time-left")).toHaveTextContent("04:00 left");
+    // It takes the place of the "Time" label, and the clock turns red.
+    expect(screen.queryByText("Time")).toBeNull();
+    expect(screen.getByTestId("reader-timer")).toHaveClass("text-red-600");
   });
 });

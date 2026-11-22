@@ -12,6 +12,7 @@ import {
   navigate as apiNavigate,
   startMatch as apiStartMatch,
 } from "../api/client";
+import { HowToPlayButton } from "../components/HowToPlay";
 import { SeaVoyage, seaButton } from "../components/SeaScene";
 import { type GhostStep, createGhostReplay } from "../game/ghost";
 import { navErrorKey } from "../game/nav-errors";
@@ -430,10 +431,12 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   // playing
   return (
     <div>
-      <div className="px-4 pt-3">
-        <Link to="/" className="text-sm text-gray-500 hover:underline">
+      {/* The top bar, lined up with the article: home on the left, how to play on the right. */}
+      <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 pt-2">
+        <Link to="/" className="inline-flex min-h-11 items-center text-sm text-gray-500 hover:underline sm:min-h-9">
           {t("play.back")}
         </Link>
+        <HowToPlayButton tone="page" />
       </div>
       {article !== null && (
         <Reader

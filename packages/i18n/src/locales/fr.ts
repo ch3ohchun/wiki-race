@@ -40,6 +40,7 @@ export const fr: Translation = {
     loading: "Préparation de votre course…",
     target: "Arrivée",
     steps: "Étapes",
+    time: "Temps",
     finished: "Vous avez atteint l’arrivée\u202f!",
     result: "{{steps}} étapes · {{time}}",
     share: "Partager",
@@ -95,6 +96,48 @@ export const fr: Translation = {
     prefix: "Contenu issu de Wikipédia\u00a0:",
     modified: "adapté pour le jeu",
     images: "Images de Wikimedia Commons\u00a0: touchez-en une pour voir son auteur et sa licence.",
+  },
+  guide: {
+    open: "Comment jouer",
+    title: "Comment jouer",
+    watch: "Voir l’animation",
+    close: "Fermer",
+    next: "Suivant",
+    back: "Retour",
+    pause: "Pause",
+    resume: "Lecture",
+    done: "Compris, c’est parti\u202f!",
+    page: "Page {{n}} sur {{total}}",
+    startTag: "Départ",
+    arrived: "Vous y êtes\u202f!",
+    example: {
+      start: "Voilier",
+      wind: "Vent",
+      trade: "Commerce",
+      market: "Marché",
+      target: "Politique",
+    },
+    scene: {
+      target: {
+        title: "Repérez l’arrivée",
+        body:
+          "Chaque partie commence sur un article de Wikipédia. L’article à atteindre reste affiché en haut de l’écran.",
+      },
+      tap: {
+        title: "Touchez les liens bleus pour avancer",
+        body:
+          "Seuls les liens bleus de l’article fonctionnent. Chaque toucher vous emmène vers cet article et compte pour une étape.",
+      },
+      route: {
+        title: "Rapprochez-vous",
+        body:
+          "Faites défiler pour trouver des indices et choisissez le lien le plus susceptible de vous rapprocher de l’arrivée.",
+      },
+      win: {
+        title: "Atteignez l’arrivée",
+        body: "Arrivez sur l’article d’arrivée et c’est fini. Moins d’étapes et moins de temps, c’est mieux.",
+      },
+    },
   },
   disclaimer:
     "WikiRace est un projet de fans non officiel, sans lien avec la Wikimedia Foundation et non approuvé par elle. Le texte des articles provient de Wikipédia, sous licence CC BY-SA 4.0\u202f; les images proviennent de Wikimedia Commons, chacune sous sa propre licence.",

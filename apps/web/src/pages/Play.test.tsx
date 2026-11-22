@@ -173,6 +173,18 @@ describe("Play (live single-player loop)", () => {
     localStorage.clear();
   });
 
+  it("offers the how-to-play guide in the top bar during the race", async () => {
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={makeDeps()} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(screen.getByRole("button", { name: "How to play" }));
+    expect(screen.getByRole("dialog", { name: "How to play" })).toBeInTheDocument();
+    expect(screen.getByTestId("reader-article")).toBeInTheDocument(); // the race goes on underneath
+  });
+
   it("lets the player give up (two-step) and shows the target", async () => {
     const deps = makeDeps();
     render(
