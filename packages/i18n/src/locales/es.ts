@@ -8,6 +8,7 @@ export const es: Translation = {
     language: "Idioma",
     nameLabel: "Tu nombre",
     howtoTitle: "Cómo jugar",
+    licenses: "Licencias de código abierto",
     howto:
       "Empiezas en un artículo de Wikipedia. Llega al artículo de destino usando solo los enlaces dentro del artículo, con la menor cantidad de clics posible.",
   },
@@ -87,9 +88,13 @@ export const es: Translation = {
     hiddenStops: "{n} paradas ocultas (sin spoilers)",
     notReached: "No alcanzado",
   },
-  attribution: { prefix: "Contenido de Wikipedia:" },
+  attribution: {
+    prefix: "Contenido de Wikipedia:",
+    modified: "adaptado para el juego",
+    images: "Imágenes de Wikimedia Commons: toca una para ver su autor y licencia.",
+  },
   disclaimer:
-    "WikiRace es un proyecto no oficial hecho por fans, sin relación con la Fundación Wikimedia ni respaldado por ella. El texto y las imágenes de los artículos provienen de Wikipedia, con licencia CC BY-SA 4.0.",
+    "WikiRace es un proyecto no oficial hecho por fans, sin relación con la Fundación Wikimedia ni respaldado por ella. El texto de los artículos proviene de Wikipedia, con licencia CC BY-SA 4.0; las imágenes provienen de Wikimedia Commons, cada una con su propia licencia.",
   titles: {
     "0": "El Oráculo que ve el camino",
     "1": "El Estratega sin rodeos",

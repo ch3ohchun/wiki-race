@@ -8,6 +8,7 @@ export const vi: Translation = {
     language: "Ngôn ngữ",
     nameLabel: "Tên của bạn",
     howtoTitle: "Cách chơi",
+    licenses: "Giấy phép mã nguồn mở",
     howto:
       "Bạn bắt đầu từ một bài viết Wikipedia. Hãy đến bài viết đích chỉ bằng các liên kết trong bài, với ít lần nhấp nhất có thể.",
   },
@@ -87,9 +88,13 @@ export const vi: Translation = {
     hiddenStops: "Ẩn {n} trạm (chống tiết lộ)",
     notReached: "Chưa đến đích",
   },
-  attribution: { prefix: "Nội dung từ Wikipedia:" },
+  attribution: {
+    prefix: "Nội dung từ Wikipedia:",
+    modified: "đã điều chỉnh cho trò chơi",
+    images: "Hình ảnh từ Wikimedia Commons: chạm vào một hình để xem tác giả và giấy phép.",
+  },
   disclaimer:
-    "WikiRace là một dự án không chính thức do người hâm mộ thực hiện, không liên kết và không được Quỹ Wikimedia bảo trợ. Văn bản và hình ảnh của bài viết lấy từ Wikipedia, theo giấy phép CC BY-SA 4.0.",
+    "WikiRace là một dự án không chính thức do người hâm mộ thực hiện, không liên kết và không được Quỹ Wikimedia bảo trợ. Văn bản bài viết lấy từ Wikipedia, theo giấy phép CC BY-SA 4.0; hình ảnh lấy từ Wikimedia Commons, mỗi hình theo giấy phép riêng.",
   titles: {
     "0": "Nhà tiên tri nhìn thấu con đường",
     "1": "Mưu sĩ không đi đường vòng",

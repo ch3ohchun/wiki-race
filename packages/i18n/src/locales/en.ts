@@ -6,6 +6,7 @@ export const en = {
     language: "Language",
     nameLabel: "Your name",
     howtoTitle: "How to play",
+    licenses: "Open-source licenses",
     howto:
       "You start on one Wikipedia article. Reach the target article using only links inside the article — in as few clicks as possible.",
   },
@@ -92,9 +93,13 @@ export const en = {
     hiddenStops: "Hidden stops: {n} (no spoilers)",
     notReached: "Not reached",
   },
-  attribution: { prefix: "Content from Wikipedia:" },
+  attribution: {
+    prefix: "Content from Wikipedia:",
+    modified: "modified for the game",
+    images: "Images from Wikimedia Commons: tap one to see its author and license.",
+  },
   disclaimer:
-    "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text and images are from Wikipedia, licensed under CC BY-SA 4.0.",
+    "WikiRace is an unofficial fan project, not affiliated with or endorsed by the Wikimedia Foundation. Article text is from Wikipedia under CC BY-SA 4.0; images are from Wikimedia Commons, each under its own license.",
   titles: {
     "0": "The Oracle Who Sees the Path",
     "1": "The Strategist Who Takes No Detours",

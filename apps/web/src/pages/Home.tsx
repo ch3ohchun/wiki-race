@@ -107,7 +107,12 @@ export function Home() {
             <p className="leading-relaxed opacity-90">{t("home.howto")}</p>
           </section>
 
-          <p className="mt-6 text-xs leading-relaxed opacity-75">{t("disclaimer")}</p>
+          <p className="mt-6 text-xs leading-relaxed opacity-75">
+            {t("disclaimer")}{" "}
+            <a href="/third-party-licenses.txt" className="underline">
+              {t("home.licenses")}
+            </a>
+          </p>
         </div>
       </section>
     </main>

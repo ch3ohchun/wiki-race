@@ -8,6 +8,7 @@ export const id: Translation = {
     language: "Bahasa",
     nameLabel: "Nama kamu",
     howtoTitle: "Cara bermain",
+    licenses: "Lisensi sumber terbuka",
     howto:
       "Kamu mulai dari satu artikel Wikipedia. Capai artikel tujuan hanya dengan tautan di dalam artikel, dengan klik sesedikit mungkin.",
   },
@@ -84,9 +85,13 @@ export const id: Translation = {
     hiddenStops: "{n} halte disembunyikan (tanpa spoiler)",
     notReached: "Belum sampai",
   },
-  attribution: { prefix: "Konten dari Wikipedia:" },
+  attribution: {
+    prefix: "Konten dari Wikipedia:",
+    modified: "diadaptasi untuk permainan",
+    images: "Gambar dari Wikimedia Commons: ketuk gambar untuk melihat pembuat dan lisensinya.",
+  },
   disclaimer:
-    "WikiRace adalah proyek penggemar tidak resmi yang tidak berafiliasi dengan maupun didukung oleh Wikimedia Foundation. Teks dan gambar artikel berasal dari Wikipedia, dengan lisensi CC BY-SA 4.0.",
+    "WikiRace adalah proyek penggemar tidak resmi yang tidak berafiliasi dengan maupun didukung oleh Wikimedia Foundation. Teks artikel berasal dari Wikipedia dengan lisensi CC BY-SA 4.0; gambar berasal dari Wikimedia Commons, masing-masing dengan lisensinya sendiri.",
   titles: {
     "0": "Sang Peramal yang Melihat Jalan",
     "1": "Ahli Strategi Tanpa Jalan Memutar",

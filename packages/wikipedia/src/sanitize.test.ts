@@ -32,6 +32,30 @@ describe("sanitizeHtml", () => {
     expect(out.toLowerCase()).not.toContain("javascript:");
   });
 
+  it("keeps only freely licensed images: Wikimedia Commons files and rendered math", () => {
+    const commons = "//upload.wikimedia.org/wikipedia/commons/a/ab/Ship.jpg";
+    const commonsThumb = "//thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Ship.jpg/250px-Ship.jpg";
+    const math = "https://wikimedia.org/api/rest_v1/media/math/render/svg/abc123";
+    for (const src of [commons, commonsThumb, math]) {
+      expect(sanitizeHtml(`<img src="${src}" alt="x">`), src).toContain("<img");
+    }
+    // A wiki's own uploads (often fair-use posters, logos, covers) are dropped.
+    for (const src of [
+      "//upload.wikimedia.org/wikipedia/en/2/2e/Poster.jpg",
+      "//thumb.wikimedia.org/wikipedia/zh/thumb/a/a9/Logo.png/250px-Logo.png",
+      "https://example.com/picture.jpg",
+    ]) {
+      expect(sanitizeHtml(`<p>a<img src="${src}" alt="x">b</p>`), src).toBe("<p>ab</p>");
+    }
+  });
+
+  it("drops a figure whose image was dropped, caption and all", () => {
+    const poster = '<figure><a href="./File:Poster.jpg"><img src="//upload.wikimedia.org/wikipedia/en/2/2e/Poster.jpg"></a><figcaption>Theatrical release poster</figcaption></figure>';
+    expect(sanitizeHtml(`<p>before</p>${poster}<p>after</p>`)).toBe("<p>before</p><p>after</p>");
+    const free = '<figure><img src="//upload.wikimedia.org/wikipedia/commons/a/ab/Ship.jpg"><figcaption>A ship</figcaption></figure>';
+    expect(sanitizeHtml(free)).toContain("A ship");
+  });
+
   it("strips javascript: URLs hidden with tabs, newlines, control characters or entities", () => {
     // Browsers ignore these characters in URLs, so each would still run as javascript:.
     for (const href of [

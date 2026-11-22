@@ -11,6 +11,7 @@ export const fr: Translation = {
     language: "Langue",
     nameLabel: "Votre nom",
     howtoTitle: "Comment jouer",
+    licenses: "Licences open source",
     howto:
       "Vous partez d’un article de Wikipédia. Atteignez l’article d’arrivée en utilisant uniquement les liens présents dans l’article, en un minimum de clics.",
   },
@@ -90,9 +91,13 @@ export const fr: Translation = {
     hiddenStops: "{n} arrêts masqués (sans spoiler)",
     notReached: "Non atteinte",
   },
-  attribution: { prefix: "Contenu issu de Wikipédia\u00a0:" },
+  attribution: {
+    prefix: "Contenu issu de Wikipédia\u00a0:",
+    modified: "adapté pour le jeu",
+    images: "Images de Wikimedia Commons\u00a0: touchez-en une pour voir son auteur et sa licence.",
+  },
   disclaimer:
-    "WikiRace est un projet de fans non officiel, sans lien avec la Wikimedia Foundation et non approuvé par elle. Le texte et les images des articles proviennent de Wikipédia, sous licence CC BY-SA 4.0.",
+    "WikiRace est un projet de fans non officiel, sans lien avec la Wikimedia Foundation et non approuvé par elle. Le texte des articles provient de Wikipédia, sous licence CC BY-SA 4.0\u202f; les images proviennent de Wikimedia Commons, chacune sous sa propre licence.",
   titles: {
     "0": "L’Oracle qui voit le chemin",
     "1": "Le Stratège sans détour",

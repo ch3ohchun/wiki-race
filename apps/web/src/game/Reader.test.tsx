@@ -38,6 +38,39 @@ describe("Reader", () => {
     expect(onNavigate).toHaveBeenCalledWith("Science");
   });
 
+  it("credits the article, its license, and says it was adapted", () => {
+    renderReader();
+    const footer = screen.getByTestId("reader-attribution");
+    expect(footer).toHaveTextContent("Philosophy");
+    expect(footer).toHaveTextContent("CC BY-SA 4.0");
+    expect(footer).toHaveTextContent("modified for the game");
+    // No images in this article, so no image credit line.
+    expect(footer).not.toHaveTextContent("Wikimedia Commons");
+  });
+
+  it("opens an image's file page (author and license) in a new tab, without moving", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const onNavigate = vi.fn();
+    render(
+      <Reader
+        article={{
+          ...article,
+          html: '<a href="./File:Ship.jpg"><img src="//upload.wikimedia.org/wikipedia/commons/a/ab/Ship.jpg" alt="A ship"></a>',
+          links: [],
+        }}
+        targetTitle="Politics"
+        steps={0}
+        elapsedMs={0}
+        onNavigate={onNavigate}
+      />,
+    );
+    fireEvent.click(screen.getByAltText("A ship"));
+    expect(open).toHaveBeenCalledWith("https://en.wikipedia.org/wiki/File%3AShip.jpg", "_blank", "noopener,noreferrer");
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("reader-attribution")).toHaveTextContent("Wikimedia Commons");
+    open.mockRestore();
+  });
+
   it("sails the little ship along the line under the header only while loading", () => {
     const props = { article, targetTitle: "Politics", steps: 2, elapsedMs: 0, onNavigate: vi.fn() };
     const { rerender } = render(<Reader {...props} />);

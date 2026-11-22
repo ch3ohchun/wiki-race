@@ -8,6 +8,7 @@ export const ko: Translation = {
     language: "언어",
     nameLabel: "이름",
     howtoTitle: "게임 방법",
+    licenses: "오픈소스 라이선스",
     howto:
       "위키백과 문서 하나에서 시작합니다. 문서 안의 링크만 사용해서, 최대한 적은 클릭으로 목표 문서에 도착하세요.",
   },
@@ -84,9 +85,13 @@ export const ko: Translation = {
     hiddenStops: "중간 {n}개 역 (스포일러 방지로 숨김)",
     notReached: "미도착",
   },
-  attribution: { prefix: "위키백과의 콘텐츠:" },
+  attribution: {
+    prefix: "위키백과의 콘텐츠:",
+    modified: "게임에 맞게 형식 조정",
+    images: "이미지는 위키미디어 공용에서 가져왔습니다. 이미지를 누르면 저작자와 라이선스를 볼 수 있습니다.",
+  },
   disclaimer:
-    "WikiRace는 비공식 팬 프로젝트로, 위키미디어 재단과 관련이 없으며 재단의 보증을 받지 않았습니다. 문서의 글과 이미지는 위키백과에서 가져왔으며 CC BY-SA 4.0 라이선스를 따릅니다.",
+    "WikiRace는 비공식 팬 프로젝트로, 위키미디어 재단과 관련이 없으며 재단의 보증을 받지 않았습니다. 문서의 글은 위키백과에서 가져왔으며 CC BY-SA 4.0 라이선스를 따릅니다. 이미지는 위키미디어 공용에서 가져왔으며 각각의 라이선스를 따릅니다.",
   titles: {
     "0": "길을 꿰뚫어 보는 예언자",
     "1": "돌아가지 않는 책략가",

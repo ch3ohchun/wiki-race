@@ -8,6 +8,7 @@ export const zhTW: Translation = {
     language: "語言",
     nameLabel: "你的名稱",
     howtoTitle: "怎麼玩",
+    licenses: "開源授權",
     howto: "你會從一篇維基百科文章開始，只用文章內的連結抵達目標條目，用最少的點擊完成。",
   },
   modes: {
@@ -83,9 +84,13 @@ export const zhTW: Translation = {
     hiddenStops: "中間 {n} 站（防雷隱藏）",
     notReached: "未抵達",
   },
-  attribution: { prefix: "內容取自維基百科：" },
+  attribution: {
+    prefix: "內容取自維基百科：",
+    modified: "已為遊戲調整格式",
+    images: "圖片來自維基共享資源，點圖片可查看作者與授權。",
+  },
   disclaimer:
-    "WikiRace 是非官方的愛好者專案，與維基媒體基金會無關聯，亦未獲其背書。文章文字與圖片取自維基百科，採 CC BY-SA 4.0 授權。",
+    "WikiRace 是非官方的愛好者專案，與維基媒體基金會無關聯，亦未獲其背書。文章文字取自維基百科，採 CC BY-SA 4.0 授權；圖片取自維基共享資源，依各自的授權使用。",
   titles: {
     "0": "一眼看穿的先知",
     "1": "不走彎路的謀略家",

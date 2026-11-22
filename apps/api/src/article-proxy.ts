@@ -72,9 +72,11 @@ export function retryingFetch(
  * against the cached page's `links`.
  * v3: every language now comes from action=parse with exact link metadata (red
  * links dropped, "Title: Subtitle" articles kept), so v2 lists are not reused.
+ * v4: images limited to Wikimedia Commons (a wiki's own, often non-free,
+ * uploads are dropped), so no cached v3 page shows them again.
  */
 export function articleCacheKey(language: string, pageId: number): string {
-  return `article:v3:${language}:${pageId}`;
+  return `article:v4:${language}:${pageId}`;
 }
 
 /** Legal link titles from a cached article body, or null if it can't be read. */

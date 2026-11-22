@@ -8,6 +8,7 @@ export const de: Translation = {
     language: "Sprache",
     nameLabel: "Dein Name",
     howtoTitle: "So wird gespielt",
+    licenses: "Open-Source-Lizenzen",
     howto:
       "Du startest auf einem Wikipedia-Artikel. Erreiche den Zielartikel nur über Links im Artikel – mit so wenigen Klicks wie möglich.",
   },
@@ -84,9 +85,13 @@ export const de: Translation = {
     hiddenStops: "{n} Stationen verborgen (keine Spoiler)",
     notReached: "Nicht erreicht",
   },
-  attribution: { prefix: "Inhalt aus Wikipedia:" },
+  attribution: {
+    prefix: "Inhalt aus Wikipedia:",
+    modified: "für das Spiel angepasst",
+    images: "Bilder von Wikimedia Commons: Tippe auf ein Bild, um Urheber und Lizenz zu sehen.",
+  },
   disclaimer:
-    "WikiRace ist ein inoffizielles Fanprojekt. Es steht in keiner Verbindung zur Wikimedia Foundation und wird nicht von ihr unterstützt. Artikeltexte und Bilder stammen aus Wikipedia und stehen unter der Lizenz CC BY-SA 4.0.",
+    "WikiRace ist ein inoffizielles Fanprojekt. Es steht in keiner Verbindung zur Wikimedia Foundation und wird nicht von ihr unterstützt. Artikeltexte stammen aus Wikipedia und stehen unter der Lizenz CC BY-SA 4.0; Bilder stammen von Wikimedia Commons und stehen unter ihrer jeweiligen Lizenz.",
   titles: {
     "0": "Der Seher, der den Weg kennt",
     "1": "Der Stratege ohne Umwege",

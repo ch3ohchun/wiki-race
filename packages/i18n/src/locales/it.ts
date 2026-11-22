@@ -8,6 +8,7 @@ export const it: Translation = {
     language: "Lingua",
     nameLabel: "Il tuo nome",
     howtoTitle: "Come si gioca",
+    licenses: "Licenze open source",
     howto:
       "Parti da una voce di Wikipedia. Raggiungi la voce di arrivo usando solo i link presenti nella voce, con il minor numero di clic possibile.",
   },
@@ -87,9 +88,13 @@ export const it: Translation = {
     hiddenStops: "{n} fermate nascoste (niente spoiler)",
     notReached: "Non raggiunto",
   },
-  attribution: { prefix: "Contenuto da Wikipedia:" },
+  attribution: {
+    prefix: "Contenuto da Wikipedia:",
+    modified: "adattato per il gioco",
+    images: "Immagini da Wikimedia Commons: tocca un’immagine per vederne autore e licenza.",
+  },
   disclaimer:
-    "WikiRace è un progetto amatoriale non ufficiale, non affiliato alla Wikimedia Foundation né da essa approvato. Testi e immagini delle voci provengono da Wikipedia e sono rilasciati con licenza CC BY-SA 4.0.",
+    "WikiRace è un progetto amatoriale non ufficiale, non affiliato alla Wikimedia Foundation né da essa approvato. I testi delle voci provengono da Wikipedia e sono rilasciati con licenza CC BY-SA 4.0; le immagini provengono da Wikimedia Commons, ciascuna con la propria licenza.",
   titles: {
     "0": "L’Oracolo che vede la via",
     "1": "Lo Stratega senza deviazioni",

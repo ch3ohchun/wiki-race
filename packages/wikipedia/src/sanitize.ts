@@ -81,6 +81,20 @@ function sanitizeUrl(raw: string, isImage: boolean): string | null {
   return null;
 }
 
+/**
+ * Images we may show: files on Wikimedia Commons, which accepts only freely
+ * licensed media, and rendered math. A wiki's own uploads (/wikipedia/en/…,
+ * /wikipedia/zh/…) are often non-free — posters, logos, covers used on
+ * Wikipedia under fair use — and that use doesn't extend to this game.
+ */
+function isFreeImage(src: string): boolean {
+  const url = src.replace(URL_CONTROL_CHARS, "").trim();
+  return (
+    /^(?:https:)?\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//i.test(url) ||
+    /^https:\/\/wikimedia\.org\/api\/rest_v1\/media\/math\//i.test(url)
+  );
+}
+
 function buildAttributes(attributes: Record<string, string>, tag: string): string {
   const allowed = new Set<string>([...GLOBAL_ATTRS, ...(TAG_ATTRS[tag] ?? [])]);
   const parts: string[] = [];
@@ -114,8 +128,11 @@ function serialize(node: Node): string {
   };
   const tag = (el.rawTagName ?? "").toLowerCase();
   if (!tag || DANGEROUS_TAGS.has(tag)) return "";
+  if (tag === "img" && !isFreeImage(el.attributes.src ?? "")) return "";
 
   const inner = el.childNodes.map(serialize).join("");
+  // A figure whose image was dropped goes too, caption and all.
+  if (tag === "figure" && !inner.includes("<img")) return "";
   if (!ALLOWED_TAGS.has(tag)) return inner; // unwrap unknown tags, keep content
 
   const attrs = buildAttributes(el.attributes, tag);

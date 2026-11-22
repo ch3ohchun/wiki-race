@@ -73,6 +73,11 @@ function formatElapsed(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** A page on the article's Wikipedia: its source, or an image's file page. */
+function wikiPageUrl(language: string, title: string): string {
+  return `https://${language}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
+}
+
 export function Reader({
   article,
   targetTitle,
@@ -104,6 +109,7 @@ export function Reader({
   };
   const timeLeftMs = limitMs === undefined ? null : Math.max(0, limitMs - elapsedMs);
   const legalLinks = useMemo(() => new Set(article.links), [article.links]);
+  const hasImages = useMemo(() => article.html.includes("<img"), [article.html]);
   const articleRef = useRef<HTMLElement>(null);
   // Give-up needs a second click to confirm, so a stray tap doesn't end the game.
   const [confirmGiveUp, setConfirmGiveUp] = useState(false);
@@ -193,6 +199,12 @@ export function Reader({
     if (title !== null && legalLinks.has(title)) {
       setShown(null);
       onNavigate(title);
+      return;
+    }
+    // An image opens its file page (author and license) in a new tab: not a move.
+    if (title !== null && anchor.querySelector("img") !== null) {
+      setShown(null);
+      window.open(wikiPageUrl(article.language, title), "_blank", "noopener,noreferrer");
       return;
     }
     // Not a legal move (red link, external, file, category…): say why, instead
@@ -291,16 +303,16 @@ export function Reader({
         dangerouslySetInnerHTML={{ __html: article.html }}
       />
 
-      {/* CC BY-SA attribution + source link (license compliance). */}
+      {/* CC BY-SA: credit the source (its history lists the authors), name the
+          license and say it was changed. Images are credited on their file
+          pages, which a tap on an image opens. */}
       <footer
         data-testid="reader-attribution"
         className="mt-10 border-t border-gray-200 pt-3 text-xs text-gray-500"
       >
         {t("attribution.prefix")}{" "}
         <a
-          href={`https://${article.language}.wikipedia.org/wiki/${encodeURIComponent(
-            article.title.replace(/ /g, "_"),
-          )}`}
+          href={wikiPageUrl(article.language, article.title)}
           target="_blank"
           rel="noreferrer noopener"
           className="text-blue-700 underline"
@@ -315,7 +327,9 @@ export function Reader({
           className="text-blue-700 underline"
         >
           CC BY-SA 4.0
-        </a>
+        </a>{" "}
+        · {t("attribution.modified")}
+        {hasImages && <p className="mt-1">{t("attribution.images")}</p>}
       </footer>
     </div>
   );
