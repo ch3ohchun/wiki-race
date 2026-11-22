@@ -10,6 +10,7 @@ const router = createBrowserRouter([
   { path: "/", element: <Home /> },
   { path: "/solo", element: <Play mode="solo" /> },
   { path: "/daily", element: <Play mode="daily" /> },
+  { path: "/custom", element: <Play mode="custom" /> },
   { path: "/politics", element: <Play mode="politics" /> },
   // Quick Match is hidden for now (players couldn't connect): old links go home.
   // To bring it back, route this to <QuickMatch /> and re-add it on the Home menu.

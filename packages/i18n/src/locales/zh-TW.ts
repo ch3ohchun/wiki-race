@@ -16,6 +16,7 @@ export const zhTW: Translation = {
     quick: { title: "快速配對", description: "即時與隨機對手競賽" },
     solo: { title: "單人挑戰", description: "在兩篇隨機真實文章之間競賽" },
     politics: { title: "眾潮所向", description: "固定終點「政治」，自由起點" },
+    custom: { title: "每日客製", description: "每天一個共同起點，條條大路通政治" },
   },
   quick: {
     searching: "正在尋找對手…",

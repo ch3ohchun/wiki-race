@@ -1760,6 +1760,67 @@ export const DAILY_CONCEPTS: ReadonlyArray<{ en: string; zh: string }> = [
 	{ en: "Dinosaur", zh: "恐龍" },
 ];
 
+/**
+ * Custom Daily ("每日客製") concepts — a curated pool of start articles, each
+ * raced to the language's Politics article (the fixed target lives in politics.ts).
+ * Unlike the Daily, which picks its pair deterministically from the date, the
+ * Custom Daily picks ONE of these at random when the day is first published and
+ * stores the choice, so tomorrow's start can't be computed from the source.
+ *
+ * `key` is the stable identifier stored on the challenge row (we use the zh
+ * title). `titles` holds the article title per wiki language — sourced from
+ * Wikipedia langlinks and validated at publish time; a language with no title
+ * sits the concept out that day (like the Daily, PRD §3.1).
+ *
+ * To author more days, add concepts here (any real, well-linked article). The
+ * random pick is uniform over this list.
+ */
+export interface CustomDailyConcept {
+	key: string;
+	titles: Readonly<Partial<Record<string, string>>>;
+}
+
+export const CUSTOM_DAILY_CONCEPTS: ReadonlyArray<CustomDailyConcept> = [
+	{
+		key: "嬰兒",
+		titles: {
+			en: "Infant",
+			zh: "嬰兒",
+			ja: "赤ちゃん",
+			ko: "아기",
+			es: "Bebé",
+			fr: "Nourrisson",
+			de: "Säugling",
+			pt: "Bebé",
+			ru: "Младенец",
+			it: "Bebè",
+			vi: "Trẻ sơ sinh",
+			id: "Bayi",
+		},
+	},
+];
+
+/** The Custom Daily concept with this stored key, or null if it was retired. */
+export function customConceptByKey(key: string): CustomDailyConcept | null {
+	return CUSTOM_DAILY_CONCEPTS.find((c) => c.key === key) ?? null;
+}
+
+/**
+ * A Custom Daily concept's article title in a wiki language, or null when that
+ * edition has no equivalent (the language then sits the day out, like the Daily).
+ */
+export function customConceptTitle(concept: CustomDailyConcept, language: string): string | null {
+	const lang = language.toLowerCase();
+	const key = lang.startsWith("zh") ? "zh" : lang; // zh-tw / zh-cn share the zh title
+	return concept.titles[key] ?? null;
+}
+
+/** Uniformly pick a Custom Daily concept using the given [0,length) index source. */
+export function pickCustomConcept(pickIndex: (length: number) => number): CustomDailyConcept {
+	if (CUSTOM_DAILY_CONCEPTS.length === 0) throw new Error("no custom daily concepts");
+	return CUSTOM_DAILY_CONCEPTS[pickIndex(CUSTOM_DAILY_CONCEPTS.length)]!;
+}
+
 export function poolFor(language: string): string[] {
 	const lang = language.toLowerCase();
 	const key = lang.startsWith("zh") ? "zh" : lang; // zh-tw / zh-hant -> zh

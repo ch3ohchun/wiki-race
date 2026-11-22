@@ -20,6 +20,7 @@ export const vi: Translation = {
       title: "Mọi dòng chảy đều đổ về nhà nước",
       description: "Đích cố định “Chính trị”, xuất phát tự do",
     },
+    custom: { title: "Cú rẽ mỗi ngày", description: "Một điểm xuất phát chung mỗi ngày, mọi ngả đường đến Chính trị" },
   },
   quick: {
     searching: "Đang tìm đối thủ…",

@@ -16,6 +16,7 @@ export const zhCN: Translation = {
     quick: { title: "快速配对", description: "即时与随机对手竞赛" },
     solo: { title: "单人挑战", description: "在两篇随机真实文章之间竞赛" },
     politics: { title: "众潮所向", description: "固定终点「政治」，自由起点" },
+    custom: { title: "每日定制", description: "每天一个共同起点，条条大路通政治" },
   },
   quick: {
     searching: "正在寻找对手…",

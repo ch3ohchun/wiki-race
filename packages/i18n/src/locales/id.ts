@@ -17,6 +17,7 @@ export const id: Translation = {
     quick: { title: "Laga Cepat", description: "Balapan langsung melawan lawan acak" },
     solo: { title: "Tantangan Solo", description: "Balapan di antara dua artikel nyata acak" },
     politics: { title: "Semua Arus Menuju Negara", description: "Tujuan tetap “Politik”, titik awal bebas" },
+    custom: { title: "Kejutan Harian", description: "Satu titik awal bersama tiap hari, semua jalan menuju Politik" },
   },
   quick: {
     searching: "Mencari lawan…",

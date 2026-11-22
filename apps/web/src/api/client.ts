@@ -1,7 +1,7 @@
 import type { Article } from "../game/types";
 
 /** Single-player live modes exposed in the UI. */
-export type LiveMode = "solo" | "daily" | "politics";
+export type LiveMode = "solo" | "daily" | "politics" | "custom";
 
 export interface StartResult {
   roomId: string;
@@ -38,6 +38,7 @@ const START_PATH: Record<LiveMode, string> = {
   solo: "/api/solo/live",
   daily: "/api/daily/start",
   politics: "/api/politics/start",
+  custom: "/api/custom/start",
 };
 
 export class ApiError extends Error {
@@ -124,9 +125,9 @@ export async function matchPoll(
   return (await res.json()) as MatchPollResult;
 }
 
-/** % of players you beat by steps for a mode (politics/daily); null if too few. */
+/** % of players you beat by steps for a mode (politics/daily/custom); null if too few. */
 export async function getPercentile(
-  mode: "politics" | "daily",
+  mode: "politics" | "daily" | "custom",
   language: string,
   steps: number,
   fetchFn: typeof fetch = fetch,

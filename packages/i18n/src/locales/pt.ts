@@ -17,6 +17,7 @@ export const pt: Translation = {
     quick: { title: "Partida rápida", description: "Dispute em tempo real com um adversário aleatório" },
     solo: { title: "Desafio solo", description: "Corrida entre dois artigos reais aleatórios" },
     politics: { title: "Todas as correntes levam ao Estado", description: "Destino fixo “Política”, início livre" },
+    custom: { title: "Virada diária", description: "Um início diário compartilhado, todos os caminhos levam à Política" },
   },
   quick: {
     searching: "Procurando um adversário…",

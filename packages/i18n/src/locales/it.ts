@@ -20,6 +20,7 @@ export const it: Translation = {
       title: "Tutte le correnti portano allo Stato",
       description: "Arrivo fisso «Politica», partenza libera",
     },
+    custom: { title: "Svolta quotidiana", description: "Una partenza quotidiana condivisa, tutte le strade portano alla Politica" },
   },
   quick: {
     searching: "Ricerca di un avversario…",

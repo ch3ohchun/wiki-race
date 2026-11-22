@@ -17,6 +17,7 @@ export const de: Translation = {
     quick: { title: "Schnelles Match", description: "Tritt in Echtzeit gegen einen zufälligen Gegner an" },
     solo: { title: "Solo-Challenge", description: "Rennen zwischen zwei zufälligen echten Artikeln" },
     politics: { title: "Alle Strömungen führen zum Staat", description: "Festes Ziel „Politik“, freier Start" },
+    custom: { title: "Täglicher Twist", description: "Ein gemeinsamer täglicher Start, alle Wege führen zur Politik" },
   },
   quick: {
     searching: "Suche nach einem Gegner…",

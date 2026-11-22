@@ -56,7 +56,12 @@ export async function publishDailyChallenge(
   makeClient: ClientFactory,
   now = Date.now(),
 ): Promise<PublishResult> {
-  const existing = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ?")
+  // The regular Daily is kind 'daily'; a Custom Daily may share the date (see
+  // live.ts), so scope the existence check — otherwise a custom row would be
+  // mistaken for the daily and get daily localizations grafted onto it.
+  const existing = await env.DB.prepare(
+    "SELECT id FROM challenges WHERE challenge_date = ? AND kind = 'daily'",
+  )
     .bind(definition.challengeDate)
     .first<{ id: string }>();
   if (existing !== null) {
@@ -111,12 +116,13 @@ export async function publishDailyChallenge(
   const challengeId = crypto.randomUUID();
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
-      "INSERT INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+      "INSERT INTO challenges (id, challenge_date, start_concept_id, target_concept_id, kind, status, published_at) VALUES (?,?,?,?,?,?,?)",
     ).bind(
       challengeId,
       definition.challengeDate,
       definition.startConceptId,
       definition.targetConceptId,
+      "daily",
       "published",
       now,
     ),

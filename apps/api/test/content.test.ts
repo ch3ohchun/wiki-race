@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  CUSTOM_DAILY_CONCEPTS,
   DAILY_CONCEPTS,
   START_POOL,
+  customConceptByKey,
+  customConceptTitle,
   dailyConceptTitle,
   dateSeededPair,
   hashString,
+  pickCustomConcept,
   pickTwoDistinct,
   poolFor,
 } from "../src/content";
@@ -91,5 +95,43 @@ describe("content pool", () => {
   it("hashString is stable and unsigned", () => {
     expect(hashString("x")).toBe(hashString("x"));
     expect(hashString("2026-11-21")).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("custom daily concepts", () => {
+  it("resolves per-language titles and sits out languages with none", () => {
+    const baby = customConceptByKey("嬰兒");
+    expect(baby).not.toBeNull();
+    expect(customConceptTitle(baby!, "en")).toBe("Infant");
+    expect(customConceptTitle(baby!, "ja")).toBe("赤ちゃん");
+    expect(customConceptTitle(baby!, "zh-tw")).toBe("嬰兒"); // zh variants share the zh title
+    expect(customConceptTitle(baby!, "zh-cn")).toBe("嬰兒");
+    expect(customConceptTitle(baby!, "xx")).toBeNull();
+  });
+
+  it("every concept keys on its zh title and has unique keys", () => {
+    expect(CUSTOM_DAILY_CONCEPTS.length).toBeGreaterThanOrEqual(1);
+    for (const c of CUSTOM_DAILY_CONCEPTS) {
+      expect(c.key.length).toBeGreaterThan(0);
+      expect(c.titles.zh).toBe(c.key); // the stored key is the zh title
+    }
+    const keys = CUSTOM_DAILY_CONCEPTS.map((c) => c.key);
+    expect(new Set(keys).size).toBe(keys.length); // so a stored pick round-trips to one concept
+  });
+
+  it("pickCustomConcept draws over the whole pool and returns that element", () => {
+    let askedLength = -1;
+    const picked = pickCustomConcept((n) => {
+      askedLength = n;
+      return 0;
+    });
+    expect(askedLength).toBe(CUSTOM_DAILY_CONCEPTS.length);
+    expect(picked).toBe(CUSTOM_DAILY_CONCEPTS[0]);
+    const last = pickCustomConcept(() => CUSTOM_DAILY_CONCEPTS.length - 1);
+    expect(last).toBe(CUSTOM_DAILY_CONCEPTS[CUSTOM_DAILY_CONCEPTS.length - 1]);
+  });
+
+  it("customConceptByKey returns null for a retired key", () => {
+    expect(customConceptByKey("not-a-real-key")).toBeNull();
   });
 });

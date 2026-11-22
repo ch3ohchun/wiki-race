@@ -19,6 +19,7 @@ export const fr: Translation = {
     daily: { title: "Défi du jour", description: "Le même départ et la même arrivée pour tous, chaque jour" },
     quick: { title: "Partie rapide", description: "Affrontez un adversaire au hasard en temps réel" },
     solo: { title: "Défi solo", description: "Une course entre deux vrais articles tirés au hasard" },
+    custom: { title: "Twist quotidien", description: "Un départ quotidien commun, tous les chemins mènent à la Politique" },
     politics: {
       title: "Tous les courants mènent à l’État",
       description: "Arrivée fixe «\u00a0Politique\u00a0», départ libre",

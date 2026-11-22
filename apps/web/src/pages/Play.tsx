@@ -171,8 +171,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       setNewBest(isNewBest);
       setPhase("finished");
       setNavigating(false);
-      // "Beat X% of players" — only where there's a shared pool (politics/daily).
-      if (mode === "politics" || mode === "daily") {
+      // "Beat X% of players" — only where there's a shared pool (politics/daily/custom).
+      if (mode === "politics" || mode === "daily" || mode === "custom") {
         void deps
           .getPercentile(mode, match.wikiLanguage, finalSteps)
           .then((p) => setPercentile(p));
@@ -358,8 +358,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       reached: false,
-      // Everyone races the same Daily route: the card must not give it away.
-      hideMiddleStops: mode === "daily",
+      // Everyone races the same Daily/Custom route: the card must not give it away.
+      hideMiddleStops: mode === "daily" || mode === "custom",
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -402,8 +402,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       challengeUrl: typeof location === "undefined" ? "" : location.origin,
       path: finalPath,
       title: t(`titles.${stepTitleTier(steps)}`),
-      // Everyone races the same Daily route: the card must not give it away.
-      hideMiddleStops: mode === "daily",
+      // Everyone races the same Daily/Custom route: the card must not give it away.
+      hideMiddleStops: mode === "daily" || mode === "custom",
       labels: cardLabels(t),
       locale: i18n.language,
     };

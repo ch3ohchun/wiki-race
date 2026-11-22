@@ -20,6 +20,7 @@ export const es: Translation = {
       title: "Todas las corrientes llevan al Estado",
       description: "Destino fijo «Política», inicio libre",
     },
+    custom: { title: "Giro diario", description: "Un inicio diario compartido, todos los caminos a la Política" },
   },
   quick: {
     searching: "Buscando un rival…",

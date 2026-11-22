@@ -17,6 +17,7 @@ export const ko: Translation = {
     quick: { title: "빠른 대전", description: "무작위 상대와 실시간 대결" },
     solo: { title: "솔로 챌린지", description: "무작위로 고른 실제 문서 두 개 사이를 달리기" },
     politics: { title: "모든 물결은 국가로 통한다", description: "목표는 ‘정치’로 고정, 출발은 자유" },
+    custom: { title: "데일리 트위스트", description: "매일 공유되는 출발점, 모든 길은 정치로" },
   },
   quick: {
     searching: "상대를 찾는 중…",

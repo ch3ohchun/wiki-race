@@ -21,6 +21,7 @@ export const en = {
       title: "All Currents Lead to State",
       description: "Fixed target “Politics”, free start",
     },
+    custom: { title: "Daily Twist", description: "A shared daily start, all roads to Politics" },
   },
   quick: {
     searching: "Finding an opponent…",

@@ -13,12 +13,17 @@ function renderHome() {
 }
 
 describe("Home", () => {
-  it("renders the three modes (default English), afloat below the ship's horizon", () => {
+  it("renders the four modes (default English), afloat below the ship's horizon", () => {
     renderHome();
-    for (const label of ["Daily Challenge", "Solo Challenge", "All Currents Lead to State"]) {
+    for (const label of ["Daily Challenge", "Daily Twist", "Solo Challenge", "All Currents Lead to State"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     expect(screen.getByTestId("home-sea")).toBeInTheDocument();
+  });
+
+  it("links the Daily Twist (每日客製) card to the custom mode", () => {
+    renderHome();
+    expect(screen.getByText("Daily Twist").closest("a")).toHaveAttribute("href", "/custom?wiki=en");
   });
 
   it("offers no head-to-head mode for now: neither Quick Match nor the Friend room", () => {

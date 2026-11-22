@@ -9,20 +9,25 @@ export interface DailyChallenge {
   rulesetVersion: string;
 }
 
-/** Today's active challenge localization for a language, or null if unavailable. */
+/**
+ * Today's active challenge localization for a language, or null if unavailable.
+ * `kind` selects which daily — the cross-language Daily ('daily', default) or the
+ * Custom Daily ('custom'), which can share the date.
+ */
 export async function getDailyChallenge(
   env: Env,
   utcDate: string,
   language: string,
+  kind: string = "daily",
 ): Promise<DailyChallenge | null> {
   const row = await env.DB.prepare(
     `SELECT c.id AS challenge_id, cl.wiki_language, cl.start_page_id, cl.target_page_id, cl.ruleset_version
        FROM challenges c
        JOIN challenge_localizations cl ON cl.challenge_id = c.id
-      WHERE c.challenge_date = ? AND cl.wiki_language = ?
+      WHERE c.challenge_date = ? AND cl.wiki_language = ? AND c.kind = ?
         AND c.status = 'published' AND cl.status = 'active'`,
   )
-    .bind(utcDate, language)
+    .bind(utcDate, language, kind)
     .first<{
       challenge_id: string;
       wiki_language: string;

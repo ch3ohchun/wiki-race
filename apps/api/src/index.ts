@@ -15,6 +15,7 @@ import { getDailyLeaderboard, getDailyPath, isChallengeEnded } from "./daily";
 import {
   LIVE_RULESET_VERSION,
   SUPPORTED_DAILY_LANGUAGES,
+  ensureCustomDaily,
   ensureDailyChallenge,
 } from "./live";
 import type { Env } from "./env";
@@ -117,6 +118,12 @@ async function warmPredictable(env: Env, date: string): Promise<void> {
         await handleArticle(env, lang, daily.startPageId, upstream);
         await handleArticle(env, lang, daily.targetPageId, upstream);
       }
+      // Custom Daily: publish+pick the day's random start now (at cron time), so
+      // the choice is made once and every player shares it, and warm its start.
+      const custom = await ensureCustomDaily(env, date, lang);
+      if (custom !== null) {
+        await handleArticle(env, lang, custom.startPageId, upstream);
+      }
       const politicsTarget = getPoliticsTarget(lang);
       if (politicsTarget !== null) {
         const id = await resolveTitleCached(env, lang, politicsTarget);
@@ -204,21 +211,22 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
 async function challengeByDate(
   env: Env,
   date: string,
+  kind = "daily",
 ): Promise<{ id: string; challengeDate: string } | null> {
   const row = await env.DB.prepare(
-    "SELECT id, challenge_date FROM challenges WHERE challenge_date = ? AND status = 'published'",
+    "SELECT id, challenge_date FROM challenges WHERE challenge_date = ? AND kind = ? AND status = 'published'",
   )
-    .bind(date)
+    .bind(date, kind)
     .first<{ id: string; challenge_date: string }>();
   return row === null ? null : { id: row.id, challengeDate: row.challenge_date };
 }
 
-/** GET /api/daily/leaderboard — per-language ranking (no paths). */
-async function handleDailyLeaderboard(request: Request, env: Env): Promise<Response> {
+/** GET /api/{daily,custom}/leaderboard — per-language ranking (no paths). */
+async function handleDailyLeaderboard(request: Request, env: Env, kind = "daily"): Promise<Response> {
   const url = new URL(request.url);
   const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
   const language = url.searchParams.get("lang") ?? "en";
-  const challenge = await challengeByDate(env, date);
+  const challenge = await challengeByDate(env, date, kind);
   if (challenge === null) {
     return Response.json({ date, language, ended: false, entries: [] });
   }
@@ -231,8 +239,8 @@ async function handleDailyLeaderboard(request: Request, env: Env): Promise<Respo
   });
 }
 
-/** GET /api/daily/path — a player's path, only after the challenge ends. */
-async function handleDailyPath(request: Request, env: Env): Promise<Response> {
+/** GET /api/{daily,custom}/path — a player's path, only after the challenge ends. */
+async function handleDailyPath(request: Request, env: Env, kind = "daily"): Promise<Response> {
   const url = new URL(request.url);
   const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
   const language = url.searchParams.get("lang") ?? "en";
@@ -240,7 +248,7 @@ async function handleDailyPath(request: Request, env: Env): Promise<Response> {
   if (userId === null) {
     return Response.json({ error: "missing_user" }, { status: 400 });
   }
-  const challenge = await challengeByDate(env, date);
+  const challenge = await challengeByDate(env, date, kind);
   if (challenge === null) {
     return Response.json({ available: false }, { status: 404 });
   }
@@ -338,6 +346,52 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
         userId: user.id,
         displayName: user.displayName,
         challenge: { ...challenge, mode: "daily" },
+      }),
+    }),
+  );
+  const [data, startArticle, targetArticle] = await Promise.all([
+    res.json() as Promise<Record<string, unknown>>,
+    startArticleP,
+    targetArticleP,
+  ]);
+  return Response.json({
+    roomId,
+    ...data,
+    startArticle,
+    ...(targetArticle !== null ? { targetTitle: targetArticle.title } : {}),
+  });
+}
+
+/**
+ * POST /api/custom/start — start the Custom Daily ("每日客製"): a server-picked
+ * random start (shared by everyone that day) raced to the language's Politics
+ * article. Shares the Daily's leaderboard/percentile plumbing (keyed by the
+ * custom challenge id), so first-finish ranks just like the Daily.
+ */
+async function handleCustomDailyStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const language = langParam(new URL(request.url));
+  if (language === null) return unsupportedLanguage();
+  const date = new Date().toISOString().slice(0, 10);
+  const challenge = await ensureCustomDaily(env, date, language);
+  if (challenge === null) {
+    return Response.json({ error: "unavailable", date, language }, { status: 404 });
+  }
+
+  const roomId = crypto.randomUUID();
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  const startArticleP = articleOrNull(env, language, challenge.startPageId);
+  const targetArticleP = articleOrNull(env, language, challenge.targetPageId);
+  const res = await stub.fetch(
+    new Request(`https://room/${roomId}/live/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        userId: user.id,
+        displayName: user.displayName,
+        challenge: { ...challenge, mode: "custom" },
       }),
     }),
   );
@@ -683,6 +737,28 @@ const handler = {
       return handleDailyPath(request, env);
     }
 
+    // Custom Daily ("每日客製") — a second daily (random start → Politics) that
+    // reuses the Daily's leaderboard/percentile/path plumbing via kind='custom'.
+    if (request.method === "GET" && url.pathname === "/api/custom/leaderboard") {
+      return handleDailyLeaderboard(request, env, "custom");
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/custom/percentile") {
+      const lang = url.searchParams.get("lang") ?? "en";
+      const steps = Number(url.searchParams.get("steps"));
+      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
+      const date = new Date().toISOString().slice(0, 10);
+      const challenge = await ensureCustomDaily(env, date, lang);
+      if (challenge === null) return Response.json({ percentile: null });
+      return Response.json({
+        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps),
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/custom/path") {
+      return handleDailyPath(request, env, "custom");
+    }
+
     if (request.method === "POST" && url.pathname === "/api/rooms") {
       return handleCreateRoom(request, env);
     }
@@ -707,6 +783,10 @@ const handler = {
 
     if (request.method === "POST" && url.pathname === "/api/politics/start") {
       return handlePoliticsStart(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/custom/start") {
+      return handleCustomDailyStart(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/solo/live") {

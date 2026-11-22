@@ -32,6 +32,7 @@ const START_PATHS = new Set([
   "/api/rooms",
   "/api/match/join",
   "/api/daily/start",
+  "/api/custom/start",
   "/api/politics/start",
   "/api/solo/live",
   "/api/solo",
