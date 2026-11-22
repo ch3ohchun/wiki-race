@@ -158,11 +158,17 @@ export async function startMatch(
   mode: LiveMode,
   language: string,
   fetchFn: typeof fetch = fetch,
+  // The unlisted Custom Daily needs the owner's key; other modes ignore it.
+  key?: string,
 ): Promise<StartResult> {
-  const res = await fetchFn(`${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}`, {
-    method: "POST",
-    credentials: "same-origin",
-  });
+  const keyQuery = key ? `&key=${encodeURIComponent(key)}` : "";
+  const res = await fetchFn(
+    `${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}${keyQuery}`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+    },
+  );
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, body.error ?? "start_failed");

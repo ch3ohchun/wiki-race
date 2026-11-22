@@ -128,6 +128,29 @@ export const SUPPORTED_CUSTOM_DAILY_LANGUAGES: readonly string[] = SUPPORTED_DAI
 export const CUSTOM_RULESET_VERSION = "v1";
 
 /**
+ * Committed fallback key for the unlisted Custom Daily link. The mode isn't on the
+ * menu; only a request carrying this key (or the env override) may start it, so
+ * the owner controls who gets the link. Safe to commit: this is a private repo and
+ * the key lives only in the Worker, never in the browser bundle. Override via the
+ * CUSTOM_DAILY_KEY secret to rotate the link without redeploying code.
+ */
+const DEFAULT_CUSTOM_DAILY_KEY = "2bb065908f2a63df30cc5d6d323ca594";
+
+/** The active Custom Daily key — the CUSTOM_DAILY_KEY secret, else the committed default. */
+export function customDailyKey(env: Env): string {
+  return env.CUSTOM_DAILY_KEY ?? DEFAULT_CUSTOM_DAILY_KEY;
+}
+
+/** Constant-time-ish equality so a wrong key can't be timed out character by character. */
+export function customKeyMatches(env: Env, provided: string | null): boolean {
+  const expected = customDailyKey(env);
+  if (provided === null || provided.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ provided.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
  * A crypto-backed uniform index in [0, length). `length` is the (tiny) concept
  * count, so modulo bias is negligible. Injected in tests for a deterministic pick.
  */

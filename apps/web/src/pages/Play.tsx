@@ -1,7 +1,7 @@
 import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ApiError,
   type LiveMode,
@@ -54,6 +54,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [searchParams] = useSearchParams();
   // The Wikipedia content language (?wiki=en|zh), independent of the UI locale.
   const wikiLanguage = searchParams.get("wiki") ?? "en";
+  // The unlisted Custom Daily's secret key, from the /custom/<key> path; gates the
+  // mode server-side and is carried into "play again" links so a replay stays in.
+  const { customKey } = useParams();
+  const replayHref =
+    mode === "custom" && customKey
+      ? `/custom/${encodeURIComponent(customKey)}?wiki=${wikiLanguage}`
+      : `/${mode}?wiki=${wikiLanguage}`;
   const [phase, setPhase] = useState<Phase>("loading");
   const [match, setMatch] = useState<StartResult | null>(null);
   const [article, setArticle] = useState<Article | null>(null);
@@ -82,7 +89,11 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     void (async () => {
       try {
         await deps.ensureSession();
-        const started = await deps.startMatch(mode, wikiLanguage);
+        // The unlisted Custom Daily is gated by the owner's ?key; other modes don't use it.
+        const started =
+          mode === "custom"
+            ? await deps.startMatch(mode, wikiLanguage, undefined, customKey ?? undefined)
+            : await deps.startMatch(mode, wikiLanguage);
         // The server bundles the start article (and the target's title), so a
         // game normally starts after this one request; fall back to fetching.
         const [first, target] = await Promise.all([
@@ -379,7 +390,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         shareData={shareData}
         reached={false}
       >
-        <Link to={`/${mode}?wiki=${wikiLanguage}`} reloadDocument className={seaButton.primary}>
+        <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}
         </Link>
         <Link to="/" className={seaButton.secondary}>
@@ -418,7 +429,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         best={bestResult}
         isNewBest={newBest}
       >
-        <Link to={`/${mode}?wiki=${wikiLanguage}`} reloadDocument className={seaButton.primary}>
+        <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}
         </Link>
         <Link to="/" className={seaButton.secondary}>

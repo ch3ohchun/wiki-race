@@ -19,4 +19,11 @@ export interface Env {
    * room WebSockets) while the UI hides them. Unset (tests) = on.
    */
   MULTIPLAYER?: string;
+  /**
+   * Secret key gating the unlisted Custom Daily ("每日客製"): only requests whose
+   * ?key matches can start it. Unset → a committed default (see live.ts) is used,
+   * so the link works without extra setup; set this to rotate the link without a
+   * code change. Never shipped to the browser (server-only).
+   */
+  CUSTOM_DAILY_KEY?: string;
 }

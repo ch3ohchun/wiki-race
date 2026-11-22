@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { SELF, env } from "cloudflare:test";
 import { type FetchLike, type MockPage, WikipediaClient, createMockFetch, wikiTarget } from "@wikirace/wikipedia";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,7 +8,7 @@ import {
   dailyConceptTitle,
   dateSeededIndices,
 } from "../src/content";
-import { ensureCustomDaily, ensureDailyChallenge } from "../src/live";
+import { customDailyKey, customKeyMatches, ensureCustomDaily, ensureDailyChallenge } from "../src/live";
 import { getPoliticsTarget } from "../src/politics";
 
 const BABY = customConceptByKey("嬰兒")!;
@@ -145,5 +145,37 @@ describe("Custom Daily (每日客製)", () => {
     const { calls, factory } = recordingClients([]);
     expect(await ensureCustomDaily(env, "2040-04-04", "xx", factory, pickFirst)).toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("Custom Daily secret-link gate", () => {
+  it("accepts only the exact key (length- and content-checked, null-safe)", () => {
+    const key = customDailyKey(env);
+    expect(customKeyMatches(env, key)).toBe(true);
+    expect(customKeyMatches(env, null)).toBe(false);
+    expect(customKeyMatches(env, "")).toBe(false);
+    expect(customKeyMatches(env, `${key}x`)).toBe(false); // wrong length
+    expect(customKeyMatches(env, key.slice(0, -1))).toBe(false); // too short
+    expect(customKeyMatches(env, `${key.slice(0, -1)}0`)).toBe(false); // same length, wrong char
+  });
+
+  it("404s a start with no key or a wrong key — the mode stays unlisted", async () => {
+    const noKey = await SELF.fetch("https://wikirace.test/api/custom/start?lang=zh-tw", { method: "POST" });
+    expect(noKey.status).toBe(404);
+
+    const wrongKey = await SELF.fetch("https://wikirace.test/api/custom/start?lang=zh-tw&key=nope", {
+      method: "POST",
+    });
+    expect(wrongKey.status).toBe(404);
+  });
+
+  it("lets the right key past the gate (then stops at auth, not 404)", async () => {
+    const key = customDailyKey(env);
+    const res = await SELF.fetch(`https://wikirace.test/api/custom/start?lang=zh-tw&key=${key}`, {
+      method: "POST",
+    });
+    // Past the gate: no session cookie here, so it fails at auth — proving the key opened it.
+    expect(res.status).not.toBe(404);
+    expect(res.status).toBe(401);
   });
 });

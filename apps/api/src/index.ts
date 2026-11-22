@@ -15,6 +15,7 @@ import { getDailyLeaderboard, getDailyPath, isChallengeEnded } from "./daily";
 import {
   LIVE_RULESET_VERSION,
   SUPPORTED_DAILY_LANGUAGES,
+  customKeyMatches,
   ensureCustomDaily,
   ensureDailyChallenge,
 } from "./live";
@@ -363,17 +364,25 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * POST /api/custom/start — start the Custom Daily ("每日客製"): a server-picked
+ * POST /api/custom/start?key=… — start the Custom Daily ("每日客製"): a server-picked
  * random start (shared by everyone that day) raced to the language's Politics
  * article. Shares the Daily's leaderboard/percentile plumbing (keyed by the
  * custom challenge id), so first-finish ranks just like the Daily.
+ *
+ * The mode is unlisted (no Home card): only a request carrying the owner's key
+ * may start it, so the owner controls who gets the link. A wrong/absent key gets
+ * a plain 404 — the endpoint doesn't advertise that it exists.
  */
 async function handleCustomDailyStart(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (!customKeyMatches(env, url.searchParams.get("key"))) {
+    return new Response("Not Found", { status: 404 });
+  }
   const user = await resolveSession(env, request, Date.now());
   if (user === null) {
     return Response.json({ error: "unauthenticated" }, { status: 401 });
   }
-  const language = langParam(new URL(request.url));
+  const language = langParam(url);
   if (language === null) return unsupportedLanguage();
   const date = new Date().toISOString().slice(0, 10);
   const challenge = await ensureCustomDaily(env, date, language);

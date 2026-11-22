@@ -9,11 +9,12 @@ import { getPlayerName, setPlayerName } from "../lib/player";
 
 // Quick Match is off the menu for now: players couldn't connect to it. Its page
 // (QuickMatch.tsx) and the server's matchmaking stay, so it can come back.
-const MODE_KEYS = ["politics", "daily", "custom", "solo"] as const;
+// Custom Daily ("每日客製") is intentionally NOT listed: it's an unlisted mode
+// reached only via the owner's secret link (/custom?key=…), so it's off the menu.
+const MODE_KEYS = ["politics", "daily", "solo"] as const;
 
 const MODE_ROUTES: Record<(typeof MODE_KEYS)[number], string> = {
   daily: "/daily",
-  custom: "/custom",
   solo: "/solo",
   politics: "/politics",
 };
