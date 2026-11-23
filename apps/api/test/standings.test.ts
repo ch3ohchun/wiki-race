@@ -271,3 +271,74 @@ describe("which Politics games are ranked", () => {
     expect(await play("rank-c", "rank-c", { ranked: true }, 0)).toBe(0);
   });
 });
+
+describe("Custom Daily: the same rank and top 10 as the Daily, for its own race", () => {
+  const LANG = "id"; // a language no other test publishes a Custom Daily in today
+  let challengeId = "";
+
+  async function seedCustom(userId: string, steps: number, ms: number, at: number): Promise<void> {
+    const matchId = await seedGame(userId, { mode: "custom", lang: LANG, start: 11, steps, ms, at });
+    await env.DB.prepare(
+      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, userId, matchId, steps, ms, 1, at)
+      .run();
+  }
+
+  beforeAll(async () => {
+    // Today's Custom Daily: its own challenge row (kind 'custom') beside the Daily's.
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenges (id, challenge_date, start_concept_id, target_concept_id, kind, status, published_at) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), TODAY, "嬰兒", "Politics", "custom", "published", 0)
+      .run();
+    const row = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ? AND kind = 'custom'")
+      .bind(TODAY)
+      .first<{ id: string }>();
+    challengeId = row!.id;
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, 11, TARGET, "v1", "active")
+      .run();
+    const t0 = Date.now() - 3_600_000;
+    const runs: Array<[string, number, number]> = [
+      ["c0", 3, 40_000],
+      ["c1", 4, 30_000],
+      ["c2", 4, 50_000],
+      ["c3", 6, 20_000],
+    ];
+    for (const [id, steps, ms] of runs) {
+      await seedUser(id, `Custom ${id}`);
+      await seedCustom(id, steps, ms, t0);
+    }
+    // A regular Daily player in the same language: a different race, never on this board.
+    await seedUser("daily-only", "Daily Only");
+    await seedGame("daily-only", { mode: "daily", lang: LANG, start: 1, steps: 1, ms: 5_000 });
+  });
+
+  it("ranks your first finish among today's Custom Daily players, with the top 10", async () => {
+    const me = await newSession();
+    await SELF.fetch(`${BASE}/api/session/name`, {
+      method: "POST",
+      headers: { Cookie: me.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Kai" }),
+    });
+    await seedCustom(me.userId, 4, 45_000, Date.now());
+
+    const standing = await get(`/api/custom/standing?lang=${LANG}`, me.cookie);
+    // c0 (3 steps) and c1 (4 steps, faster) are ahead of you.
+    expect(standing.you).toEqual({ rank: 3, steps: 4, elapsedMs: 45_000, thisRun: true });
+    expect(standing.total).toBe(5);
+    const top = standing.top as Array<{ rank: number; name: string; you: boolean }>;
+    expect(top.map((r) => r.name)).toEqual(["Custom c0", "Custom c1", "Kai", "Custom c2", "Custom c3"]);
+    expect(top[2]).toMatchObject({ rank: 3, you: true });
+
+    // The percentile is against the others only, time breaking the tie: you beat c2 and c3.
+    expect(await get(`/api/custom/percentile?lang=${LANG}&steps=4`, me.cookie)).toEqual({ percentile: 50 });
+  });
+
+  it("answers an empty board where there's no Custom Daily", async () => {
+    expect(await get("/api/custom/standing?lang=xx")).toEqual({ total: 0, you: null, top: [] });
+  });
+});

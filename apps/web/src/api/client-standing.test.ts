@@ -20,6 +20,12 @@ describe("standing and name", () => {
     expect(fetchFn).toHaveBeenCalledWith("/api/daily/standing?lang=zh-tw", { credentials: "same-origin" });
   });
 
+  it("reads today's Custom Daily board from its own endpoint", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ total: 2, you: null, top: [] }));
+    expect(await getStanding("custom", "ja", 3, fetchFn)).toEqual({ mode: "custom", total: 2, you: null, top: [] });
+    expect(fetchFn).toHaveBeenCalledWith("/api/custom/standing?lang=ja", { credentials: "same-origin" });
+  });
+
   it("reads Politics' same-start comparison", async () => {
     const fetchFn = vi.fn(async () => jsonResponse({ percentile: null, others: 0 }));
     expect(await getStanding("politics", "en", 4, fetchFn)).toEqual({ mode: "politics", percentile: null, others: 0 });

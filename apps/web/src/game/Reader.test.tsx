@@ -102,6 +102,39 @@ describe("Reader", () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it("says what the target is on one line, and opens to the whole sentence and its source", () => {
+    const summary = "Politics is the set of activities that are associated with making decisions in groups.";
+    render(
+      <Reader
+        article={article}
+        targetTitle="Politics"
+        targetSummary={summary}
+        steps={0}
+        elapsedMs={0}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const about = screen.getByTestId("reader-target-about");
+    const toggle = screen.getByRole("button", { name: /^About the target:\s*Politics is the set of activities/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(about.querySelector(".line-clamp-1")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Politics" })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(about.querySelector(".line-clamp-1")).toBeNull();
+    expect(about).toHaveTextContent("From Wikipedia: Politics");
+    expect(screen.getByRole("link", { name: "Politics" })).toHaveAttribute(
+      "href",
+      "https://en.wikipedia.org/wiki/Politics",
+    );
+  });
+
+  it("shows no summary bar when the target's summary isn't known", () => {
+    renderReader();
+    expect(screen.queryByTestId("reader-target-about")).toBeNull();
+  });
+
   it("shows steps, target and time, each under its own label", () => {
     renderReader();
     expect(screen.getByTestId("reader-steps")).toHaveTextContent("Steps2");

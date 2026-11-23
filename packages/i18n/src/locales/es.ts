@@ -38,6 +38,8 @@ export const es: Translation = {
   play: {
     loading: "Preparando tu carrera…",
     target: "Destino",
+    targetAbout: "Sobre el destino",
+    targetSource: "De Wikipedia:",
     steps: "Pasos",
     time: "Tiempo",
     finished: "¡Llegaste al destino!",

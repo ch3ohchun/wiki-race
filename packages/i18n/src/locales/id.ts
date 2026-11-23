@@ -35,6 +35,8 @@ export const id: Translation = {
   play: {
     loading: "Memulai balapanmu…",
     target: "Tujuan",
+    targetAbout: "Tentang tujuan",
+    targetSource: "Dari Wikipedia:",
     steps: "Langkah",
     time: "Waktu",
     finished: "Kamu mencapai tujuan!",

@@ -35,6 +35,8 @@ export const de: Translation = {
   play: {
     loading: "Dein Rennen wird gestartet…",
     target: "Ziel",
+    targetAbout: "Über das Ziel",
+    targetSource: "Aus Wikipedia:",
     steps: "Schritte",
     time: "Zeit",
     finished: "Du hast das Ziel erreicht!",

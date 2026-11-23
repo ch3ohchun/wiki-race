@@ -1,4 +1,4 @@
-import { type FetchLike, WikipediaClient, normalizeTitle } from "@wikirace/wikipedia";
+import { type FetchLike, WikipediaClient, leadSummary, normalizeTitle } from "@wikirace/wikipedia";
 import {
   type ArticleResponseBody,
   articleCacheKey,
@@ -25,9 +25,9 @@ import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
 import { allowRequest, rateLimited, routeLimit } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
+import { handleOwnerStats } from "./owner-stats";
 import { handleSetName } from "./profile";
-import { handleDailyStanding, handlePoliticsPercentile, lastRun } from "./standings";
-import { dailyPercentile } from "./stats";
+import { handleDailyPercentile, handleDailyStanding, handlePoliticsPercentile } from "./standings";
 import {
   SESSION_COOKIE,
   buildSessionCookie,
@@ -69,6 +69,19 @@ async function articleOrNull(
   try {
     const res = await handleArticle(env, language, pageId, (u, init) => fetch(u, init));
     return res.ok ? ((await res.json()) as ArticleResponseBody) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the target is about — its article's opening sentence — shown to the
+ * player under the target while they race. Null if the article isn't loaded.
+ */
+function summaryOf(article: ArticleResponseBody | null): string | null {
+  if (article === null) return null;
+  try {
+    return leadSummary(article.html);
   } catch {
     return null;
   }
@@ -153,6 +166,7 @@ const ARTICLE = /^\/api\/article\/([a-z-]{2,20})\/(\d+)$/i;
 const PREFETCH = /^\/api\/prefetch\/([a-z-]{2,20})\/(.+)$/i;
 const SOLO_NAVIGATE = /^\/api\/solo\/([0-9a-f-]{36})\/navigate$/i;
 const CHALLENGE_PAGE = /^\/c\/(\d{4}-\d{2}-\d{2})$/;
+const STATS_PAGE = /^\/stats\/([A-Za-z0-9_-]{1,128})$/;
 
 /**
  * GET /api/session — "ensure a session". No cookie → create a new guest
@@ -296,8 +310,9 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
 
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-  // Load the start article while the room starts (both are needed for the reply).
+  // Load the start article (and the target, for its summary) while the room starts.
   const startArticleP = articleOrNull(env, language, startPageId);
+  const targetArticleP = articleOrNull(env, language, targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -316,11 +331,19 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const [data, startArticle] = await Promise.all([
+  const [data, startArticle, targetArticle] = await Promise.all([
     res.json() as Promise<Record<string, unknown>>,
     startArticleP,
+    targetArticleP,
   ]);
-  return Response.json({ roomId, mode: "politics", targetTitle, ...data, startArticle });
+  return Response.json({
+    roomId,
+    mode: "politics",
+    targetTitle,
+    ...data,
+    startArticle,
+    targetSummary: summaryOf(targetArticle),
+  });
 }
 
 /** POST /api/daily/start — start a live solo-style match on today's challenge. */
@@ -363,6 +386,7 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
     ...data,
     startArticle,
     ...(targetArticle !== null ? { targetTitle: targetArticle.title } : {}),
+    targetSummary: summaryOf(targetArticle),
   });
 }
 
@@ -417,6 +441,7 @@ async function handleCustomDailyStart(request: Request, env: Env): Promise<Respo
     ...data,
     startArticle,
     ...(targetArticle !== null ? { targetTitle: targetArticle.title } : {}),
+    targetSummary: summaryOf(targetArticle),
   });
 }
 
@@ -460,7 +485,9 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
 
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
+  // Both ends come from the Solo pool, which the cron keeps in the article cache.
   const startArticleP = articleOrNull(env, language, pair.startPageId);
+  const targetArticleP = articleOrNull(env, language, pair.targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -478,11 +505,20 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const [data, startArticle] = await Promise.all([
+  const [data, startArticle, targetArticle] = await Promise.all([
     res.json() as Promise<Record<string, unknown>>,
     startArticleP,
+    targetArticleP,
   ]);
-  return Response.json({ roomId, mode: "solo", startTitle, targetTitle, ...data, startArticle });
+  return Response.json({
+    roomId,
+    mode: "solo",
+    startTitle,
+    targetTitle,
+    ...data,
+    startArticle,
+    targetSummary: summaryOf(targetArticle),
+  });
 }
 
 /**
@@ -740,17 +776,7 @@ const handler = {
     }
 
     if (request.method === "GET" && url.pathname === "/api/daily/percentile") {
-      const lang = url.searchParams.get("lang") ?? "en";
-      const steps = Number(url.searchParams.get("steps"));
-      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
-      const date = new Date().toISOString().slice(0, 10);
-      const challenge = await ensureDailyChallenge(env, date, lang);
-      if (challenge === null) return Response.json({ percentile: null });
-      // Compared as the run the server recorded (time breaks ties; you're not in your own pool).
-      const run = await lastRun(env, request, "daily", lang);
-      return Response.json({
-        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps, run?.steps === steps ? run : null),
-      });
+      return handleDailyPercentile(request, env, "daily");
     }
 
     if (request.method === "GET" && url.pathname === "/api/daily/path") {
@@ -763,16 +789,13 @@ const handler = {
       return handleDailyLeaderboard(request, env, "custom");
     }
 
+    // The same board, rank and percentile as the Daily, for today's Custom Daily.
+    if (request.method === "GET" && url.pathname === "/api/custom/standing") {
+      return handleDailyStanding(request, env, "custom");
+    }
+
     if (request.method === "GET" && url.pathname === "/api/custom/percentile") {
-      const lang = url.searchParams.get("lang") ?? "en";
-      const steps = Number(url.searchParams.get("steps"));
-      if (!Number.isInteger(steps) || steps < 0) return Response.json({ percentile: null });
-      const date = new Date().toISOString().slice(0, 10);
-      const challenge = await ensureCustomDaily(env, date, lang);
-      if (challenge === null) return Response.json({ percentile: null });
-      return Response.json({
-        percentile: await dailyPercentile(env, challenge.challengeId, lang, steps),
-      });
+      return handleDailyPercentile(request, env, "custom");
     }
 
     if (request.method === "GET" && url.pathname === "/api/custom/path") {
@@ -820,6 +843,12 @@ const handler = {
     const soloNav = SOLO_NAVIGATE.exec(url.pathname);
     if (request.method === "POST" && soloNav) {
       return handleSoloNavigate(request, env, soloNav[1]!);
+    }
+
+    // The owner's private player counts (a secret link; anything else is a 404).
+    const statsPage = STATS_PAGE.exec(url.pathname);
+    if (request.method === "GET" && statsPage) {
+      return handleOwnerStats(env, statsPage[1]!);
     }
 
     const challengePage = CHALLENGE_PAGE.exec(url.pathname);

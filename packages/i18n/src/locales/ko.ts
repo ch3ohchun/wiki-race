@@ -35,6 +35,8 @@ export const ko: Translation = {
   play: {
     loading: "레이스를 시작하는 중…",
     target: "목표",
+    targetAbout: "목표 문서 설명",
+    targetSource: "위키백과에서:",
     steps: "걸음 수",
     time: "시간",
     finished: "목표에 도착했어요!",

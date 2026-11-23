@@ -54,6 +54,8 @@ export function routeLimit(method: string, pathname: string): RouteLimit | null 
   if (pathname === "/api/session") return null;
   // Setting your name writes to the database, like creating things.
   if (method === "POST" && pathname === "/api/session/name") return { tier: "normal", group: "name" };
+  // The owner's stats page: a few views a minute is plenty, and guessing keys stays slow.
+  if (pathname.startsWith("/stats/")) return { tier: "strict", group: "stats" };
   if (pathname.startsWith("/api/") || pathname.startsWith("/c/")) return { tier: "heavy", group: "meta" };
   return null;
 }

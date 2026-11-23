@@ -148,7 +148,7 @@ simple = { limit = 300, period = 60 }
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*"]
+run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*", "/stats/*"]
 
 # --- Production (live on *.workers.dev) ---
 # Public URL: https://wikirace.ch3ohchun.workers.dev (worker name = subdomain host).
@@ -217,4 +217,4 @@ simple = { limit = 300, period = 60 }
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*"]
+run_worker_first = ["/api/*", "/health", "/c/*", "/og/*", "/rooms/*", "/stats/*"]

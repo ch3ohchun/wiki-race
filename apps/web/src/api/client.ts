@@ -11,6 +11,8 @@ export interface StartResult {
   wikiLanguage: string;
   startTitle?: string;
   targetTitle?: string;
+  /** What the target is about: its article's opening sentence (null if unknown). */
+  targetSummary?: string | null;
   /** The start article, bundled by the server so the game can render at once. */
   startArticle?: Article | null;
   /** The game's time limit; the server ends the game after it. */
@@ -264,7 +266,7 @@ export async function navigate(
   return (await res.json()) as NavResult;
 }
 
-/** One row of the Daily's top 10 (names only: no ids leave the server). */
+/** One row of a daily top 10 (names only: no ids leave the server). */
 export interface BoardRow {
   rank: number;
   name: string;
@@ -274,31 +276,35 @@ export interface BoardRow {
   you: boolean;
 }
 
+/** Today's board of a once-a-day race: the Daily or the Custom Daily. */
+export interface BoardStanding {
+  mode: "daily" | "custom";
+  /** Ranked players today. */
+  total: number;
+  /** Your ranked result: your first finish today (`thisRun` if it's the one just played). */
+  you: { rank: number; steps: number; elapsedMs: number; thisRun: boolean } | null;
+  top: BoardRow[];
+}
+
+/** Politics: how the run did against the players who set out from the same start. */
+export interface StartStanding {
+  mode: "politics";
+  percentile: number | null;
+  /** Other players from this start; null if this game isn't ranked. */
+  others: number | null;
+}
+
 /**
  * Where a finished game stands against the others, for the result screen. The
  * server places the game it recorded for this browser, so it is always compared
- * with the same race: the Daily with today's players, Politics with players
- * who set out from the same start page.
+ * with the same race: a daily with today's players of that daily, Politics with
+ * players who set out from the same start page.
  */
-export type Standing =
-  | {
-      mode: "daily";
-      /** Ranked players today. */
-      total: number;
-      /** Your ranked result: your first finish today (`thisRun` if it's the one just played). */
-      you: { rank: number; steps: number; elapsedMs: number; thisRun: boolean } | null;
-      top: BoardRow[];
-    }
-  | {
-      mode: "politics";
-      percentile: number | null;
-      /** Other players from this start; null if this game isn't ranked. */
-      others: number | null;
-    };
+export type Standing = BoardStanding | StartStanding;
 
 /** Where the game just finished stands, or null if that can't be told right now. */
 export async function getStanding(
-  mode: "daily" | "politics",
+  mode: "daily" | "custom" | "politics",
   language: string,
   steps: number,
   fetchFn: typeof fetch = fetch,
@@ -306,17 +312,17 @@ export async function getStanding(
   try {
     const lang = encodeURIComponent(language);
     const url =
-      mode === "daily"
-        ? `${API_BASE}/api/daily/standing?lang=${lang}`
-        : `${API_BASE}/api/politics/percentile?lang=${lang}&steps=${steps}`;
+      mode === "politics"
+        ? `${API_BASE}/api/politics/percentile?lang=${lang}&steps=${steps}`
+        : `${API_BASE}/api/${mode}/standing?lang=${lang}`;
     const res = await fetchFn(url, { credentials: "same-origin" });
     if (!res.ok) return null;
     const data = (await res.json()) as Record<string, unknown>;
-    if (mode === "daily") {
+    if (mode !== "politics") {
       return {
         mode,
         total: Number(data.total ?? 0),
-        you: (data.you as Extract<Standing, { mode: "daily" }>["you"]) ?? null,
+        you: (data.you as BoardStanding["you"]) ?? null,
         top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
       };
     }

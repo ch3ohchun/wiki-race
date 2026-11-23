@@ -34,6 +34,8 @@ export const zhCN: Translation = {
   play: {
     loading: "正在开始你的比赛…",
     target: "目标",
+    targetAbout: "目标词条说明",
+    targetSource: "摘自维基百科：",
     steps: "步数",
     time: "时间",
     finished: "你抵达终点了！",

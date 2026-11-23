@@ -39,6 +39,9 @@ export const en = {
   play: {
     loading: "Starting your race…",
     target: "Target",
+    // What the target is (its article's opening sentence), under the in-game header.
+    targetAbout: "About the target",
+    targetSource: "From Wikipedia:",
     steps: "Steps",
     time: "Time",
     finished: "You reached the target!",

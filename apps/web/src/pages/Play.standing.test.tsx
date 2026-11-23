@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Article } from "../game/types";
@@ -40,7 +40,7 @@ function makeDeps(overrides: Partial<PlayDeps> = {}): PlayDeps {
   };
 }
 
-async function finish(mode: "daily" | "politics" | "solo", deps: PlayDeps) {
+async function finish(mode: "daily" | "politics" | "solo" | "custom", deps: PlayDeps) {
   render(
     <MemoryRouter>
       <Play mode={mode} deps={deps} />
@@ -83,6 +83,75 @@ describe("Play: rankings and the player's name", () => {
     expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 2);
     expect(await screen.findByTestId("result-rank")).toHaveTextContent("Today's rank: #4 of 21");
     expect(screen.getByTestId("daily-board")).toHaveTextContent("Ana");
+  });
+
+  it("shows the Custom Daily's own rank and board, and prints the top 10 on its card", async () => {
+    const deps = makeDeps({
+      getStanding: vi.fn(async () => ({
+        mode: "custom" as const,
+        total: 8,
+        you: { rank: 2, steps: 2, elapsedMs: 41_000, thisRun: true },
+        top: [
+          { rank: 1, name: "Ana", steps: 1, elapsedMs: 9_000, you: false },
+          { rank: 2, name: "Mei", steps: 2, elapsedMs: 41_000, you: true },
+        ],
+      })),
+    });
+    await finish("custom", deps);
+    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 2);
+    expect(await screen.findByTestId("result-rank")).toHaveTextContent("Today's rank: #2 of 8");
+    expect(screen.getByTestId("daily-board")).toHaveTextContent("Ana");
+    const img = screen.getByAltText("share card");
+    expect(img).toHaveAttribute("data-format", "portrait");
+    const svg = decodeURIComponent(img.getAttribute("src") ?? "");
+    expect(svg).toContain("Today&apos;s top 10");
+    expect(svg).toContain("8 players");
+  });
+
+  it("keeps the daily card tall while the board loads, and square when there's none", async () => {
+    let answer: (s: null) => void = () => {};
+    const deps = makeDeps({ getStanding: vi.fn(() => new Promise<null>((resolve) => (answer = resolve))) });
+    await finish("daily", deps);
+    expect(screen.getByAltText("share card")).toHaveAttribute("data-format", "portrait");
+    await act(async () => answer(null));
+    expect(screen.getByAltText("share card")).toHaveAttribute("data-format", "square");
+  });
+
+  it("puts your rank beside the card's board when you placed below it", async () => {
+    const deps = makeDeps({
+      getStanding: vi.fn(async () => ({
+        mode: "daily" as const,
+        total: 40,
+        you: { rank: 23, steps: 2, elapsedMs: 41_000, thisRun: true },
+        top: [{ rank: 1, name: "Ana", steps: 1, elapsedMs: 9_000, you: false }],
+      })),
+    });
+    await finish("daily", deps);
+    await screen.findByTestId("result-rank");
+    const svg = decodeURIComponent(screen.getByAltText("share card").getAttribute("src") ?? "");
+    expect(svg).toContain("Today&apos;s rank: #23 of 40");
+  });
+
+  it("hands the target's summary to the game screen", async () => {
+    const deps = makeDeps({
+      startMatch: vi.fn(async () => ({
+        roomId: "r",
+        matchId: "m",
+        startPageId: 1,
+        targetPageId: 9,
+        wikiLanguage: "en",
+        startTitle: "Start",
+        targetTitle: "Politics",
+        targetSummary: "Politics is the set of activities of governing.",
+      })),
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="daily" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    expect(screen.getByTestId("reader-target-about")).toHaveTextContent("Politics is the set of activities of governing.");
   });
 
   it("tells the first player from a Politics start so", async () => {

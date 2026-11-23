@@ -38,6 +38,8 @@ export const ru: Translation = {
   play: {
     loading: "Запускаем вашу гонку…",
     target: "Цель",
+    targetAbout: "О цели",
+    targetSource: "Из Википедии:",
     steps: "Шаги",
     time: "Время",
     finished: "Вы добрались до цели!",

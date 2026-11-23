@@ -1,16 +1,19 @@
-import { getDailyLeaderboard } from "./daily";
+import { type DailyChallenge, getDailyLeaderboard } from "./daily";
 import type { Env } from "./env";
-import { ensureDailyChallenge } from "./live";
+import { ensureCustomDaily, ensureDailyChallenge } from "./live";
 import { resolveSession } from "./session";
-import { type CompareAs, politicsPercentile } from "./stats";
+import { type CompareAs, dailyPercentile, politicsPercentile } from "./stats";
 
 /*
  * Where a finished game stands against the others — what the result screen
  * shows. Every comparison is between runs of the same race (same start, target
- * and language): the Daily is one race per day; in Politics each start page is
- * its own race. The run being placed is read from the database, as the server
- * recorded it, not taken from the client.
+ * and language): the Daily and the Custom Daily are one race each per day; in
+ * Politics each start page is its own race. The run being placed is read from
+ * the database, as the server recorded it, not taken from the client.
  */
+
+/** The two once-a-day races with a board: the Daily and the Custom Daily ("每日客製"). */
+export type DailyKind = "daily" | "custom";
 
 /** The player's latest finished game in a mode: the one the result screen is about. */
 export interface LastRun extends CompareAs {
@@ -51,6 +54,13 @@ export async function lastRun(
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/** Today's race of a kind in a language (published on first use), or null. */
+function todaysChallenge(env: Env, kind: DailyKind, language: string): Promise<DailyChallenge | null> {
+  return kind === "custom"
+    ? ensureCustomDaily(env, today(), language)
+    : ensureDailyChallenge(env, today(), language);
 }
 
 function query(request: Request): { language: string; steps: number | null } {
@@ -149,13 +159,37 @@ export async function dailyStanding(
   };
 }
 
-/** GET /api/daily/standing?lang — today's ranking for the result screen (no user ids). */
-export async function handleDailyStanding(request: Request, env: Env): Promise<Response> {
+/** GET /api/{daily,custom}/standing?lang — today's ranking for the result screen (no user ids). */
+export async function handleDailyStanding(
+  request: Request,
+  env: Env,
+  kind: DailyKind = "daily",
+): Promise<Response> {
   const { language } = query(request);
-  const challenge = await ensureDailyChallenge(env, today(), language);
+  const challenge = await todaysChallenge(env, kind, language);
   if (challenge === null) return Response.json({ total: 0, you: null, top: [] } satisfies DailyStanding);
-  const run = await lastRun(env, request, "daily", language);
+  const run = await lastRun(env, request, kind, language);
   return Response.json(
     await dailyStanding(env, challenge.challengeId, language, run?.userId ?? null, run?.matchId ?? null),
   );
+}
+
+/**
+ * GET /api/{daily,custom}/percentile?lang&steps — % of today's other players
+ * this run beats. Compared as the run the server recorded (time breaks ties;
+ * you're not in your own pool) when it is the one the client means.
+ */
+export async function handleDailyPercentile(
+  request: Request,
+  env: Env,
+  kind: DailyKind = "daily",
+): Promise<Response> {
+  const { language, steps } = query(request);
+  if (steps === null) return Response.json({ percentile: null });
+  const challenge = await todaysChallenge(env, kind, language);
+  if (challenge === null) return Response.json({ percentile: null });
+  const run = await lastRun(env, request, kind, language);
+  return Response.json({
+    percentile: await dailyPercentile(env, challenge.challengeId, language, steps, run?.steps === steps ? run : null),
+  });
 }

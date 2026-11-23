@@ -34,6 +34,8 @@ export const zhTW: Translation = {
   play: {
     loading: "正在開始你的競賽…",
     target: "目標",
+    targetAbout: "目標詞條說明",
+    targetSource: "摘自維基百科：",
     steps: "步數",
     time: "時間",
     finished: "你抵達終點了！",

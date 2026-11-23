@@ -28,14 +28,19 @@ function rows(n: number, youAt?: number): BoardRow[] {
   }));
 }
 
-function show(props: { percentile?: number | null; standing?: Standing | null; sameStartOnly?: boolean }) {
+function show(props: {
+  percentile?: number | null;
+  standing?: Standing | null;
+  sameStartOnly?: boolean;
+  card?: Partial<ShareCardData>;
+}) {
   render(
     <ResultScreen
       heading="You reached the target!"
       steps={4}
       elapsedMs={80_000}
       path={[]}
-      shareData={card(props.percentile ?? null)}
+      shareData={{ ...card(props.percentile ?? null), ...props.card }}
       reached
       sameStartOnly={props.sameStartOnly ?? false}
       standing={props.standing ?? null}
@@ -69,6 +74,32 @@ describe("ResultScreen: where the run stands", () => {
     expect(screen.getByTestId("result-rank")).toHaveTextContent("Your first finish today is the one that's ranked");
     const items = within(screen.getByTestId("daily-board")).getAllByRole("listitem");
     expect(items[items.length - 1]).toHaveTextContent("57You6 steps · 03:20");
+  });
+
+  it("Custom Daily: the same rank and board, for its own race", () => {
+    show({
+      standing: { mode: "custom", total: 12, you: { rank: 2, steps: 3, elapsedMs: 31_000, thisRun: true }, top: rows(5, 2) },
+    });
+    expect(screen.getByTestId("result-rank")).toHaveTextContent("Today's rank: #2 of 12");
+    expect(within(screen.getByTestId("daily-board")).getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("makes the share card a taller one when it carries today's top 10", () => {
+    show({
+      card: { board: { title: "Today's top 10", note: "12 players", rows: rows(3, 2) } },
+    });
+    const img = screen.getByAltText("share card");
+    expect(img).toHaveAttribute("data-format", "portrait");
+    expect(img).toHaveAttribute("width", "1080");
+    expect(img).toHaveAttribute("height", "1350");
+    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("Player 3");
+  });
+
+  it("keeps the square card without a board", () => {
+    show({});
+    const img = screen.getByAltText("share card");
+    expect(img).toHaveAttribute("data-format", "square");
+    expect(img).toHaveAttribute("height", "1080");
   });
 
   it("Politics: compared only with players from the same start", () => {

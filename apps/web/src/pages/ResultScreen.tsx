@@ -1,7 +1,7 @@
-import { type ShareCardData, formatElapsed, renderShareCardSvg } from "@wikirace/ui";
+import { CARD_DIMENSIONS, type CardFormat, type ShareCardData, formatElapsed, renderShareCardSvg } from "@wikirace/ui";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { BoardRow, Standing } from "../api/client";
+import type { BoardRow, BoardStanding, Standing } from "../api/client";
 import { CLEAR_SEA, HarborBand, MISTY_SEA, ResultSky, seaButton } from "../components/SeaScene";
 import { downloadResultCard, shareResultCard, svgToDataUrl } from "../share/card-image";
 
@@ -23,11 +23,17 @@ export interface ResultScreenProps {
   sameStartOnly?: boolean;
   /** Where this finish stands among the same race's runs (null while loading or unknown). */
   standing?: Standing | null;
+  /**
+   * The card's shape. Default: the taller portrait when it carries a board (it
+   * fits under the route), else square. The dailies ask for portrait up front,
+   * so the card doesn't change shape when their board arrives.
+   */
+  cardFormat?: CardFormat;
   /** Action buttons (play again / home), styled with `seaButton` since they sit on the sea. */
   children?: ReactNode;
 }
 
-/** One line of the Daily's board; your own row is highlighted (and badged, unless named "You"). */
+/** One line of a daily's board; your own row is highlighted (and badged, unless named "You"). */
 function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
   const { t } = useTranslation();
   return (
@@ -51,7 +57,7 @@ function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
 }
 
 /** Today's top 10, and your own place under it when you're further down. */
-function DailyBoard({ standing }: { standing: Extract<Standing, { mode: "daily" }> }) {
+function DailyBoard({ standing }: { standing: BoardStanding }) {
   const { t } = useTranslation();
   const you = standing.you;
   const youOnBoard = standing.top.some((row) => row.you);
@@ -100,13 +106,15 @@ export function ResultScreen({
   isNewBest = false,
   sameStartOnly = false,
   standing = null,
+  cardFormat,
   children,
 }: ResultScreenProps) {
   const { t } = useTranslation();
-  const previewUrl = useMemo(() => svgToDataUrl(renderShareCardSvg(shareData, "square")), [shareData]);
+  const format: CardFormat = cardFormat ?? ((shareData.board?.rows.length ?? 0) > 0 ? "portrait" : "square");
+  const previewUrl = useMemo(() => svgToDataUrl(renderShareCardSvg(shareData, format)), [shareData, format]);
   const sea = reached ? CLEAR_SEA : MISTY_SEA;
   const pct = shareData.percentile ?? (standing?.mode === "politics" ? standing.percentile : null);
-  const daily = standing?.mode === "daily" ? standing : null;
+  const daily = standing !== null && standing.mode !== "politics" ? standing : null;
 
   return (
     <main
@@ -146,13 +154,16 @@ export function ResultScreen({
         <div className="mx-auto max-w-2xl px-4 pt-3 pb-10 text-center">
           {/* Full width on phones, at most 32rem on larger screens, and never taller
               than 70% of a short (e.g. landscape) screen. width/height reserve the
-              square before the image decodes. */}
+              card's shape before the image decodes. */}
           <img
             src={previewUrl}
             alt="share card"
-            width={1080}
-            height={1080}
-            className="mx-auto w-full max-w-[min(32rem,70vh)] rounded-lg border border-[#C9B27C] shadow-[0_12px_28px_rgba(15,38,46,0.45)]"
+            data-format={format}
+            width={CARD_DIMENSIONS[format].width}
+            height={CARD_DIMENSIONS[format].height}
+            className={`mx-auto w-full rounded-lg border border-[#C9B27C] shadow-[0_12px_28px_rgba(15,38,46,0.45)] ${
+              format === "portrait" ? "max-w-[min(32rem,56vh)]" : "max-w-[min(32rem,70vh)]"
+            }`}
           />
 
           {isNewBest ? (
@@ -183,7 +194,7 @@ export function ResultScreen({
             <button
               type="button"
               onClick={() =>
-                void shareResultCard(shareData, "square", {
+                void shareResultCard(shareData, format, {
                   title: "WikiRace",
                   text: `${steps} steps`,
                 })
@@ -194,7 +205,7 @@ export function ResultScreen({
             </button>
             <button
               type="button"
-              onClick={() => void downloadResultCard(shareData, "square")}
+              onClick={() => void downloadResultCard(shareData, format)}
               className={seaButton.secondary}
             >
               {t("play.download")}

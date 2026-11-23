@@ -243,6 +243,71 @@ describe("renderShareCardSvg", () => {
     expect(text).not.toContain("population density");
   });
 
+  describe("the leaderboard band", () => {
+    const top10 = Array.from({ length: 10 }, (_, i) => ({
+      rank: i + 1,
+      name: `Racer ${i + 1}`,
+      steps: 3 + Math.floor(i / 3),
+      elapsedMs: 40_000 + i * 5_000,
+      you: i === 2,
+    }));
+    const withBoard: ShareCardData = {
+      ...base,
+      path: ["Philosophy", "Ethics", "Politics"],
+      hideMiddleStops: true,
+      title: "Strategist",
+      board: { title: "Top 10 today", note: "25 players", rows: top10 },
+    };
+
+    it("prints the top 10 in two columns on a portrait card, the sharer's line highlighted", () => {
+      const svg = renderShareCardSvg(withBoard, "portrait");
+      const text = textOf(svg);
+      for (const expected of ["Top 10 today", "25 players", "Racer 1", "Racer 10", "3 steps · 00:40", "6 steps · 01:25"]) {
+        expect(text).toContain(expected);
+      }
+      // One highlighted line: the sharer's (rank 3).
+      expect(svg.match(/<rect [^>]*rx="8" fill="#F0C030"/g)).toHaveLength(1);
+      // Two columns: rank 6 starts the right one, level with rank 1.
+      const rankY = (rank: number) =>
+        new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*text-anchor="end"[^>]*>${rank}</text>`).exec(svg);
+      expect(rankY(6)?.[2]).toBe(rankY(1)?.[2]);
+      expect(Number(rankY(6)?.[1])).toBeGreaterThan(Number(rankY(1)?.[1]) + 300);
+      // The route and the stats keep their place above it.
+      expect(text).toContain("Philosophy");
+      expect(text).toContain("Hidden stops: 1");
+      expect(text).toContain("01:23");
+    });
+
+    it("is left out of the square card, which has no room for it", () => {
+      const text = textOf(renderShareCardSvg(withBoard, "square"));
+      expect(text).not.toContain("Racer 1");
+      expect(text).toContain("Politics");
+    });
+
+    it("uses one wide column for a short board, and states your place in bold when you're below it", () => {
+      const svg = renderShareCardSvg(
+        {
+          ...withBoard,
+          board: {
+            title: "Top 10 today",
+            note: "Today's rank: #37 of 120",
+            noteStrong: true,
+            rows: top10.slice(0, 3).map((row) => ({ ...row, you: false })),
+          },
+        },
+        "portrait",
+      );
+      expect(svg).toMatch(/font-weight="700"[^>]*>Today&apos;s rank: #37 of 120</);
+      expect(svg).not.toMatch(/rx="8" fill="#F0C030"/);
+      const xs = [1, 2, 3].map((rank) => new RegExp(`<text x="([\\d.]+)"[^>]*>${rank}</text>`).exec(svg)?.[1]);
+      expect(new Set(xs).size).toBe(1);
+    });
+
+    it("has room under the stories' tall route too", () => {
+      expect(textOf(renderShareCardSvg(withBoard, "story"))).toContain("Racer 10");
+    });
+  });
+
   it("stepTitleTier maps step counts to 10 ascending tiers", () => {
     expect(stepTitleTier(1)).toBe(0);
     expect(stepTitleTier(3)).toBe(1);

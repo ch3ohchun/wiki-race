@@ -38,6 +38,8 @@ export const vi: Translation = {
   play: {
     loading: "Đang bắt đầu cuộc đua…",
     target: "Đích",
+    targetAbout: "Về đích đến",
+    targetSource: "Theo Wikipedia:",
     steps: "Số bước",
     time: "Thời gian",
     finished: "Bạn đã đến đích!",

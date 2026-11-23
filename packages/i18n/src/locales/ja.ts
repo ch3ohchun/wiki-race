@@ -35,6 +35,8 @@ export const ja: Translation = {
   play: {
     loading: "レースを準備しています…",
     target: "ゴール",
+    targetAbout: "ゴールの記事について",
+    targetSource: "ウィキペディアより：",
     steps: "ステップ",
     time: "タイム",
     finished: "ゴールに到着しました！",

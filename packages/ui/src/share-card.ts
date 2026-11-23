@@ -57,6 +57,32 @@ export const DEFAULT_CARD_LABELS: ShareCardLabels = {
   notReached: "Not reached",
 };
 
+/** One line of a leaderboard printed on the card. */
+export interface ShareCardBoardRow {
+  rank: number;
+  name: string;
+  steps: number;
+  elapsedMs: number;
+  /** The player sharing the card: their line is highlighted. */
+  you?: boolean;
+}
+
+/**
+ * A leaderboard printed along the bottom of the card (the Daily's top 10), in
+ * two columns of five. It needs a tall card: on one with no room for it under
+ * the route and the stats (the square), it is left out.
+ */
+export interface ShareCardBoard {
+  /** The heading, e.g. "Today's top 10". */
+  title: string;
+  /** Right of the heading: how many played, or the sharer's own place when they're below the rows. */
+  note?: string;
+  /** Set the note in bold ink (it's the sharer's own place). */
+  noteStrong?: boolean;
+  /** Best first; at most 10 are printed. */
+  rows: ShareCardBoardRow[];
+}
+
 export interface ShareCardData {
   brand: string;
   /** Shown top-right: the mode or challenge name. */
@@ -82,6 +108,8 @@ export interface ShareCardData {
    * card must not give the day's answer away.
    */
   hideMiddleStops?: boolean;
+  /** A leaderboard to print under the route (portrait and story cards only). */
+  board?: ShareCardBoard;
   labels?: Partial<ShareCardLabels>;
   /** UI locale (e.g. "zh-CN"), used to prefer Simplified or Traditional CJK fonts. */
   locale?: string;
@@ -472,6 +500,94 @@ const END_H = 80; // start / end stop
 const STOP_H = 54; // a middle stop or the fold
 const MIN_GAP = 6;
 const MAX_GAP = 20;
+// The leaderboard band: a heading, then up to two columns of five lines.
+const BOARD_MAX_ROWS = 10;
+const BOARD_PER_COLUMN = 5;
+const BOARD_HEAD_H = 50;
+const BOARD_ROW_H = 40;
+const BOARD_COL_GAP = 48;
+/** Between the route/stats and the board (a rule runs through its middle). */
+const BOARD_GAP = 40;
+/** The route and the stats need at least this much height; less, and the board is left out. */
+const MIN_ROUTE_REGION = 440;
+
+function boardHeight(board: ShareCardBoard | undefined): number {
+  const rows = Math.min(board?.rows.length ?? 0, BOARD_MAX_ROWS);
+  return rows === 0 ? 0 : BOARD_HEAD_H + Math.min(rows, BOARD_PER_COLUMN) * BOARD_ROW_H;
+}
+
+/** The leaderboard band, drawn from `top` down between `x0` and `x1`. */
+function renderBoard(
+  board: ShareCardBoard,
+  box: { top: number; x0: number; x1: number },
+  labels: ShareCardLabels,
+  locale: string | undefined,
+): string[] {
+  const out: string[] = [];
+  const { top, x0, x1 } = box;
+  const rows = board.rows.slice(0, BOARD_MAX_ROWS);
+  const columns = rows.length > BOARD_PER_COLUMN ? 2 : 1;
+  const colW = (x1 - x0 - (columns - 1) * BOARD_COL_GAP) / columns;
+
+  const headY = baseline(top + BOARD_HEAD_H / 2 - 4, 28);
+  const strong = board.noteStrong === true;
+  const note = board.note !== undefined && board.note !== "" ? board.note : null;
+  const noteW = note === null ? 0 : estimateTextWidth(note, 24, { bold: strong });
+  const title = truncateToWidth(board.title, 28, x1 - x0 - (note === null ? 0 : Math.min(noteW, (x1 - x0) / 2) + 32), {
+    bold: true,
+  });
+  out.push(textEl(escapeXml(title), { x: x0, y: headY, size: 28, fill: C.ink, weight: 700 }));
+  if (note !== null) {
+    const fitted = truncateToWidth(note, 24, x1 - x0 - estimateTextWidth(title, 28, { bold: true }) - 32, {
+      bold: strong,
+    });
+    out.push(
+      textEl(escapeXml(fitted), {
+        x: x1,
+        y: headY,
+        size: 24,
+        fill: strong ? C.ink : C.brown,
+        anchor: "end",
+        ...(strong ? { weight: 700 } : {}),
+      }),
+    );
+  }
+
+  rows.forEach((row, i) => {
+    const cx = x0 + Math.floor(i / BOARD_PER_COLUMN) * (colW + BOARD_COL_GAP);
+    const rowTop = top + BOARD_HEAD_H + (i % BOARD_PER_COLUMN) * BOARD_ROW_H;
+    const center = rowTop + BOARD_ROW_H / 2;
+    const you = row.you === true;
+    if (you) {
+      out.push(
+        `<rect x="${r(cx - 12)}" y="${r(rowTop + 3)}" width="${r(colW + 24)}" height="${BOARD_ROW_H - 6}" rx="8" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>`,
+      );
+    }
+    const result = `${row.steps} ${stepsUnitFor(labels, row.steps, locale)} · ${formatElapsed(row.elapsedMs)}`;
+    const resultW = estimateTextWidth(result, 24);
+    const nameX = cx + 52;
+    out.push(
+      textEl(String(row.rank), {
+        x: cx + 36,
+        y: baseline(center, 26),
+        size: 26,
+        fill: you ? C.ink : C.gold,
+        serif: true,
+        weight: 700,
+        anchor: "end",
+      }),
+      textEl(escapeXml(truncateToWidth(row.name, 26, cx + colW - resultW - 18 - nameX, { bold: you })), {
+        x: nameX,
+        y: baseline(center, 26),
+        size: 26,
+        fill: you ? C.ink : C.inkSoft,
+        weight: you ? 700 : 500,
+      }),
+      textEl(escapeXml(result), { x: cx + colW, y: baseline(center, 24), size: 24, fill: you ? C.ink : C.brown, anchor: "end" }),
+    );
+  });
+  return out;
+}
 
 /** Render a result card as an SVG string for the given format. */
 export function renderShareCardSvg(data: ShareCardData, format: CardFormat): string {
@@ -570,9 +686,20 @@ export function renderShareCardSvg(data: ShareCardData, format: CardFormat): str
     out.push(textEl(escapeXml(url), { x: width / 2, y: urlY, size: 24, fill: C.brown, anchor: "middle", spacing: 1 }));
   }
 
-  // Route line + stats share the space between the divider and the footer.
+  // Route line + stats share the space between the divider and the footer;
+  // a leaderboard, when given and the card is tall enough, takes the bottom.
   const regionTop = dividerY + 32;
-  const regionH = urlY - 24 - 28 - regionTop;
+  const fullRegionH = urlY - 24 - 28 - regionTop;
+  const boardH = boardHeight(data.board);
+  const showBoard = boardH > 0 && fullRegionH - boardH - BOARD_GAP >= MIN_ROUTE_REGION;
+  const regionH = showBoard ? fullRegionH - boardH - BOARD_GAP : fullRegionH;
+  if (showBoard) {
+    const ruleY = regionTop + regionH + BOARD_GAP / 2;
+    out.push(
+      `<line x1="${x0}" y1="${r(ruleY) + 0.5}" x2="${x1}" y2="${r(ruleY) + 0.5}" stroke="${C.hairline}" stroke-width="1"/>`,
+      ...renderBoard(data.board!, { top: regionTop + regionH + BOARD_GAP, x0, x1 }, L, data.locale),
+    );
+  }
 
   const maxMiddle = Math.floor((regionH - 2 * END_H - MIN_GAP) / (STOP_H + MIN_GAP));
   const ends = { start: data.startTitle, target: data.targetTitle };

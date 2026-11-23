@@ -9,6 +9,11 @@ import { type BlockedReason, blockedReason, normalizeWikiHref } from "./wiki-lin
 export interface ReaderProps {
   article: Article;
   targetTitle: string;
+  /**
+   * What the target is about — the opening sentence of its article — shown
+   * under the header, so a broad target ("Technology") says what it covers.
+   */
+  targetSummary?: string | null;
   steps: number;
   elapsedMs: number;
   /**
@@ -96,9 +101,77 @@ function wikiPageUrl(language: string, title: string): string {
   return `https://${language}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
 }
 
+const ICON = "mt-0.5 h-4 w-4 shrink-0";
+
+/** An "i" in a circle: about the target. */
+function AboutIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className={ICON} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round">
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 9.2v4.3M10 6.3v.2" />
+    </svg>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className={`${ICON} transition-transform ${open ? "rotate-180" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 8l4 4 4-4" />
+    </svg>
+  );
+}
+
+/**
+ * What the target is: its article's opening sentence, on one line until
+ * tapped open (then with where it comes from). It sits in the sticky header,
+ * so it stays in reach all game.
+ */
+function TargetAbout({ title, summary, language }: { title: string; summary: string; language: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      data-testid="reader-target-about"
+      className="mb-1 rounded-md border border-[#EFE0B9] bg-[#FDF6E3] px-3 text-sm text-[#5A4632]"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        className="flex w-full items-start gap-2 py-1.5 text-left"
+      >
+        <AboutIcon />
+        <span className={`min-w-0 flex-1 ${open ? "" : "line-clamp-1"}`}>
+          <span className="sr-only">{t("play.targetAbout")}: </span>
+          {summary}
+        </span>
+        <Chevron open={open} />
+      </button>
+      {open && (
+        <p className="pb-1.5 pl-6 text-xs text-[#8A6A4A]">
+          {t("play.targetSource")}{" "}
+          <a href={wikiPageUrl(language, title)} target="_blank" rel="noreferrer noopener" className="underline">
+            {title}
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Reader({
   article,
   targetTitle,
+  targetSummary = null,
   steps,
   elapsedMs,
   onNavigate,
@@ -303,6 +376,9 @@ export function Reader({
             </button>
           )}
         </header>
+        {targetSummary !== null && targetSummary !== "" && (
+          <TargetAbout title={targetTitle} summary={targetSummary} language={article.language} />
+        )}
         {ghost !== null && (
           <div
             data-testid="reader-ghost"

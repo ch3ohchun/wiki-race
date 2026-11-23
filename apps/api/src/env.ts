@@ -26,4 +26,9 @@ export interface Env {
    * code change. Never shipped to the browser (server-only).
    */
   CUSTOM_DAILY_KEY?: string;
+  /**
+   * Secret key of the owner's private player-count page, /stats/<key>. Unset →
+   * a committed default (see owner-stats.ts); set it to change the link.
+   */
+  STATS_KEY?: string;
 }

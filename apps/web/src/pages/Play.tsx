@@ -1,4 +1,4 @@
-import { type ShareCardData, stepTitleTier } from "@wikirace/ui";
+import { type ShareCardBoard, type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -58,6 +58,26 @@ const DEFAULT_LIMIT_MS = 10 * 60_000;
 /** Thrown inside the navigate retry so a Wikipedia hiccup is retried, not shown. */
 class UpstreamBusy extends Error {}
 
+type Translate = ReturnType<typeof useTranslation>["t"];
+
+/**
+ * Today's top 10 for the share card, as the result screen shows it: your line
+ * highlighted, or — when you placed below them — your rank beside the heading.
+ */
+function cardBoard(standing: Standing | null, t: Translate): ShareCardBoard | undefined {
+  if (standing === null || standing.mode === "politics" || standing.top.length === 0) return undefined;
+  const below = standing.you !== null && !standing.top.some((row) => row.you) ? standing.you : null;
+  return {
+    title: t("play.boardTitle"),
+    note:
+      below !== null
+        ? t("play.rank", { rank: below.rank, total: standing.total })
+        : t("play.boardTotal", { total: standing.total }),
+    noteStrong: below !== null,
+    rows: standing.top.map(({ rank, name, steps, elapsedMs, you }) => ({ rank, name, steps, elapsedMs, you })),
+  };
+}
+
 export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: PlayDeps }) {
   const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
@@ -74,6 +94,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [match, setMatch] = useState<StartResult | null>(null);
   const [article, setArticle] = useState<Article | null>(null);
   const [targetTitle, setTargetTitle] = useState("");
+  const [targetSummary, setTargetSummary] = useState<string | null>(null);
   const [steps, setSteps] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [errorCode, setErrorCode] = useState("");
@@ -83,6 +104,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [newBest, setNewBest] = useState(false);
   const [percentile, setPercentile] = useState<number | null>(null);
   const [standing, setStanding] = useState<Standing | null>(null);
+  // Whether the standing has been asked for and answered (it may answer null).
+  const [standingDone, setStandingDone] = useState(false);
   const [ghost, setGhost] = useState<GhostRun | null>(null);
   const [ghostStep, setGhostStep] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -118,6 +141,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         setMatch(started);
         setArticle(first);
         setTargetTitle(target);
+        setTargetSummary(started.targetSummary ?? null);
         setSteps(0);
         path.current = [first.title];
         timeline.current = [];
@@ -190,12 +214,14 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }, [deps]);
 
   // Once finished: where this run stands among runs of the same race — today's
-  // Daily board, or Politics' players from the same start.
+  // board of the Daily or the Custom Daily, or Politics' players from the same start.
   useEffect(() => {
-    if (phase !== "finished" || match === null || (mode !== "daily" && mode !== "politics")) return;
+    if (phase !== "finished" || match === null || mode === "solo") return;
     let live = true;
     void (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps).then((s) => {
-      if (live) setStanding(s);
+      if (!live) return;
+      setStanding(s);
+      setStandingDone(true);
     });
     return () => {
       live = false;
@@ -436,6 +462,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "finished") {
+    const board = cardBoard(standing, t);
     const shareData: ShareCardData = {
       brand: "WikiRace",
       challengeNumber: t(`modes.${mode}.title`),
@@ -451,6 +478,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       // The Daily is a global race on one route, so its card hides the middle stops.
       // The Custom Daily is shared by its owner, who wants the path visible — show it.
       hideMiddleStops: mode === "daily",
+      // Both dailies print today's top 10 on the card (a taller one; see ResultScreen).
+      ...(board !== undefined ? { board } : {}),
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -466,6 +495,11 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         isNewBest={newBest}
         sameStartOnly={mode === "politics"}
         standing={standing}
+        // The dailies' card keeps room for today's top 10 while it loads, so it
+        // doesn't change shape when the board arrives; without one it is square.
+        cardFormat={
+          (mode === "daily" || mode === "custom") && (!standingDone || board !== undefined) ? "portrait" : "square"
+        }
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}
@@ -491,6 +525,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         <Reader
           article={article}
           targetTitle={targetTitle}
+          targetSummary={targetSummary}
           steps={steps}
           elapsedMs={elapsedMs}
           onNavigate={onNavigate}
