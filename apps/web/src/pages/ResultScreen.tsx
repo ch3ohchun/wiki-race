@@ -141,7 +141,8 @@ export function ResultScreen({
         {daily?.you != null && (
           <p data-testid="result-rank" className="mt-1 text-sm font-semibold text-[#7A5200]">
             {t("play.rank", { rank: daily.you.rank, total: daily.total })}
-            {!daily.you.thisRun && (
+            {/* The ranked result is the first finish today: say so unless it's this very run. */}
+            {(!reached || !daily.you.thisRun) && (
               <span className="block text-xs font-normal text-[#6B4A2B]">{t("play.rankFirstRun")}</span>
             )}
           </p>

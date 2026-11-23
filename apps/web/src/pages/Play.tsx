@@ -1,4 +1,4 @@
-import { type ShareCardBoard, type ShareCardData, stepTitleTier } from "@wikirace/ui";
+import { type CardFormat, type ShareCardBoard, type ShareCardData, stepTitleTier } from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -213,10 +213,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       .catch(() => {});
   }, [deps]);
 
-  // Once finished: where this run stands among runs of the same race — today's
-  // board of the Daily or the Custom Daily, or Politics' players from the same start.
+  // Once the game is over: where this run stands among runs of the same race.
+  // The dailies show today's board however the game ended (a give-up or a
+  // time-out too); Politics compares a finish with players from the same start.
   useEffect(() => {
-    if (phase !== "finished" || match === null || mode === "solo") return;
+    const dailyBoard = mode === "daily" || mode === "custom";
+    const over = phase === "finished" || (dailyBoard && (phase === "gaveup" || phase === "timeup"));
+    if (!over || match === null || mode === "solo") return;
     let live = true;
     void (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps).then((s) => {
       if (!live) return;
@@ -394,6 +397,11 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     [match, currentPageId],
   );
 
+  // The dailies' card keeps room for today's top 10 while it loads, so it doesn't
+  // change shape when the board arrives; without one it is square.
+  const cardFormatFor = (board: ShareCardBoard | undefined): CardFormat =>
+    (mode === "daily" || mode === "custom") && (!standingDone || board !== undefined) ? "portrait" : "square";
+
   const onGiveUp = useCallback(() => {
     if (phase !== "playing") return;
     setElapsedMs(Date.now() - startedAt.current);
@@ -424,6 +432,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "gaveup" || phase === "timeup") {
+    const board = cardBoard(standing, t);
     const shareData: ShareCardData = {
       brand: "WikiRace",
       challengeNumber: t(`modes.${mode}.title`),
@@ -439,6 +448,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       // The Daily is a global race on one route, so its card hides the middle stops.
       // The Custom Daily is shared by its owner, who wants the path visible — show it.
       hideMiddleStops: mode === "daily",
+      ...(board !== undefined ? { board } : {}),
       labels: cardLabels(t),
       locale: i18n.language,
     };
@@ -457,6 +467,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         path={finalPath}
         shareData={shareData}
         reached={false}
+        standing={standing}
+        cardFormat={cardFormatFor(board)}
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}
@@ -502,11 +514,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         isNewBest={newBest}
         sameStartOnly={mode === "politics"}
         standing={standing}
-        // The dailies' card keeps room for today's top 10 while it loads, so it
-        // doesn't change shape when the board arrives; without one it is square.
-        cardFormat={
-          (mode === "daily" || mode === "custom") && (!standingDone || board !== undefined) ? "portrait" : "square"
-        }
+        cardFormat={cardFormatFor(board)}
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}

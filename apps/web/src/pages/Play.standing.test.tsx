@@ -154,6 +154,83 @@ describe("Play: rankings and the player's name", () => {
     expect(screen.getByTestId("reader-target-about")).toHaveTextContent("Politics is the set of activities of governing.");
   });
 
+  it("shows today's board after giving up a Daily, ranking the earlier finish", async () => {
+    const deps = makeDeps({
+      getStanding: vi.fn(async () => ({
+        mode: "daily" as const,
+        total: 21,
+        // The server's latest finished run is this player's ranked one from earlier today.
+        you: { rank: 5, steps: 3, elapsedMs: 52_000, thisRun: true },
+        top: [{ rank: 1, name: "Ana", steps: 1, elapsedMs: 9_000, you: false }],
+      })),
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="daily" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(screen.getByTestId("reader-giveup"));
+    fireEvent.click(screen.getByTestId("reader-giveup"));
+    await screen.findByText(/You gave up/);
+    expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 0);
+    expect(await screen.findByTestId("daily-board")).toHaveTextContent("Ana");
+    const rank = screen.getByTestId("result-rank");
+    expect(rank).toHaveTextContent("Today's rank: #5 of 21");
+    expect(rank).toHaveTextContent("Your first finish today is the one that's ranked");
+    const img = screen.getByAltText("share card");
+    expect(img).toHaveAttribute("data-format", "portrait");
+    expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("Ana");
+  });
+
+  it("shows the board when time runs out on the Custom Daily", async () => {
+    const deps = makeDeps({
+      startMatch: vi.fn(async () => ({
+        roomId: "r",
+        matchId: "m",
+        startPageId: 1,
+        targetPageId: 9,
+        wikiLanguage: "en",
+        startTitle: "Start",
+        targetTitle: "Politics",
+        limitMs: 300,
+      })),
+      getStanding: vi.fn(async () => ({
+        mode: "custom" as const,
+        total: 4,
+        you: null,
+        top: [{ rank: 1, name: "Kai", steps: 2, elapsedMs: 30_000, you: false }],
+      })),
+    });
+    render(
+      <MemoryRouter>
+        <Play mode="custom" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: /Time's up/ }, { timeout: 3000 });
+    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 0);
+    expect(await screen.findByTestId("daily-board")).toHaveTextContent("Kai");
+    expect(screen.queryByTestId("result-rank")).toBeNull(); // no finish today, so no rank
+  });
+
+  it("asks for no standing after giving up in Politics or Solo", async () => {
+    for (const mode of ["politics", "solo"] as const) {
+      const deps = makeDeps();
+      const { unmount } = render(
+        <MemoryRouter>
+          <Play mode={mode} deps={deps} />
+        </MemoryRouter>,
+      );
+      await screen.findByRole("heading", { name: "Start" });
+      fireEvent.click(screen.getByTestId("reader-giveup"));
+      fireEvent.click(screen.getByTestId("reader-giveup"));
+      await screen.findByText(/You gave up/);
+      expect(deps.getStanding).not.toHaveBeenCalled();
+      expect(screen.getByAltText("share card")).toHaveAttribute("data-format", "square");
+      unmount();
+    }
+  });
+
   it("tells the first player from a Politics start so", async () => {
     const deps = makeDeps({ getStanding: vi.fn(async () => ({ mode: "politics" as const, percentile: null, others: 0 })) });
     await finish("politics", deps);
