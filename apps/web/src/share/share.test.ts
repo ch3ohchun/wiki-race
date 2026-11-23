@@ -29,6 +29,12 @@ describe("shareChallenge", () => {
     expect(result).toBe("copied");
     expect(writeText).toHaveBeenCalled();
   });
+
+  it("says nothing was copied when there's no clipboard, or it refuses", async () => {
+    expect(await shareChallenge(content, {})).toBe("unavailable");
+    const writeText = vi.fn().mockRejectedValue(new Error("NotAllowedError"));
+    expect(await shareChallenge(content, { clipboard: { writeText } })).toBe("unavailable");
+  });
 });
 
 describe("withReferral", () => {

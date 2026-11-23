@@ -1,3 +1,4 @@
+import { isAnomalousResult } from "./anti-cheat";
 import { type DailyChallenge, getDailyLeaderboard } from "./daily";
 import type { Env } from "./env";
 import { ensureCustomDaily, ensureDailyChallenge } from "./live";
@@ -8,9 +9,15 @@ import { type CompareAs, dailyPercentile, politicsPercentile } from "./stats";
  * Where a finished game stands against the others — what the result screen
  * shows. Every comparison is between runs of the same race (same start, target
  * and language): the Daily and the Custom Daily are one race each per day; in
- * Politics each start page is its own race. The run being placed is read from
+ * Politics each start page is its own race; a Solo race is its two pages, which
+ * a challenge link lets friends race too. The run being placed is read from
  * the database, as the server recorded it, not taken from the client.
  */
+
+/** A Wikipedia page id as a query parameter may carry one: a positive integer. */
+export function isPageId(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
 
 /** The two once-a-day races with a board: the Daily and the Custom Daily ("每日客製"). */
 export type DailyKind = "daily" | "custom";
@@ -197,4 +204,113 @@ export async function handleDailyPercentile(
   return Response.json({
     percentile: await dailyPercentile(env, challenge.challengeId, language, steps, run?.steps === steps ? run : null),
   });
+}
+
+/** The modes whose races are just their two pages: Solo, a challenge link's game (raced like Solo), and Politics. */
+const PAIR_MODES = ["solo", "challenge", "politics"] as const;
+
+/** At most this many finishes of one race are read: far more than any race gets. */
+const PAIR_RUNS_READ = 5000;
+
+interface PairRun {
+  userId: string;
+  name: string;
+  steps: number;
+  elapsedMs: number;
+  finishedAt: number;
+  /** Which of the player's finishes of this race it was (1 = their first). */
+  attempt: number;
+}
+
+/**
+ * The board of one race outside the dailies: the same two pages in the same
+ * language, raced in Solo, through a challenge link or in Politics — so a
+ * player and the friends they sent the race to are compared. Each player's best run counts once (fewest steps,
+ * then fastest, then first), with which of their finishes it was; a finish at
+ * an inhuman pace doesn't count. `thisRun`: your best is your latest finish.
+ */
+export async function pairStanding(
+  env: Env,
+  language: string,
+  startPageId: number,
+  targetPageId: number,
+  userId: string | null,
+  limit = 10,
+): Promise<DailyStanding> {
+  const { results } = await env.DB.prepare(
+    `SELECT mp.user_id, u.display_name, mp.steps, mp.elapsed_ms, mp.finished_at
+       FROM matches m
+       JOIN match_players mp ON mp.match_id = m.id
+       JOIN users u ON u.id = mp.user_id
+      WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
+        AND m.mode IN (${PAIR_MODES.map((mode) => `'${mode}'`).join(", ")})
+        AND mp.finished_at IS NOT NULL AND mp.elapsed_ms IS NOT NULL
+      ORDER BY mp.finished_at
+      LIMIT ${PAIR_RUNS_READ}`,
+  )
+    .bind(language, startPageId, targetPageId)
+    .all<{ user_id: string; display_name: string; steps: number; elapsed_ms: number; finished_at: number }>();
+
+  const finishes = new Map<string, number>();
+  const best = new Map<string, PairRun>();
+  for (const row of results) {
+    const attempt = (finishes.get(row.user_id) ?? 0) + 1;
+    finishes.set(row.user_id, attempt);
+    if (isAnomalousResult(row.steps, row.elapsed_ms)) continue;
+    const kept = best.get(row.user_id);
+    if (
+      kept === undefined ||
+      row.steps < kept.steps ||
+      (row.steps === kept.steps && row.elapsed_ms < kept.elapsedMs)
+    ) {
+      best.set(row.user_id, {
+        userId: row.user_id,
+        name: row.display_name,
+        steps: row.steps,
+        elapsedMs: row.elapsed_ms,
+        finishedAt: row.finished_at,
+        attempt,
+      });
+    }
+  }
+
+  const ranked = [...best.values()].sort(
+    (a, b) => a.steps - b.steps || a.elapsedMs - b.elapsedMs || a.finishedAt - b.finishedAt,
+  );
+  const mine = userId === null ? -1 : ranked.findIndex((run) => run.userId === userId);
+  const me = ranked[mine];
+  return {
+    total: ranked.length,
+    you:
+      me === undefined
+        ? null
+        : {
+            rank: mine + 1,
+            steps: me.steps,
+            elapsedMs: me.elapsedMs,
+            attempt: me.attempt,
+            thisRun: me.attempt === finishes.get(me.userId),
+          },
+    top: ranked.slice(0, limit).map((run, i) => ({
+      rank: i + 1,
+      name: run.name,
+      steps: run.steps,
+      elapsedMs: run.elapsedMs,
+      attempt: run.attempt,
+      you: run.userId === userId,
+    })),
+  };
+}
+
+/** GET /api/solo/standing?lang&from&to — a Solo race's board (see pairStanding); no user ids. */
+export async function handlePairStanding(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const language = url.searchParams.get("lang") ?? "en";
+  const from = Number(url.searchParams.get("from"));
+  const to = Number(url.searchParams.get("to"));
+  if (!isPageId(from) || !isPageId(to)) {
+    return Response.json({ error: "bad_race" }, { status: 400 });
+  }
+  const user = await resolveSession(env, request, Date.now());
+  return Response.json(await pairStanding(env, language, from, to, user?.id ?? null));
 }

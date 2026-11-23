@@ -158,16 +158,29 @@ export async function matchCancel(ticket: string, fetchFn: typeof fetch = fetch)
   });
 }
 
+/** A race given by its two pages (page ids): what a challenge link carries. */
+export interface RacePages {
+  from: number;
+  to: number;
+}
+
+export interface StartOptions {
+  /** The unlisted Custom Daily needs the owner's key; other modes ignore it. */
+  key?: string;
+  /** Solo: race these two pages — a friend's challenge link — instead of two random ones. */
+  race?: RacePages;
+}
+
 export async function startMatch(
   mode: LiveMode,
   language: string,
   fetchFn: typeof fetch = fetch,
-  // The unlisted Custom Daily needs the owner's key; other modes ignore it.
-  key?: string,
+  options: StartOptions = {},
 ): Promise<StartResult> {
-  const keyQuery = key ? `&key=${encodeURIComponent(key)}` : "";
+  const keyQuery = options.key ? `&key=${encodeURIComponent(options.key)}` : "";
+  const raceQuery = options.race ? `&from=${options.race.from}&to=${options.race.to}` : "";
   const res = await fetchFn(
-    `${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}${keyQuery}`,
+    `${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}${keyQuery}${raceQuery}`,
     {
       method: "POST",
       credentials: "same-origin",
@@ -268,26 +281,39 @@ export async function navigate(
   return (await res.json()) as NavResult;
 }
 
-/** One row of a daily top 10: a player's best run (names only: no ids leave the server). */
+/** One row of a top 10: a player's best run (names only: no ids leave the server). */
 export interface BoardRow {
   rank: number;
   name: string;
   steps: number;
   elapsedMs: number;
-  /** Which of the player's finishes today this best run was (1 = their first). */
+  /** Which of the player's finishes of the race this best run was (1 = their first). */
   attempt?: number;
   /** This row is you. */
   you: boolean;
 }
 
-/** Today's board of a once-a-day race: the Daily or the Custom Daily. */
+/**
+ * A race's board: today's for a once-a-day race (the Daily, the Custom Daily),
+ * or — "pair" — everyone's for a Solo race's two pages, the race a challenge
+ * link sends friends to.
+ */
 export interface BoardStanding {
-  mode: "daily" | "custom";
-  /** Ranked players today. */
+  mode: "daily" | "custom" | "pair";
+  /** Ranked players. */
   total: number;
-  /** Your ranked result: your best run today (`thisRun` if it's the one just played). */
+  /** Your ranked result: your best run (`thisRun` if it's the one just played). */
   you: { rank: number; steps: number; elapsedMs: number; attempt?: number; thisRun: boolean } | null;
   top: BoardRow[];
+}
+
+function boardOf(mode: BoardStanding["mode"], data: Record<string, unknown>): BoardStanding {
+  return {
+    mode,
+    total: Number(data.total ?? 0),
+    you: (data.you as BoardStanding["you"]) ?? null,
+    top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
+  };
 }
 
 /** Politics: how the run did against the players who set out from the same start. */
@@ -322,19 +348,30 @@ export async function getStanding(
     const res = await fetchFn(url, { credentials: "same-origin" });
     if (!res.ok) return null;
     const data = (await res.json()) as Record<string, unknown>;
-    if (mode !== "politics") {
-      return {
-        mode,
-        total: Number(data.total ?? 0),
-        you: (data.you as BoardStanding["you"]) ?? null,
-        top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
-      };
-    }
+    if (mode !== "politics") return boardOf(mode, data);
     return {
       mode,
       percentile: typeof data.percentile === "number" ? data.percentile : null,
       others: typeof data.others === "number" ? data.others : null,
     };
+  } catch {
+    return null;
+  }
+}
+
+/** A Solo race's board: everyone's best run of the same two pages; null if it can't be told. */
+export async function getPairStanding(
+  language: string,
+  race: RacePages,
+  fetchFn: typeof fetch = fetch,
+): Promise<BoardStanding | null> {
+  try {
+    const res = await fetchFn(
+      `${API_BASE}/api/solo/standing?lang=${encodeURIComponent(language)}&from=${race.from}&to=${race.to}`,
+      { credentials: "same-origin" },
+    );
+    if (!res.ok) return null;
+    return boardOf("pair", (await res.json()) as Record<string, unknown>);
   } catch {
     return null;
   }

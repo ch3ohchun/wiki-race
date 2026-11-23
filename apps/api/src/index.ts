@@ -1,5 +1,6 @@
 import { type FetchLike, WikipediaClient, leadSummary, normalizeTitle } from "@wikirace/wikipedia";
 import {
+  type ArticleOptions,
   type ArticleResponseBody,
   articleCacheKey,
   handleArticle,
@@ -27,7 +28,13 @@ import { allowRequest, rateLimited, routeLimit } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
 import { handleOwnerStats } from "./owner-stats";
 import { handleSetName } from "./profile";
-import { handleDailyPercentile, handleDailyStanding, handlePoliticsPercentile } from "./standings";
+import {
+  handleDailyPercentile,
+  handleDailyStanding,
+  handlePairStanding,
+  handlePoliticsPercentile,
+  isPageId,
+} from "./standings";
 import {
   SESSION_COOKIE,
   buildSessionCookie,
@@ -65,9 +72,10 @@ async function articleOrNull(
   env: Env,
   language: string,
   pageId: number,
+  options: ArticleOptions = {},
 ): Promise<ArticleResponseBody | null> {
   try {
-    const res = await handleArticle(env, language, pageId, (u, init) => fetch(u, init));
+    const res = await handleArticle(env, language, pageId, (u, init) => fetch(u, init), options);
     return res.ok ? ((await res.json()) as ArticleResponseBody) : null;
   } catch {
     return null;
@@ -468,27 +476,98 @@ async function handleSoloStart(request: Request, env: Env): Promise<Response> {
   return Response.json({ roomId, ...data });
 }
 
-/** POST /api/solo/live — start a single-player live match on two random real articles. */
-async function handleSoloLiveStart(request: Request, env: Env): Promise<Response> {
-  const user = await resolveSession(env, request, Date.now());
-  if (user === null) {
-    return Response.json({ error: "unauthenticated" }, { status: 401 });
-  }
-  const language = langParam(new URL(request.url));
-  if (language === null) return unsupportedLanguage();
+/** The two pages of a Solo race, loaded before its clock starts. */
+interface SoloRace {
+  startPageId: number;
+  targetPageId: number;
+  startTitle: string;
+  targetTitle: string;
+  startArticle: ArticleResponseBody | null;
+  targetArticle: ArticleResponseBody | null;
+}
+
+/** A challenge link's race (`?from&to`, two page ids), "invalid", or null when there is none. */
+function linkedPair(url: URL): { startPageId: number; targetPageId: number } | "invalid" | null {
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  if (from === null && to === null) return null;
+  const startPageId = Number(from);
+  const targetPageId = Number(to);
+  if (!isPageId(startPageId) || !isPageId(targetPageId) || startPageId === targetPageId) return "invalid";
+  return { startPageId, targetPageId };
+}
+
+/** Two random real articles from the Solo pool, which the cron keeps in the article cache. */
+async function randomRace(env: Env, language: string): Promise<SoloRace | Response> {
   const [startTitle, targetTitle] = pickTwoDistinct(poolFor(language), Math.random);
   const pair = await resolvePairCached(env, language, startTitle, targetTitle);
   if (pair === null) {
     return Response.json({ error: "content_unavailable", language }, { status: 503 });
   }
-
-  // Load what the player will see first, then start the room: its clock is the
-  // official time, so it must not run while the server is still loading pages.
-  // Both ends come from the Solo pool, which the cron keeps in the article cache.
   const [startArticle, targetArticle] = await Promise.all([
     articleOrNull(env, language, pair.startPageId),
     articleOrNull(env, language, pair.targetPageId),
   ]);
+  return { ...pair, startTitle, targetTitle, startArticle, targetArticle };
+}
+
+/**
+ * The race a friend sent in a challenge link: the same two articles. Any page id
+ * can be asked for, so — as for /api/article — the Wikipedia fetches one client
+ * causes are capped. Both must be articles, and two different ones once
+ * redirects are followed; the race is between the articles themselves.
+ */
+async function linkedRace(
+  env: Env,
+  request: Request,
+  language: string,
+  pair: { startPageId: number; targetPageId: number },
+): Promise<SoloRace | Response> {
+  const options: ArticleOptions = { beforeUpstream: () => allowRequest(env, request, "upstream", "miss") };
+  const [startArticle, targetArticle] = await Promise.all([
+    articleOrNull(env, language, pair.startPageId, options),
+    articleOrNull(env, language, pair.targetPageId, options),
+  ]);
+  if (startArticle === null || targetArticle === null) {
+    return Response.json({ error: "challenge_unavailable", language }, { status: 404 });
+  }
+  if (startArticle.pageId === targetArticle.pageId) {
+    return Response.json({ error: "bad_challenge" }, { status: 400 });
+  }
+  return {
+    startPageId: startArticle.pageId,
+    targetPageId: targetArticle.pageId,
+    startTitle: startArticle.title,
+    targetTitle: targetArticle.title,
+    startArticle,
+    targetArticle,
+  };
+}
+
+/**
+ * POST /api/solo/live?lang[&from&to] — start a single-player live match: on two
+ * random real articles, or on the two of a challenge link (page ids), so a
+ * friend can race the very race the player shared. A challenge link's game is
+ * recorded as mode "challenge", so the owner's stats can tell how links fare.
+ */
+async function handleSoloLiveStart(request: Request, env: Env): Promise<Response> {
+  const user = await resolveSession(env, request, Date.now());
+  if (user === null) {
+    return Response.json({ error: "unauthenticated" }, { status: 401 });
+  }
+  const url = new URL(request.url);
+  const language = langParam(url);
+  if (language === null) return unsupportedLanguage();
+  const linked = linkedPair(url);
+  if (linked === "invalid") {
+    return Response.json({ error: "bad_challenge" }, { status: 400 });
+  }
+
+  // Load what the player will see first, then start the room: its clock is the
+  // official time, so it must not run while the server is still loading pages.
+  const race = linked === null ? await randomRace(env, language) : await linkedRace(env, request, language, linked);
+  if (race instanceof Response) return race;
+  const mode = linked === null ? "solo" : "challenge";
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   const res = await stub.fetch(
@@ -499,11 +578,11 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
         displayName: user.displayName,
         challenge: {
           challengeId: null,
-          startPageId: pair.startPageId,
-          targetPageId: pair.targetPageId,
+          startPageId: race.startPageId,
+          targetPageId: race.targetPageId,
           wikiLanguage: language,
           rulesetVersion: LIVE_RULESET_VERSION,
-          mode: "solo",
+          mode,
         },
       }),
     }),
@@ -511,12 +590,12 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
   const data = (await res.json()) as Record<string, unknown>;
   return Response.json({
     roomId,
-    mode: "solo",
-    startTitle,
-    targetTitle,
+    mode,
+    startTitle: race.startTitle,
+    targetTitle: race.targetTitle,
     ...data,
-    startArticle,
-    targetSummary: summaryOf(targetArticle),
+    startArticle: race.startArticle,
+    targetSummary: summaryOf(race.targetArticle),
   });
 }
 
@@ -799,6 +878,12 @@ const handler = {
 
     if (request.method === "GET" && url.pathname === "/api/custom/path") {
       return handleDailyPath(request, env, "custom");
+    }
+
+    // A Solo race's board: everyone's best run of the same two pages, so friends
+    // who raced a shared challenge link can be compared (see standings.ts).
+    if (request.method === "GET" && url.pathname === "/api/solo/standing") {
+      return handlePairStanding(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/rooms") {

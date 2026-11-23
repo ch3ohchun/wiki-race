@@ -1,14 +1,23 @@
-import { type CardFormat, type ShareCardBoard, type ShareCardData, stepTitleTier } from "@wikirace/ui";
+import {
+  type CardFormat,
+  type ShareCardBoard,
+  type ShareCardData,
+  formatElapsed,
+  stepTitleTier,
+} from "@wikirace/ui";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ApiError,
+  type BoardStanding,
   type LiveMode,
+  type RacePages,
   type Standing,
   type StartResult,
   ensureSession as apiEnsureSession,
   getArticle as apiGetArticle,
+  getPairStanding as apiGetPairStanding,
   getPercentile as apiGetPercentile,
   getStanding as apiGetStanding,
   navigate as apiNavigate,
@@ -26,7 +35,7 @@ import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
 import { type BestRecord, getChosenName, updateBest } from "../lib/player";
 import { cardLabels } from "../share/card-labels";
-import { ResultScreen } from "./ResultScreen";
+import { type Challenge, ResultScreen } from "./ResultScreen";
 
 export interface PlayDeps {
   ensureSession: typeof apiEnsureSession;
@@ -36,6 +45,8 @@ export interface PlayDeps {
   getPercentile: typeof apiGetPercentile;
   /** Where the finished game stands: the Daily's rank and top 10, Politics' same-start count. */
   getStanding?: typeof apiGetStanding;
+  /** A Solo race's board: everyone who raced the same two pages (friends sent a challenge link). */
+  getPairStanding?: typeof apiGetPairStanding;
   /** Send the name the player chose (kept in this browser) so the rankings can show it. */
   saveDisplayName?: typeof apiSaveDisplayName;
 }
@@ -47,8 +58,28 @@ const defaultDeps: PlayDeps = {
   navigate: apiNavigate,
   getPercentile: apiGetPercentile,
   getStanding: apiGetStanding,
+  getPairStanding: apiGetPairStanding,
   saveDisplayName: apiSaveDisplayName,
 };
+
+/** A challenge link's race: `?from&to`, two different page ids; null if the link doesn't give one. */
+export function linkedRace(from: string | null, to: string | null): RacePages | null {
+  const start = Number(from);
+  const target = Number(to);
+  const isPageId = (n: number) => Number.isSafeInteger(n) && n > 0;
+  return isPageId(start) && isPageId(target) && start !== target ? { from: start, to: target } : null;
+}
+
+/** The link that sends a friend to the very race of this game. */
+export function challengeUrl(origin: string, language: string, race: RacePages): string {
+  return `${origin}/solo?wiki=${encodeURIComponent(language)}&from=${race.from}&to=${race.to}`;
+}
+
+/** A Solo race's board is worth showing once someone else has raced it too. */
+function withOthers(board: BoardStanding | null): BoardStanding | null {
+  return board !== null && board.top.some((row) => !row.you) ? board : null;
+}
+
 
 type Phase = "loading" | "playing" | "finished" | "gaveup" | "timeup" | "error";
 
@@ -68,7 +99,9 @@ type Translate = ReturnType<typeof useTranslation>["t"];
  * you with two different times.
  */
 function cardBoard(standing: Standing | null, t: Translate, reached: boolean): ShareCardBoard | undefined {
-  if (standing === null || standing.mode === "politics" || standing.top.length === 0) return undefined;
+  // Only the dailies print a board on the card (a Solo race's board stays on the screen).
+  if (standing === null || (standing.mode !== "daily" && standing.mode !== "custom")) return undefined;
+  if (standing.top.length === 0) return undefined;
   const you = standing.you;
   const below = you !== null && !standing.top.some((row) => row.you) ? you : null;
   const note =
@@ -99,10 +132,18 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   // The unlisted Custom Daily's secret key, from the /custom/<key> path; gates the
   // mode server-side and is carried into "play again" links so a replay stays in.
   const { customKey } = useParams();
+  // A friend's challenge link (/solo?from&to): Solo on those two pages, not two
+  // random ones. "Play again" keeps the race, so the friend can try to beat it.
+  const fromParam = searchParams.get("from");
+  const toParam = searchParams.get("to");
+  const linkGiven = mode === "solo" && (fromParam !== null || toParam !== null);
+  const race = linkGiven ? linkedRace(fromParam, toParam) : null;
   const replayHref =
     mode === "custom" && customKey
       ? `/custom/${encodeURIComponent(customKey)}?wiki=${wikiLanguage}`
-      : `/${mode}?wiki=${wikiLanguage}`;
+      : race !== null
+        ? challengeUrl("", wikiLanguage, race)
+        : `/${mode}?wiki=${wikiLanguage}`;
   const [phase, setPhase] = useState<Phase>("loading");
   const [match, setMatch] = useState<StartResult | null>(null);
   const [article, setArticle] = useState<Article | null>(null);
@@ -134,12 +175,20 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     setPhase("loading");
     void (async () => {
       try {
+        // A challenge link that doesn't name two pages can't be raced: say so
+        // rather than quietly starting some other race.
+        const linked = mode === "solo" ? linkedRace(fromParam, toParam) : null;
+        if (mode === "solo" && (fromParam !== null || toParam !== null) && linked === null) {
+          throw new ApiError(400, "bad_challenge");
+        }
         await deps.ensureSession();
         // The unlisted Custom Daily is gated by the owner's ?key; other modes don't use it.
         const started =
           mode === "custom"
-            ? await deps.startMatch(mode, wikiLanguage, undefined, customKey ?? undefined)
-            : await deps.startMatch(mode, wikiLanguage);
+            ? await deps.startMatch(mode, wikiLanguage, undefined, customKey ? { key: customKey } : {})
+            : linked !== null
+              ? await deps.startMatch(mode, wikiLanguage, undefined, { race: linked })
+              : await deps.startMatch(mode, wikiLanguage);
         // The server bundles the start article (and the target's title), so a
         // game normally starts after this one request; fall back to fetching.
         const [first, target] = await Promise.all([
@@ -179,7 +228,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     return () => {
       cancelled = true;
     };
-  }, [mode, wikiLanguage, deps]);
+  }, [mode, wikiLanguage, fromParam, toParam, deps]);
 
   // The game ends when it runs out of time — the server settles it then, and
   // would reject every later click — so end it here too, and say why.
@@ -229,12 +278,21 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   // Once the game is over: where this run stands among runs of the same race.
   // The dailies show today's board however the game ended (a give-up or a
   // time-out too); Politics compares a finish with players from the same start.
+  // Solo shows its race's board — everyone who raced these two pages, as friends
+  // sent a challenge link do — however it ended, once someone else is on it.
   useEffect(() => {
-    const dailyBoard = mode === "daily" || mode === "custom";
-    const over = phase === "finished" || (dailyBoard && (phase === "gaveup" || phase === "timeup"));
-    if (!over || match === null || mode === "solo") return;
+    const boardAnyway = mode === "daily" || mode === "custom" || mode === "solo";
+    const over = phase === "finished" || (boardAnyway && (phase === "gaveup" || phase === "timeup"));
+    if (!over || match === null) return;
     let live = true;
-    void (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps).then((s) => {
+    const asked =
+      mode === "solo"
+        ? (deps.getPairStanding ?? apiGetPairStanding)(match.wikiLanguage, {
+            from: match.startPageId,
+            to: match.targetPageId,
+          }).then(withOthers)
+        : (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps);
+    void asked.then((s) => {
       if (!live) return;
       setStanding(s);
       setStandingDone(true);
@@ -426,6 +484,29 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     setPhase("gaveup");
   }, [phase]);
 
+  // "Challenge a friend": the Daily sends friends to today's Daily (the same race
+  // all day, and ranked, so no replay link lets anyone practise it first); Solo
+  // and Politics send this very race, raced in Solo. The Custom Daily's link is
+  // its owner's to give, so it has none.
+  const challengeFor = (reached: boolean): Challenge | undefined => {
+    if (match === null || mode === "custom" || typeof location === "undefined") return undefined;
+    const line = {
+      start: match.startTitle ?? finalPath[0] ?? "",
+      target: targetTitle,
+      result: t("play.result", { steps, time: formatElapsed(elapsedMs) }),
+    };
+    if (mode === "daily") {
+      return {
+        url: `${location.origin}/daily?wiki=${encodeURIComponent(match.wikiLanguage)}`,
+        text: t(reached ? "play.challenge.dailyDone" : "play.challenge.dailyOpen", line),
+      };
+    }
+    return {
+      url: challengeUrl(location.origin, match.wikiLanguage, { from: match.startPageId, to: match.targetPageId }),
+      text: t(reached ? "play.challenge.done" : "play.challenge.open", line),
+    };
+  };
+
   if (phase === "loading") {
     return (
       <SeaVoyage mood="sail">
@@ -437,9 +518,10 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "error") {
+    const brokenLink = errorCode === "bad_challenge" || errorCode === "challenge_unavailable";
     return (
       <Centered>
-        <p className="mb-4">{t("play.error")}</p>
+        <p className="mb-4">{t(brokenLink ? "play.challenge.invalid" : "play.error")}</p>
         <Link className="text-blue-600 underline" to="/">
           {t("play.home")}
         </Link>
@@ -486,6 +568,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         reached={false}
         standing={standing}
         cardFormat={cardFormatFor(board)}
+        challenge={challengeFor(false)}
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}
@@ -532,6 +615,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         sameStartOnly={mode === "politics"}
         standing={standing}
         cardFormat={cardFormatFor(board)}
+        challenge={challengeFor(true)}
       >
         <Link to={replayHref} reloadDocument className={seaButton.primary}>
           {t("play.again")}

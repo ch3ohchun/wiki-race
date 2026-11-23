@@ -1,9 +1,16 @@
 import { CARD_DIMENSIONS, type CardFormat, type ShareCardData, formatElapsed, renderShareCardSvg } from "@wikirace/ui";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BoardRow, BoardStanding, Standing } from "../api/client";
 import { CLEAR_SEA, HarborBand, MISTY_SEA, ResultSky, seaButton } from "../components/SeaScene";
 import { downloadResultCard, shareResultCard, svgToDataUrl } from "../share/card-image";
+import { shareChallenge } from "../share/share";
+
+/** What "challenge a friend" sends: a link to the race and a line about this run, to send with it. */
+export interface Challenge {
+  url: string;
+  text: string;
+}
 
 export interface ResultScreenProps {
   heading: string;
@@ -29,6 +36,8 @@ export interface ResultScreenProps {
    * so the card doesn't change shape when their board arrives.
    */
   cardFormat?: CardFormat;
+  /** "Challenge a friend": share (or copy) a link to the race. None: no button. */
+  challenge?: Challenge | undefined;
   /** Action buttons (play again / home), styled with `seaButton` since they sit on the sea. */
   children?: ReactNode;
 }
@@ -62,7 +71,10 @@ function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
   );
 }
 
-/** Today's top 10, and your own place under it when you're further down. */
+/**
+ * A race's top 10 — today's for a daily, everyone's for a Solo race (the race a
+ * challenge link sends friends to) — and your own place under it when you're further down.
+ */
 function DailyBoard({ standing }: { standing: BoardStanding }) {
   const { t } = useTranslation();
   const you = standing.you;
@@ -73,7 +85,7 @@ function DailyBoard({ standing }: { standing: BoardStanding }) {
       className="mx-auto mt-6 max-w-md rounded-xl border border-[#C9B27C] bg-[#FBF4E4] p-4 text-left text-[#3B2A1A] shadow-[0_8px_20px_rgba(15,38,46,0.35)]"
     >
       <div className="mb-2 flex items-baseline justify-between gap-3 px-2">
-        <h3 className="font-semibold">{t("play.boardTitle")}</h3>
+        <h3 className="font-semibold">{t(standing.mode === "pair" ? "play.raceBoardTitle" : "play.boardTitle")}</h3>
         <span className="text-xs text-[#6B4A2B]">{t("play.boardTotal", { total: standing.total })}</span>
       </div>
       <ol className="space-y-0.5 text-sm">
@@ -120,9 +132,12 @@ export function ResultScreen({
   sameStartOnly = false,
   standing = null,
   cardFormat,
+  challenge,
   children,
 }: ResultScreenProps) {
   const { t } = useTranslation();
+  // After "challenge a friend": copied (no share sheet), or the link to copy by hand.
+  const [sent, setSent] = useState<"idle" | "copied" | "unavailable">("idle");
   const format: CardFormat = cardFormat ?? ((shareData.board?.rows.length ?? 0) > 0 ? "portrait" : "square");
   const previewUrl = useMemo(() => svgToDataUrl(renderShareCardSvg(shareData, format)), [shareData, format]);
   const sea = reached ? CLEAR_SEA : MISTY_SEA;
@@ -153,10 +168,12 @@ export function ResultScreen({
         )}
         {daily?.you != null && (
           <p data-testid="result-rank" className="mt-1 text-sm font-semibold text-[#7A5200]">
-            {t("play.rank", { rank: daily.you.rank, total: daily.total })}
-            {/* The ranked result is the best run today: say so unless it's this very run. */}
+            {t(daily.mode === "pair" ? "play.raceRank" : "play.rank", { rank: daily.you.rank, total: daily.total })}
+            {/* The ranked result is the best run (today's, or of this race): say so unless it's this very run. */}
             {(!reached || !daily.you.thisRun) && (
-              <span className="block text-xs font-normal text-[#6B4A2B]">{t("play.rankBestRun")}</span>
+              <span className="block text-xs font-normal text-[#6B4A2B]">
+                {t(daily.mode === "pair" ? "play.raceRankBestRun" : "play.rankBestRun")}
+              </span>
             )}
           </p>
         )}
@@ -204,7 +221,7 @@ export function ResultScreen({
 
           {daily !== null && daily.top.length > 0 && <DailyBoard standing={daily} />}
 
-          <div className="mt-5 flex justify-center gap-3">
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() =>
@@ -224,7 +241,35 @@ export function ResultScreen({
             >
               {t("play.download")}
             </button>
+            {/* The card is a picture; this sends a link that opens the same race. */}
+            {challenge !== undefined && (
+              <button
+                type="button"
+                onClick={() =>
+                  void shareChallenge({ title: "WikiRace", text: challenge.text, url: challenge.url }).then((how) =>
+                    setSent(how === "shared" ? "idle" : how),
+                  )
+                }
+                className={seaButton.secondary}
+              >
+                {t("play.challenge.button")}
+              </button>
+            )}
           </div>
+          {challenge !== undefined && sent !== "idle" && (
+            <p role="status" className="mx-auto mt-2 max-w-md text-sm">
+              {sent === "copied" ? (
+                t("play.challenge.copied")
+              ) : (
+                <>
+                  {t("play.challenge.failed")}{" "}
+                  <span data-testid="challenge-url" className="break-all select-all underline">
+                    {challenge.url}
+                  </span>
+                </>
+              )}
+            </p>
+          )}
 
           <div className="mt-3 flex justify-center gap-3">{children}</div>
         </div>

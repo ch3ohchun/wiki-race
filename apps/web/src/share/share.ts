@@ -12,11 +12,13 @@ interface ShareNavigator {
 /**
  * Share a challenge. Uses the Web Share API when available; otherwise (or if the
  * user cancels) falls back to copying the text + link to the clipboard (PRD §5.2).
+ * "unavailable": neither worked (no clipboard, or it refused), so nothing was
+ * copied and the caller should show the link to copy by hand.
  */
 export async function shareChallenge(
   content: ShareContent,
   nav: ShareNavigator = navigator,
-): Promise<"shared" | "copied"> {
+): Promise<"shared" | "copied" | "unavailable"> {
   if (typeof nav.share === "function") {
     try {
       await nav.share({ title: content.title, text: content.text, url: content.url });
@@ -25,10 +27,13 @@ export async function shareChallenge(
       // user cancelled or share failed → fall back to copy
     }
   }
-  if (nav.clipboard?.writeText) {
+  if (!nav.clipboard?.writeText) return "unavailable";
+  try {
     await nav.clipboard.writeText(`${content.text} ${content.url}`);
+    return "copied";
+  } catch {
+    return "unavailable";
   }
-  return "copied";
 }
 
 /** Append anonymized campaign/referral params (no user-identifying data). */

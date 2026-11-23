@@ -66,6 +66,21 @@ export const en = {
     boardYou: "You",
     boardBestRun: "best run counts",
     attempt: "try {{n}}",
+    // A Solo race's board: everyone who raced the same two pages (a challenge link's race).
+    raceRank: "Rank on this race: #{{rank}} of {{total}}",
+    raceRankBestRun: "Your best run of this race is the one that's ranked",
+    raceBoardTitle: "Top 10 on this race",
+    // "Challenge a friend": a link to the same race, and a line about this run to send with it.
+    challenge: {
+      button: "Challenge a friend",
+      copied: "Challenge link copied — paste it to a friend!",
+      failed: "Couldn't copy it for you. Copy this link:",
+      done: "WikiRace: from «{{start}}» to «{{target}}» — my result: {{result}}. Can you beat it?",
+      open: "WikiRace: from «{{start}}» to «{{target}}» — I didn't make it this time. Your turn?",
+      dailyDone: "Today's WikiRace Daily Challenge: from «{{start}}» to «{{target}}» — my result: {{result}}. How about you?",
+      dailyOpen: "Today's WikiRace Daily Challenge: from «{{start}}» to «{{target}}». Want to play?",
+      invalid: "This challenge won't open: the link may be incomplete, or Wikipedia isn't answering right now. Please try again later.",
+    },
     giveUp: "Give up",
     giveUpConfirm: "Confirm?",
     gaveUpTitle: "You gave up — the target was «{{target}}»",

@@ -232,6 +232,7 @@ const MODE_NAMES: Record<string, string> = {
   custom: "每日客製",
   politics: "眾潮所向",
   solo: "單人挑戰",
+  challenge: "挑戰連結",
   quick: "快速配對",
   friend: "好友房",
 };
