@@ -63,18 +63,31 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 /**
  * Today's top 10 for the share card, as the result screen shows it: your line
  * highlighted, or — when you placed below them — your rank beside the heading.
+ * What ranks is your best run today. When the card's own run isn't that one (a
+ * slower replay, a give-up), the heading says so: the card would otherwise show
+ * you with two different times.
  */
-function cardBoard(standing: Standing | null, t: Translate): ShareCardBoard | undefined {
+function cardBoard(standing: Standing | null, t: Translate, reached: boolean): ShareCardBoard | undefined {
   if (standing === null || standing.mode === "politics" || standing.top.length === 0) return undefined;
-  const below = standing.you !== null && !standing.top.some((row) => row.you) ? standing.you : null;
+  const you = standing.you;
+  const below = you !== null && !standing.top.some((row) => row.you) ? you : null;
+  const note =
+    below !== null
+      ? t("play.rank", { rank: below.rank, total: standing.total })
+      : t("play.boardTotal", { total: standing.total });
+  const earlierRun = you !== null && !(reached && you.thisRun);
   return {
     title: t("play.boardTitle"),
-    note:
-      below !== null
-        ? t("play.rank", { rank: below.rank, total: standing.total })
-        : t("play.boardTotal", { total: standing.total }),
+    note: earlierRun ? `${note} · ${t("play.boardBestRun")}` : note,
     noteStrong: below !== null,
-    rows: standing.top.map(({ rank, name, steps, elapsedMs, you }) => ({ rank, name, steps, elapsedMs, you })),
+    rows: standing.top.map(({ rank, name, steps, elapsedMs, attempt, you }) => ({
+      rank,
+      name,
+      steps,
+      elapsedMs,
+      ...(attempt !== undefined ? { attempt } : {}),
+      you,
+    })),
   };
 }
 
@@ -231,11 +244,15 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     };
   }, [phase, match, mode, steps, deps]);
 
-  /** The player reached the target with `finalSteps`: record it and show the result. */
+  /**
+   * The player reached the target with `finalSteps`: record it and show the
+   * result — with the official time when the server sent it, so the result and
+   * the rankings agree (this screen's clock starts a moment after the server's).
+   */
   const finishGame = useCallback(
-    (finalSteps: number) => {
+    (finalSteps: number, officialMs?: number) => {
       if (match === null) return;
-      const elapsed = Date.now() - startedAt.current;
+      const elapsed = officialMs ?? Date.now() - startedAt.current;
       setElapsedMs(elapsed);
       setFinalPath([...path.current]);
       // Save this run as your ghost if it beats your previous best route.
@@ -363,7 +380,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       const reachedTarget = current === match.targetPageId;
       path.current = [...path.current, reachedTarget ? targetTitle : (known?.title ?? title)];
       if (reachedTarget) {
-        finishGame(ack.payload.steps ?? steps);
+        finishGame(ack.payload.steps ?? steps, ack.payload.elapsedMs);
         return;
       }
 
@@ -432,7 +449,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "gaveup" || phase === "timeup") {
-    const board = cardBoard(standing, t);
+    const board = cardBoard(standing, t, false);
     const shareData: ShareCardData = {
       brand: "WikiRace",
       challengeNumber: t(`modes.${mode}.title`),
@@ -481,7 +498,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "finished") {
-    const board = cardBoard(standing, t);
+    const board = cardBoard(standing, t, true);
     const shareData: ShareCardData = {
       brand: "WikiRace",
       challengeNumber: t(`modes.${mode}.title`),

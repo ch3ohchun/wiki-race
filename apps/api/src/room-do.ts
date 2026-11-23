@@ -133,6 +133,14 @@ interface NavEventRecord {
  * before acknowledgement; settlement into D1 is idempotent. State survives
  * DO restarts (everything lives in DO storage).
  */
+/**
+ * The official time of a finished run — what settlement records and the
+ * rankings show — for the ACK of the move that finished it. Nothing until then.
+ */
+function officialTime(progress: PlayerProgress, match: MatchConfig): { elapsedMs?: number } {
+  return progress.finishedAt === null ? {} : { elapsedMs: progress.finishedAt - match.startedAt };
+}
+
 export class RoomDO {
   /** Injectable for tests; in production a default loader is built from env. */
   private linkLoader: ((pageId: number) => Promise<number[]>) | null = null;
@@ -499,6 +507,7 @@ export class RoomDO {
             steps: progress.steps,
             currentPageId: progress.currentPageId,
             stateVersion: meta.stateVersion,
+            ...officialTime(progress, match),
           });
         }
       }
@@ -644,6 +653,7 @@ export class RoomDO {
       steps: result.progress.steps,
       currentPageId: result.progress.currentPageId,
       stateVersion: freshMeta.stateVersion,
+      ...officialTime(result.progress, match),
     });
   }
 
@@ -1151,6 +1161,7 @@ export class RoomDO {
       steps: number;
       currentPageId: number;
       stateVersion: number;
+      elapsedMs?: number;
     },
   ): Promise<ServerMessage> {
     meta.seq += 1;

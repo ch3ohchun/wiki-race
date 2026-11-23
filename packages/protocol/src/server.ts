@@ -61,6 +61,8 @@ export const navigationAckMessage = z.object({
     currentPageId: pageId,
     stateVersion,
     reason: z.string().optional(),
+    /** On the move that reached the target: the official time, as the rankings record it. */
+    elapsedMs: z.number().int().nonnegative().optional(),
   }),
 });
 

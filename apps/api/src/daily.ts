@@ -56,17 +56,37 @@ export interface DailySubmission {
   finished: boolean;
 }
 
-export type SubmitReason = "ranked" | "not_finished" | "already_submitted" | "anomalous";
+export type SubmitReason =
+  | "ranked" // the player's first finish of this daily
+  | "improved" // a replay that beat their stored best
+  | "kept" // a replay that didn't: their earlier run stays
+  | "duplicate" // this very run was already recorded
+  | "not_finished"
+  | "anomalous";
 
 export interface SubmitResult {
+  /** Whether this run is now the player's ranked result for the daily. */
   ranked: boolean;
   reason: SubmitReason;
 }
 
+/** SQL: the incoming run (`excluded`) beats the stored one: it ranks and that doesn't, or it's quicker. */
+const BEATS_STORED = `(excluded.rank_eligible > daily_results.rank_eligible
+    OR (excluded.rank_eligible = daily_results.rank_eligible
+        AND (excluded.steps < daily_results.steps
+             OR (excluded.steps = daily_results.steps AND excluded.elapsed_ms < daily_results.elapsed_ms))))`;
+
+function storedIfBetter(column: string): string {
+  return `${column} = CASE WHEN ${BEATS_STORED} THEN excluded.${column} ELSE daily_results.${column} END`;
+}
+
 /**
- * Submit a daily result. Only the first finished submission per
- * (challenge, language, player) ranks; unfinished never ranks, and replays are
- * practice (the unique key rejects them without overwriting). PRD §3.1, §7.9.
+ * Record a finished daily run. Each player has one row per (challenge,
+ * language): their best run of the day — fewest steps, then fastest — so a
+ * replay can improve it. Every finish counts as an attempt, and `best_attempt`
+ * says which one the stored run was (the board shows "2nd try"). A run the
+ * pace check flags is kept only while nothing better exists, and never ranks.
+ * Unfinished runs aren't recorded (PRD §3.1, §7.9).
  */
 export async function submitDailyResult(
   env: Env,
@@ -79,12 +99,22 @@ export async function submitDailyResult(
 
   // Impossible/implausible results are stored but excluded from leaderboards.
   const anomalous = isAnomalousResult(submission.steps, submission.elapsedMs);
-  const rankEligible = anomalous ? 0 : 1;
 
-  const result = await env.DB.prepare(
-    `INSERT OR IGNORE INTO daily_results
-       (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
+  // All SET expressions read the stored row as it was before this update.
+  const row = await env.DB.prepare(
+    `INSERT INTO daily_results
+       (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at, attempts, best_attempt)
+       VALUES (?,?,?,?,?,?,?,?,?,1,1)
+     ON CONFLICT (challenge_id, wiki_language, user_id) DO UPDATE SET
+       attempts = daily_results.attempts + 1,
+       best_attempt = CASE WHEN ${BEATS_STORED} THEN daily_results.attempts + 1 ELSE daily_results.best_attempt END,
+       ${storedIfBetter("match_id")},
+       ${storedIfBetter("steps")},
+       ${storedIfBetter("elapsed_ms")},
+       ${storedIfBetter("rank_eligible")},
+       ${storedIfBetter("submitted_at")}
+     WHERE daily_results.match_id != excluded.match_id
+     RETURNING match_id, attempts`,
   )
     .bind(
       crypto.randomUUID(),
@@ -94,14 +124,16 @@ export async function submitDailyResult(
       submission.matchId,
       submission.steps,
       submission.elapsedMs,
-      rankEligible,
+      anomalous ? 0 : 1,
       now,
     )
-    .run();
+    .first<{ match_id: string; attempts: number }>();
 
-  const inserted = (result.meta.changes ?? 0) > 0;
-  if (!inserted) return { ranked: false, reason: "already_submitted" };
-  return anomalous ? { ranked: false, reason: "anomalous" } : { ranked: true, reason: "ranked" };
+  // No row back: this same run was recorded before (a repeated settlement).
+  if (row === null) return { ranked: !anomalous, reason: "duplicate" };
+  if (anomalous) return { ranked: false, reason: "anomalous" };
+  if (row.match_id !== submission.matchId) return { ranked: false, reason: "kept" };
+  return { ranked: true, reason: row.attempts === 1 ? "ranked" : "improved" };
 }
 
 export interface LeaderboardEntry {
@@ -111,11 +143,13 @@ export interface LeaderboardEntry {
   steps: number;
   elapsedMs: number;
   submittedAt: number;
+  /** Which of the player's finishes today this best run was (1 = their first). */
+  attempt: number;
 }
 
 /**
- * Per-language leaderboard for a challenge, sorted by steps↑, elapsed↑, then
- * server submit time↑ (PRD §3.1). Never includes navigation paths.
+ * Per-language leaderboard for a challenge: each player's best run, sorted by
+ * steps↑, elapsed↑, then server submit time↑ (PRD §3.1). Never includes paths.
  */
 export async function getDailyLeaderboard(
   env: Env,
@@ -124,7 +158,7 @@ export async function getDailyLeaderboard(
   limit = 100,
 ): Promise<LeaderboardEntry[]> {
   const { results } = await env.DB.prepare(
-    `SELECT dr.user_id, u.display_name, dr.steps, dr.elapsed_ms, dr.submitted_at
+    `SELECT dr.user_id, u.display_name, dr.steps, dr.elapsed_ms, dr.submitted_at, dr.best_attempt
        FROM daily_results dr
        JOIN users u ON u.id = dr.user_id
       WHERE dr.challenge_id = ? AND dr.wiki_language = ? AND dr.rank_eligible = 1
@@ -138,6 +172,7 @@ export async function getDailyLeaderboard(
       steps: number;
       elapsed_ms: number;
       submitted_at: number;
+      best_attempt: number;
     }>();
 
   return results.map((r, i) => ({
@@ -147,6 +182,7 @@ export async function getDailyLeaderboard(
     steps: r.steps,
     elapsedMs: r.elapsed_ms,
     submittedAt: r.submitted_at,
+    attempt: r.best_attempt,
   }));
 }
 

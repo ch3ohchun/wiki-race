@@ -55,6 +55,8 @@ describe("daily challenge flow", () => {
     await seedMatch("m1");
     await seedMatch("m2");
     await seedMatch("m3");
+    await seedMatch("m4");
+    await seedMatch("m5");
   });
 
   it("returns the active localization for a language", async () => {
@@ -81,26 +83,43 @@ describe("daily challenge flow", () => {
     expect(res).toEqual({ ranked: true, reason: "ranked" });
   });
 
-  it("treats a replay as practice (does not overwrite)", async () => {
-    const res = await submitDailyResult(env, {
-      challengeId,
-      wikiLanguage: "en",
-      userId: "u1",
-      matchId: "m2", // different match, same player+challenge+language
-      steps: 1,
-      elapsedMs: 50,
-      finished: true,
-    });
-    expect(res).toEqual({ ranked: false, reason: "already_submitted" });
-
-    const { results } = await env.DB.prepare(
-      "SELECT steps, match_id FROM daily_results WHERE challenge_id = ? AND wiki_language = 'en' AND user_id = 'u1'",
+  /** u1's stored row for the challenge in English. */
+  async function stored() {
+    return env.DB.prepare(
+      "SELECT steps, elapsed_ms, match_id, rank_eligible, attempts, best_attempt FROM daily_results WHERE challenge_id = ? AND wiki_language = 'en' AND user_id = 'u1'",
     )
       .bind(challengeId)
-      .all<{ steps: number; match_id: string }>();
-    expect(results.length).toBe(1);
-    expect(results[0]?.steps).toBe(3); // original, not overwritten
-    expect(results[0]?.match_id).toBe("m1");
+      .first<{ steps: number; elapsed_ms: number; match_id: string; rank_eligible: number; attempts: number; best_attempt: number }>();
+  }
+
+  const replay = (matchId: string, steps: number, elapsedMs: number) =>
+    submitDailyResult(env, { challengeId, wikiLanguage: "en", userId: "u1", matchId, steps, elapsedMs, finished: true });
+
+  it("keeps the player's best run: a better replay replaces it, and says which try it was", async () => {
+    expect(await replay("m2", 2, 60_000)).toEqual({ ranked: true, reason: "improved" });
+    expect(await stored()).toEqual({
+      steps: 2,
+      elapsed_ms: 60_000,
+      match_id: "m2",
+      rank_eligible: 1,
+      attempts: 2,
+      best_attempt: 2,
+    });
+  });
+
+  it("counts a slower replay as a try but keeps the better run", async () => {
+    expect(await replay("m3", 2, 90_000)).toEqual({ ranked: false, reason: "kept" });
+    expect(await stored()).toMatchObject({ steps: 2, elapsed_ms: 60_000, match_id: "m2", attempts: 3, best_attempt: 2 });
+  });
+
+  it("never lets a flagged run replace a real one", async () => {
+    expect(await replay("m4", 1, 50)).toEqual({ ranked: false, reason: "anomalous" });
+    expect(await stored()).toMatchObject({ steps: 2, match_id: "m2", rank_eligible: 1, attempts: 4, best_attempt: 2 });
+  });
+
+  it("records the same run only once", async () => {
+    expect(await replay("m2", 2, 60_000)).toEqual({ ranked: true, reason: "duplicate" });
+    expect(await stored()).toMatchObject({ attempts: 4, best_attempt: 2 });
   });
 
   it("does not rank an unfinished submission", async () => {

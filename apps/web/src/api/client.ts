@@ -25,6 +25,8 @@ export interface NavResult {
     accepted?: boolean;
     steps?: number;
     currentPageId?: number;
+    /** On the move that reached the target: the official time, as the rankings record it. */
+    elapsedMs?: number;
     code?: string;
     message?: string;
   };
@@ -266,12 +268,14 @@ export async function navigate(
   return (await res.json()) as NavResult;
 }
 
-/** One row of a daily top 10 (names only: no ids leave the server). */
+/** One row of a daily top 10: a player's best run (names only: no ids leave the server). */
 export interface BoardRow {
   rank: number;
   name: string;
   steps: number;
   elapsedMs: number;
+  /** Which of the player's finishes today this best run was (1 = their first). */
+  attempt?: number;
   /** This row is you. */
   you: boolean;
 }
@@ -281,8 +285,8 @@ export interface BoardStanding {
   mode: "daily" | "custom";
   /** Ranked players today. */
   total: number;
-  /** Your ranked result: your first finish today (`thisRun` if it's the one just played). */
-  you: { rank: number; steps: number; elapsedMs: number; thisRun: boolean } | null;
+  /** Your ranked result: your best run today (`thisRun` if it's the one just played). */
+  you: { rank: number; steps: number; elapsedMs: number; attempt?: number; thisRun: boolean } | null;
   top: BoardRow[];
 }
 

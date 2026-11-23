@@ -92,6 +92,8 @@ export interface BoardRow {
   name: string;
   steps: number;
   elapsedMs: number;
+  /** Which of the player's finishes today this best run was (1 = their first). */
+  attempt: number;
   /** This row is the player asking. */
   you: boolean;
 }
@@ -99,12 +101,12 @@ export interface BoardRow {
 export interface DailyStanding {
   /** Ranked players today in this language. */
   total: number;
-  /** The player's ranked result (their first finish today), if they have one. */
-  you: { rank: number; steps: number; elapsedMs: number; thisRun: boolean } | null;
+  /** The player's ranked result (their best run today), if they have one; `thisRun` if it's the one just played. */
+  you: { rank: number; steps: number; elapsedMs: number; attempt: number; thisRun: boolean } | null;
   top: BoardRow[];
 }
 
-/** Today's Daily board around one player: their rank among everyone, and the top `limit`. */
+/** Today's board around one player: their best run's rank among everyone, and the top `limit`. */
 export async function dailyStanding(
   env: Env,
   challengeId: string,
@@ -117,7 +119,7 @@ export async function dailyStanding(
     env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM daily_results
                 WHERE challenge_id = ?1 AND wiki_language = ?2 AND rank_eligible = 1) AS total,
-              me.steps AS steps, me.elapsed_ms AS elapsed_ms, me.match_id AS match_id,
+              me.steps AS steps, me.elapsed_ms AS elapsed_ms, me.match_id AS match_id, me.best_attempt AS attempt,
               (SELECT COUNT(*) FROM daily_results d
                 WHERE d.challenge_id = ?1 AND d.wiki_language = ?2 AND d.rank_eligible = 1
                   AND (d.steps < me.steps
@@ -133,6 +135,7 @@ export async function dailyStanding(
         steps: number | null;
         elapsed_ms: number | null;
         match_id: string | null;
+        attempt: number | null;
         better: number;
       }>(),
     getDailyLeaderboard(env, challengeId, language, limit),
@@ -144,6 +147,7 @@ export async function dailyStanding(
           rank: mine.better + 1,
           steps: mine.steps,
           elapsedMs: mine.elapsed_ms,
+          attempt: mine.attempt ?? 1,
           thisRun: mine.match_id === lastMatchId,
         };
   return {
@@ -154,6 +158,7 @@ export async function dailyStanding(
       name: e.displayName,
       steps: e.steps,
       elapsedMs: e.elapsedMs,
+      attempt: e.attempt,
       you: userId !== null && e.userId === userId,
     })),
   };

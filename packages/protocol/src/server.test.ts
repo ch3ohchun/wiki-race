@@ -111,4 +111,15 @@ describe("serverMessage — invalid", () => {
     const m = parseServerMessage(valid.NAVIGATION_ACK);
     expect(m.type).toBe("NAVIGATION_ACK");
   });
+
+  it("carries the official time on the move that finished the race", () => {
+    const ack = (elapsedMs: number) => ({
+      type: "NAVIGATION_ACK",
+      ...senv,
+      payload: { actionId: AID, accepted: true, steps: 3, currentPageId: 150, stateVersion: 4, elapsedMs },
+    });
+    const m = parseServerMessage(ack(70_612));
+    expect(m.type === "NAVIGATION_ACK" && m.payload.elapsedMs).toBe(70_612);
+    expect(() => parseServerMessage(ack(-1))).toThrow();
+  });
 });

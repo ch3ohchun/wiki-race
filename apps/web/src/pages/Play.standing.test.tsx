@@ -53,6 +53,20 @@ async function finish(mode: "daily" | "politics" | "solo" | "custom", deps: Play
   await screen.findByText("You reached the target!");
 }
 
+/** Play Start → Mid → Politics on whatever Play is rendered. */
+async function finishShown() {
+  await screen.findByRole("heading", { name: "Start" });
+  fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Mid"));
+  await screen.findByRole("heading", { name: "Mid" });
+  fireEvent.click(within(screen.getByTestId("reader-article")).getByText("Politics"));
+  await screen.findByText("You reached the target!");
+}
+
+/** The share card's SVG source, from the result screen's preview image. */
+function cardSvg(): string {
+  return decodeURIComponent(screen.getByAltText("share card").getAttribute("src") ?? "");
+}
+
 describe("Play: rankings and the player's name", () => {
   afterEach(() => localStorage.clear());
 
@@ -154,6 +168,36 @@ describe("Play: rankings and the player's name", () => {
     expect(screen.getByTestId("reader-target-about")).toHaveTextContent("Politics is the set of activities of governing.");
   });
 
+  it("notes on the card when your ranked run is another one (a slower replay)", async () => {
+    const board = (thisRun: boolean) => ({
+      mode: "daily" as const,
+      total: 6,
+      you: { rank: 1, steps: 3, elapsedMs: 70_600, thisRun },
+      top: [{ rank: 1, name: "Mei", steps: 3, elapsedMs: 70_600, you: true }],
+    });
+    const replay = makeDeps({ getStanding: vi.fn(async () => board(false)) });
+    const { unmount } = render(
+      <MemoryRouter>
+        <Play mode="daily" deps={replay} />
+      </MemoryRouter>,
+    );
+    await finishShown();
+    await screen.findByTestId("daily-board");
+    expect(cardSvg()).toContain("6 players · best run counts");
+    unmount();
+
+    const first = makeDeps({ getStanding: vi.fn(async () => board(true)) });
+    render(
+      <MemoryRouter>
+        <Play mode="daily" deps={first} />
+      </MemoryRouter>,
+    );
+    await finishShown();
+    await screen.findByTestId("daily-board");
+    expect(cardSvg()).toContain("6 players");
+    expect(cardSvg()).not.toContain("best run counts");
+  });
+
   it("shows today's board after giving up a Daily, ranking the earlier finish", async () => {
     const deps = makeDeps({
       getStanding: vi.fn(async () => ({
@@ -177,7 +221,7 @@ describe("Play: rankings and the player's name", () => {
     expect(await screen.findByTestId("daily-board")).toHaveTextContent("Ana");
     const rank = screen.getByTestId("result-rank");
     expect(rank).toHaveTextContent("Today's rank: #5 of 21");
-    expect(rank).toHaveTextContent("Your first finish today is the one that's ranked");
+    expect(rank).toHaveTextContent("Your best run today is the one that's ranked");
     const img = screen.getByAltText("share card");
     expect(img).toHaveAttribute("data-format", "portrait");
     expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("Ana");

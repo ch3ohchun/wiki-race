@@ -371,6 +371,26 @@ describe("Play (live single-player loop)", () => {
     expect(screen.getByTestId("reader-steps")).toHaveTextContent("0");
   });
 
+  it("shows the official time the server recorded, not this screen's own clock", async () => {
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async (_room: string, move: { toTitle: string }) =>
+      move.toTitle === "Mid"
+        ? { type: "NAVIGATION_ACK", payload: { steps: 1, currentPageId: 2 } }
+        : { type: "NAVIGATION_ACK", payload: { steps: 2, currentPageId: 9, elapsedMs: 75_000 } },
+    );
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    await screen.findByRole("heading", { name: "Mid" });
+    fireEvent.click(reader().getByText("Politics"));
+    await screen.findByText("You reached the target!");
+    expect(screen.getByText("2 steps · 01:15")).toBeInTheDocument();
+  });
+
   it("says why a move was rejected and stays on the page", async () => {
     const deps = makeDeps();
     deps.navigate = vi.fn(async () => ({

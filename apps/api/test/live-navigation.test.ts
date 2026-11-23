@@ -394,3 +394,33 @@ describe("a link that leads back to the same page", () => {
     });
   });
 });
+
+describe("the official time of a finished run", () => {
+  it("comes back on the move that reached the target, and on a retry of it", async () => {
+    await seedUser("time-u");
+    await runInDurableObject(stubFor("time-room"), async (instance, state) => {
+      const room = instance as unknown as RoomDO;
+      room.setTitlesLoader(async (pageId) => (pageId === 1 ? ["Mid"] : pageId === 2 ? ["Goal"] : []));
+      room.setTitleResolver(async (t) => (t === "Mid" ? 2 : t === "Goal" ? 9 : null));
+      await room.ensurePlayer("time-u", "T");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 9, rulesetVersion: "v1", wikiLanguage: "en" });
+      // Pretend the race began 70 seconds ago.
+      const match = (await state.storage.get<{ startedAt: number }>("match"))!;
+      await state.storage.put("match", { ...match, startedAt: Date.now() - 70_000 });
+
+      const mid = await room.handleNavigate("time-u", { actionId: "t1", fromPageId: 1, toTitle: "Mid", serverTime: Date.now() });
+      expect(mid.type === "NAVIGATION_ACK" && mid.payload.elapsedMs).toBeUndefined(); // not finished yet
+
+      const move = { actionId: "t2", fromPageId: 2, toTitle: "Goal" };
+      const goal = await room.handleNavigate("time-u", { ...move, serverTime: Date.now() });
+      expect(goal.type).toBe("NAVIGATION_ACK");
+      const official = goal.type === "NAVIGATION_ACK" ? goal.payload.elapsedMs : undefined;
+      expect(official).toBeGreaterThanOrEqual(70_000);
+      expect(official).toBeLessThan(75_000);
+
+      // The same move again (its response was lost): the same official time.
+      const retry = await room.handleNavigate("time-u", { ...move, serverTime: Date.now() + 5_000 });
+      expect(retry.type === "NAVIGATION_ACK" && retry.payload.elapsedMs).toBe(official);
+    });
+  });
+});

@@ -34,6 +34,7 @@ const zh: ShareCardLabels = {
   beatPlayers: "步數贏過 {pct}% 的玩家",
   skipped: "中間 {n} 站",
   hiddenStops: "中間 {n} 站（防雷隱藏）",
+  attempt: "第 {n} 次",
   notReached: "未抵達",
 };
 
@@ -301,6 +302,17 @@ describe("renderShareCardSvg", () => {
       expect(svg).not.toMatch(/rx="8" fill="#F0C030"/);
       const xs = [1, 2, 3].map((rank) => new RegExp(`<text x="([\\d.]+)"[^>]*>${rank}</text>`).exec(svg)?.[1]);
       expect(new Set(xs).size).toBe(1);
+    });
+
+    it("says which try a best run was, when it wasn't the first", () => {
+      const rows = top10.map((row, i) => (i === 0 ? { ...row, attempt: 3 } : row));
+      const text = textOf(renderShareCardSvg({ ...withBoard, board: { title: "Top 10 today", rows } }, "portrait"));
+      expect(text).toContain("3 steps · 00:40 · try 3");
+      expect(text).not.toContain("try 1");
+      const zhText = textOf(
+        renderShareCardSvg({ ...withBoard, labels: zh, locale: "zh-TW", board: { title: "今日前 10 名", rows } }, "portrait"),
+      );
+      expect(zhText).toContain("3 步 · 00:40 · 第 3 次");
     });
 
     it("has room under the stories' tall route too", () => {

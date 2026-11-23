@@ -31,6 +31,7 @@ describe("cardLabels", () => {
       expect(labels.beatPlayers).toContain("{pct}");
       expect(labels.skipped).toContain("{n}");
       expect(labels.hiddenStops).toContain("{n}");
+      expect(labels.attempt).toContain("{n}");
     }
   });
 

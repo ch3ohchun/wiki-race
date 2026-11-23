@@ -40,6 +40,8 @@ export interface ShareCardLabels {
   skipped: string;
   /** `{n}` is replaced by how many stops are hidden (see `hideMiddleStops`). */
   hiddenStops: string;
+  /** A board line's try, when its best run wasn't the first: `{n}` is the try's number. */
+  attempt: string;
   notReached: string;
 }
 
@@ -54,6 +56,7 @@ export const DEFAULT_CARD_LABELS: ShareCardLabels = {
   beatPlayers: "Beat {pct}% of players",
   skipped: "{n} more",
   hiddenStops: "Hidden stops: {n}",
+  attempt: "try {n}",
   notReached: "Not reached",
 };
 
@@ -63,6 +66,8 @@ export interface ShareCardBoardRow {
   name: string;
   steps: number;
   elapsedMs: number;
+  /** Which of the player's finishes today this best run was; shown when it isn't the first. */
+  attempt?: number;
   /** The player sharing the card: their line is highlighted. */
   you?: boolean;
 }
@@ -563,7 +568,8 @@ function renderBoard(
         `<rect x="${r(cx - 12)}" y="${r(rowTop + 3)}" width="${r(colW + 24)}" height="${BOARD_ROW_H - 6}" rx="8" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>`,
       );
     }
-    const result = `${row.steps} ${stepsUnitFor(labels, row.steps, locale)} · ${formatElapsed(row.elapsedMs)}`;
+    const tries = (row.attempt ?? 1) > 1 ? ` · ${labels.attempt.replace("{n}", String(row.attempt))}` : "";
+    const result = `${row.steps} ${stepsUnitFor(labels, row.steps, locale)} · ${formatElapsed(row.elapsedMs)}${tries}`;
     const resultW = estimateTextWidth(result, 24);
     const nameX = cx + 52;
     out.push(

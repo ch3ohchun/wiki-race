@@ -149,12 +149,12 @@ describe("Daily: today's rank and top 10", () => {
       body: JSON.stringify({ name: "Marco" }),
     });
     await seedDaily(me.userId, 4, 80_000, Date.now() - 60_000);
-    // A replay later in the day is played, but the first finish is the ranked one.
+    // A later run that isn't the stored best (so this run isn't the ranked one).
     await seedGame(me.userId, { mode: "daily", lang: DAILY_LANG, start: 1, steps: 3, ms: 31_500 });
 
     const standing = await get(`/api/daily/standing?lang=${DAILY_LANG}`, me.cookie);
     expect(standing.total).toBe(13);
-    expect(standing.you).toEqual({ rank: 12, steps: 4, elapsedMs: 80_000, thisRun: false });
+    expect(standing.you).toEqual({ rank: 12, steps: 4, elapsedMs: 80_000, attempt: 1, thisRun: false });
     const top = standing.top as Array<{ rank: number; name: string; steps: number; you: boolean }>;
     expect(top).toHaveLength(10);
     expect(top[0]).toMatchObject({ rank: 1, name: "Player 0", steps: 2, you: false });
@@ -176,7 +176,7 @@ describe("Daily: today's rank and top 10", () => {
     await seedDaily(me.userId, 2, 20_000, Date.now());
 
     const standing = await get(`/api/daily/standing?lang=${DAILY_LANG}`, me.cookie);
-    expect(standing.you).toEqual({ rank: 1, steps: 2, elapsedMs: 20_000, thisRun: true });
+    expect(standing.you).toEqual({ rank: 1, steps: 2, elapsedMs: 20_000, attempt: 1, thisRun: true });
     const top = standing.top as Array<{ name: string; you: boolean }>;
     expect(top[0]).toMatchObject({ name: "Swift", you: true });
   });
@@ -328,7 +328,7 @@ describe("Custom Daily: the same rank and top 10 as the Daily, for its own race"
 
     const standing = await get(`/api/custom/standing?lang=${LANG}`, me.cookie);
     // c0 (3 steps) and c1 (4 steps, faster) are ahead of you.
-    expect(standing.you).toEqual({ rank: 3, steps: 4, elapsedMs: 45_000, thisRun: true });
+    expect(standing.you).toEqual({ rank: 3, steps: 4, elapsedMs: 45_000, attempt: 1, thisRun: true });
     expect(standing.total).toBe(5);
     const top = standing.top as Array<{ rank: number; name: string; you: boolean }>;
     expect(top.map((r) => r.name)).toEqual(["Custom c0", "Custom c1", "Kai", "Custom c2", "Custom c3"]);

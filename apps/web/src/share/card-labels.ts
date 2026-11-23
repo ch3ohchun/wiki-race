@@ -13,6 +13,7 @@ export function cardLabels(t: (key: string) => string): ShareCardLabels {
     beatPlayers: t("card.beatPlayers"),
     skipped: t("card.skipped"),
     hiddenStops: t("card.hiddenStops"),
+    attempt: t("card.attempt"),
     notReached: t("card.notReached"),
   };
 }

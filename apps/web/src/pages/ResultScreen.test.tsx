@@ -71,7 +71,7 @@ describe("ResultScreen: where the run stands", () => {
       standing: { mode: "daily", total: 340, you: { rank: 57, steps: 6, elapsedMs: 200_000, thisRun: false }, top: rows(10) },
     });
     expect(screen.getByTestId("result-rank")).toHaveTextContent("Today's rank: #57 of 340");
-    expect(screen.getByTestId("result-rank")).toHaveTextContent("Your first finish today is the one that's ranked");
+    expect(screen.getByTestId("result-rank")).toHaveTextContent("Your best run today is the one that's ranked");
     const items = within(screen.getByTestId("daily-board")).getAllByRole("listitem");
     expect(items[items.length - 1]).toHaveTextContent("57You6 steps · 03:20");
   });
@@ -100,6 +100,14 @@ describe("ResultScreen: where the run stands", () => {
     const img = screen.getByAltText("share card");
     expect(img).toHaveAttribute("data-format", "square");
     expect(img).toHaveAttribute("height", "1080");
+  });
+
+  it("says which try a player's best run was, when it wasn't their first", () => {
+    const top = rows(3, 2).map((row) => (row.rank === 1 ? { ...row, attempt: 4 } : row));
+    show({ standing: { mode: "daily", total: 3, you: { rank: 2, steps: 3, elapsedMs: 31_000, attempt: 1, thisRun: true }, top } });
+    const items = within(screen.getByTestId("daily-board")).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("3 steps · 00:30 · try 4");
+    expect(items[1]).not.toHaveTextContent("try");
   });
 
   it("Politics: compared only with players from the same start", () => {

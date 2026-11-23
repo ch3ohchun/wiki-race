@@ -51,7 +51,13 @@ function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
           </span>
         )}
       </span>
-      <span className="text-[13px]">{t("play.result", { steps: row.steps, time: formatElapsed(row.elapsedMs) })}</span>
+      <span className="text-[13px]">
+        {t("play.result", { steps: row.steps, time: formatElapsed(row.elapsedMs) })}
+        {/* A best run from a replay says which try it was: a route already known is quicker. */}
+        {(row.attempt ?? 1) > 1 && (
+          <span className="text-[11px] text-[#6B4A2B]"> · {t("play.attempt", { n: row.attempt })}</span>
+        )}
+      </span>
     </li>
   );
 }
@@ -80,7 +86,14 @@ function DailyBoard({ standing }: { standing: BoardStanding }) {
               ⋯
             </li>
             <BoardLine
-              row={{ rank: you.rank, name: t("play.boardYou"), steps: you.steps, elapsedMs: you.elapsedMs, you: true }}
+              row={{
+                rank: you.rank,
+                name: t("play.boardYou"),
+                steps: you.steps,
+                elapsedMs: you.elapsedMs,
+                ...(you.attempt !== undefined ? { attempt: you.attempt } : {}),
+                you: true,
+              }}
               badge={false}
             />
           </>
@@ -141,9 +154,9 @@ export function ResultScreen({
         {daily?.you != null && (
           <p data-testid="result-rank" className="mt-1 text-sm font-semibold text-[#7A5200]">
             {t("play.rank", { rank: daily.you.rank, total: daily.total })}
-            {/* The ranked result is the first finish today: say so unless it's this very run. */}
+            {/* The ranked result is the best run today: say so unless it's this very run. */}
             {(!reached || !daily.you.thisRun) && (
-              <span className="block text-xs font-normal text-[#6B4A2B]">{t("play.rankFirstRun")}</span>
+              <span className="block text-xs font-normal text-[#6B4A2B]">{t("play.rankBestRun")}</span>
             )}
           </p>
         )}

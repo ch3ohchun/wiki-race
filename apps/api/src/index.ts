@@ -308,11 +308,14 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
     return Response.json({ error: "politics_unavailable", language }, { status: 404 });
   }
 
+  // Load what the player will see first, then start the room: its clock is the
+  // official time, so it must not run while the server is still loading pages.
+  const [startArticle, targetArticle] = await Promise.all([
+    articleOrNull(env, language, startPageId),
+    articleOrNull(env, language, targetPageId), // for its summary
+  ]);
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-  // Load the start article (and the target, for its summary) while the room starts.
-  const startArticleP = articleOrNull(env, language, startPageId);
-  const targetArticleP = articleOrNull(env, language, targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -331,11 +334,7 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const [data, startArticle, targetArticle] = await Promise.all([
-    res.json() as Promise<Record<string, unknown>>,
-    startArticleP,
-    targetArticleP,
-  ]);
+  const data = (await res.json()) as Record<string, unknown>;
   return Response.json({
     roomId,
     mode: "politics",
@@ -360,12 +359,16 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "unavailable", date, language }, { status: 404 });
   }
 
+  // Load what the player will see first, then start the room: its clock is the
+  // official time, so it must not run while the server is still loading pages.
+  // Both are bundled (the target for its title and summary; both pre-warmed by
+  // the cron), so the client can render at once.
+  const [startArticle, targetArticle] = await Promise.all([
+    articleOrNull(env, language, challenge.startPageId),
+    articleOrNull(env, language, challenge.targetPageId),
+  ]);
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-  // Bundle the start article and the target's title (both pre-warmed by the cron),
-  // loaded while the room starts, so the client can render immediately.
-  const startArticleP = articleOrNull(env, language, challenge.startPageId);
-  const targetArticleP = articleOrNull(env, language, challenge.targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -376,11 +379,7 @@ async function handleDailyStart(request: Request, env: Env): Promise<Response> {
       }),
     }),
   );
-  const [data, startArticle, targetArticle] = await Promise.all([
-    res.json() as Promise<Record<string, unknown>>,
-    startArticleP,
-    targetArticleP,
-  ]);
+  const data = (await res.json()) as Record<string, unknown>;
   return Response.json({
     roomId,
     ...data,
@@ -417,10 +416,14 @@ async function handleCustomDailyStart(request: Request, env: Env): Promise<Respo
     return Response.json({ error: "unavailable", date, language }, { status: 404 });
   }
 
+  // Load what the player will see first, then start the room: its clock is the
+  // official time, so it must not run while the server is still loading pages.
+  const [startArticle, targetArticle] = await Promise.all([
+    articleOrNull(env, language, challenge.startPageId),
+    articleOrNull(env, language, challenge.targetPageId),
+  ]);
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-  const startArticleP = articleOrNull(env, language, challenge.startPageId);
-  const targetArticleP = articleOrNull(env, language, challenge.targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -431,11 +434,7 @@ async function handleCustomDailyStart(request: Request, env: Env): Promise<Respo
       }),
     }),
   );
-  const [data, startArticle, targetArticle] = await Promise.all([
-    res.json() as Promise<Record<string, unknown>>,
-    startArticleP,
-    targetArticleP,
-  ]);
+  const data = (await res.json()) as Record<string, unknown>;
   return Response.json({
     roomId,
     ...data,
@@ -483,11 +482,15 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
     return Response.json({ error: "content_unavailable", language }, { status: 503 });
   }
 
+  // Load what the player will see first, then start the room: its clock is the
+  // official time, so it must not run while the server is still loading pages.
+  // Both ends come from the Solo pool, which the cron keeps in the article cache.
+  const [startArticle, targetArticle] = await Promise.all([
+    articleOrNull(env, language, pair.startPageId),
+    articleOrNull(env, language, pair.targetPageId),
+  ]);
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-  // Both ends come from the Solo pool, which the cron keeps in the article cache.
-  const startArticleP = articleOrNull(env, language, pair.startPageId);
-  const targetArticleP = articleOrNull(env, language, pair.targetPageId);
   const res = await stub.fetch(
     new Request(`https://room/${roomId}/live/start`, {
       method: "POST",
@@ -505,11 +508,7 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
       }),
     }),
   );
-  const [data, startArticle, targetArticle] = await Promise.all([
-    res.json() as Promise<Record<string, unknown>>,
-    startArticleP,
-    targetArticleP,
-  ]);
+  const data = (await res.json()) as Record<string, unknown>;
   return Response.json({
     roomId,
     mode: "solo",
