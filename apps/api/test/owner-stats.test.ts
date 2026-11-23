@@ -1,6 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { collectOwnerStats, renderOwnerStats, statsKey } from "../src/owner-stats";
+import type { Env } from "../src/env";
+import { collectOwnerStats, ownerNames, renderOwnerStats, statsKey } from "../src/owner-stats";
 import { routeLimit } from "../src/rate-limit";
 
 const BASE = "https://wikirace.test";
@@ -9,7 +10,13 @@ const DAY = 24 * HOUR;
 // A clock far from every other test's data, so the windows below hold only these games.
 const NOW = Date.UTC(2099, 0, 15, 12, 0, 0);
 
-async function seedGame(userId: string, mode: string, lang: string, at: number, result = "win"): Promise<string> {
+async function seedGame(
+  userId: string,
+  mode: string,
+  lang: string,
+  at: number,
+  { result = "win", steps = 3 }: { result?: string; steps?: number } = {},
+): Promise<string> {
   const matchId = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
@@ -17,65 +24,115 @@ async function seedGame(userId: string, mode: string, lang: string, at: number, 
     ).bind(matchId, mode, lang, 1, 2, "v1", "finished", at, at + 60_000),
     env.DB.prepare(
       "INSERT INTO match_players (match_id, user_id, steps, elapsed_ms, finished_at, result, is_ranked) VALUES (?,?,?,?,?,?,?)",
-    ).bind(matchId, userId, 3, 60_000, at + 60_000, result, 0),
+    ).bind(matchId, userId, steps, 60_000, at + 60_000, result, 0),
   ]);
   return matchId;
 }
 
+async function seedDailyFinish(challengeId: string, userId: string, matchId: string): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,?,?)",
+  )
+    .bind(crypto.randomUUID(), challengeId, "zh-tw", userId, matchId, 3, 60_000, 1, NOW - 2 * HOUR)
+    .run();
+}
+
 describe("the owner's player counts", () => {
   beforeAll(async () => {
-    for (const id of ["stat-1", "stat-2", "stat-3", "stat-4"]) {
+    const users: Array<[string, string]> = [
+      ["stat-1", "Player One"],
+      ["stat-2", "Player Two"],
+      ["stat-3", "Player Three"],
+      ["stat-4", "Player Four"],
+      ["own-1", "ch3ohchun"], // the owner, on two browsers (any case)
+      ["own-2", "CH3OHCHUN"],
+    ];
+    for (const [id, name] of users) {
       await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
-        .bind(id, `Secret Name ${id}`, 0)
+        .bind(id, name, 0)
         .run();
     }
     await seedGame("stat-1", "solo", "en", NOW - 1 * HOUR);
     const daily = await seedGame("stat-1", "daily", "zh-tw", NOW - 2 * HOUR);
-    await seedGame("stat-2", "solo", "en", NOW - 3 * HOUR, "dnf"); // gave up / timed out
+    await seedGame("stat-2", "solo", "en", NOW - 3 * HOUR, { result: "dnf", steps: 0 }); // opened, never clicked
     await seedGame("stat-3", "politics", "ja", NOW - 3 * DAY); // first played three days ago
     await seedGame("stat-4", "custom", "en", NOW - 10 * DAY); // outside the 7-day window
+    // The owner's own games: never in the players' numbers.
+    await seedGame("own-1", "solo", "en", NOW - 30 * 60_000);
+    const ownDaily = await seedGame("own-1", "daily", "zh-tw", NOW - 4 * HOUR);
+    await seedGame("own-2", "politics", "en", NOW - 2 * DAY, { result: "dnf", steps: 0 });
 
-    // stat-1's Daily finish ranks today.
+    // Today's Daily: stat-1 and the owner both finished; only stat-1 is counted.
     const challengeId = crypto.randomUUID();
     await env.DB.prepare(
       "INSERT INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
     )
       .bind(challengeId, "2099-01-15", "s", "t", "published", 0)
       .run();
-    await env.DB.prepare(
-      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,?,?)",
-    )
-      .bind(crypto.randomUUID(), challengeId, "zh-tw", "stat-1", daily, 3, 60_000, 1, NOW - 2 * HOUR)
-      .run();
+    await seedDailyFinish(challengeId, "stat-1", daily);
+    await seedDailyFinish(challengeId, "own-1", ownDaily);
   });
 
-  it("counts players and games by window, day, mode and language", async () => {
+  it("counts other people's players and games by window, day, mode and language", async () => {
     const s = await collectOwnerStats(env, NOW);
-    expect(s.last24h).toEqual({ players: 2, games: 3, finished: 2 });
-    expect(s.last7d).toEqual({ players: 3, games: 4, finished: 3 });
+    expect(s.last24h).toEqual({ players: 2, movers: 1, games: 3, finished: 2 });
+    expect(s.last7d).toEqual({ players: 3, movers: 2, games: 4, finished: 3 });
     expect(s.allTime.players).toBeGreaterThanOrEqual(4);
-    expect(s.lastGameAt).toBe(NOW - 1 * HOUR);
+    expect(s.lastGameAt).toBe(NOW - 1 * HOUR); // the owner's game 30 minutes ago isn't "the last game"
 
     expect(s.days).toHaveLength(14);
-    expect(s.days[0]).toEqual({ day: "2099-01-15", players: 2, games: 3, finished: 2, newPlayers: 2 });
-    expect(s.days[1]).toEqual({ day: "2099-01-14", players: 0, games: 0, finished: 0, newPlayers: 0 });
-    expect(s.days[3]).toEqual({ day: "2099-01-12", players: 1, games: 1, finished: 1, newPlayers: 1 });
+    expect(s.days[0]).toEqual({ day: "2099-01-15", players: 2, movers: 1, games: 3, finished: 2, newPlayers: 2 });
+    expect(s.days[1]).toEqual({ day: "2099-01-14", players: 0, movers: 0, games: 0, finished: 0, newPlayers: 0 });
+    expect(s.days[3]).toEqual({ day: "2099-01-12", players: 1, movers: 1, games: 1, finished: 1, newPlayers: 1 });
 
-    expect(s.modes).toEqual([
-      { mode: "solo", players: 2, games: 2, finished: 1 },
-      expect.objectContaining({ games: 1 }),
-      expect.objectContaining({ games: 1 }),
-    ]);
+    expect(s.modes[0]).toEqual({ mode: "solo", players: 2, movers: 1, games: 2, finished: 1 });
     expect(s.modes.map((m) => m.mode).sort()).toEqual(["daily", "politics", "solo"]);
-    expect(s.languages[0]).toEqual({ language: "en", players: 2, games: 2, finished: 1 });
+    expect(s.languages[0]).toEqual({ language: "en", players: 2, movers: 1, games: 2, finished: 1 });
     expect(s.dailies).toEqual([{ kind: "daily", language: "zh-tw", finishers: 1 }]);
   });
 
-  it("shows only totals: no player's name or id is on the page", async () => {
+  it("counts the owner's browsers apart, whatever the case of the name", async () => {
+    const s = await collectOwnerStats(env, NOW);
+    expect(s.owner).toEqual({
+      names: ["ch3ohchun"],
+      players: 2,
+      movers: 1,
+      games: 3,
+      finished: 2,
+      lastGameAt: NOW - 30 * 60_000,
+    });
+  });
+
+  it("lists the most active browsers of the week by name, the owner's left out", async () => {
+    const s = await collectOwnerStats(env, NOW);
+    expect(s.active.map((a) => a.name)).toEqual(["Player One", "Player Two", "Player Three"]);
+    expect(s.active[0]).toEqual({
+      name: "Player One",
+      games: 2,
+      finished: 2,
+      firstAt: NOW - 2 * HOUR,
+      lastAt: NOW - 1 * HOUR,
+    });
+  });
+
+  it("shows names but never an id", async () => {
     const html = renderOwnerStats(await collectOwnerStats(env, NOW));
     expect(html).toContain("WikiRace 玩家統計");
-    expect(html).toContain("單人挑戰");
-    expect(html).not.toMatch(/Secret Name|stat-[1-4]/);
+    expect(html).toContain("你自己（ch3ohchun）");
+    expect(html).toContain("2 個瀏覽器 · 3 場遊戲");
+    expect(html).toContain("Player One");
+    expect(html).toContain("其中 1 位點過連結");
+    expect(html).not.toMatch(/stat-[1-4]|own-[12]/);
+    // Days list back to the oldest game in the window (01-05, gaps kept), not the empty days before it.
+    expect(html).toContain(">01-11<");
+    expect(html).toContain(">01-05<");
+    expect(html).not.toContain(">01-04<");
+  });
+
+  it("takes the owner's names from STATS_OWNER_NAMES", () => {
+    expect(ownerNames({} as Env)).toEqual(["ch3ohchun"]);
+    expect(ownerNames({ STATS_OWNER_NAMES: " Alice, BOB ,," } as Env)).toEqual(["alice", "bob"]);
+    expect(ownerNames({ STATS_OWNER_NAMES: " , " } as Env)).toEqual(["ch3ohchun"]);
   });
 
   it("opens only with the owner's key; any other key is a plain 404", async () => {

@@ -31,4 +31,9 @@ export interface Env {
    * a committed default (see owner-stats.ts); set it to change the link.
    */
   STATS_KEY?: string;
+  /**
+   * The owner's player names, comma-separated (any case): browsers named one of
+   * them are counted apart on the stats page. Unset → "ch3ohchun".
+   */
+  STATS_OWNER_NAMES?: string;
 }
