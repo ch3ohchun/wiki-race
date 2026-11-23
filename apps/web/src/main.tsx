@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
 import "./i18n";
+import { movedTo } from "./lib/home-origin";
 import { Home } from "./pages/Home";
 import { Play } from "./pages/Play";
 import "./index.css";
@@ -20,13 +21,20 @@ const router = createBrowserRouter([
   { path: "/quick", element: <Navigate to="/" replace /> },
 ]);
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
-  throw new Error("Root element #root not found");
-}
+// On the old address, go to the same page at the game's home before anything
+// starts here: a session or a game on this address would be a second player.
+const moved = movedTo(location.href);
+if (moved !== null) {
+  location.replace(moved);
+} else {
+  const rootElement = document.getElementById("root");
+  if (!rootElement) {
+    throw new Error("Root element #root not found");
+  }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-);
+  createRoot(rootElement).render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
+}
