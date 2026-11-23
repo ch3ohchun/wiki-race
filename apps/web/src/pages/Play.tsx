@@ -255,6 +255,14 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const onNavigate = useCallback(
     async (title: string) => {
       if (match === null || article === null || navigating) return;
+      const pre = getPrefetched(match.wikiLanguage, title);
+      // A link that leads back to this very article — on Wikipedia, a redirect to
+      // it (another name, or one of its sections) — isn't a move. When the warmed
+      // copy already shows that, say so at once; otherwise the server will.
+      if (pre !== null && pre.pageId === article.pageId) {
+        say(t("play.nav.samePage"));
+        return;
+      }
       setNavigating(true);
       // Leaving this page: its not-yet-started prefetches are no longer useful and
       // must not delay the next page's.
@@ -262,7 +270,6 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       // Optimistic render: if we prefetched this link, show it immediately while
       // the server confirms the move — the click feels instant.
       const previous = article;
-      const pre = getPrefetched(match.wikiLanguage, title);
       if (pre !== null) setArticle(pre);
 
       // One actionId per click. If the request fails without an answer (dropped

@@ -334,6 +334,43 @@ describe("Play (live single-player loop)", () => {
     expect(actionIds[1]).toBe(actionIds[0]);
   });
 
+  it("tells a link that leads back to this article apart, without a step or a request", async () => {
+    _resetPrefetch();
+    // "Mid" here is a redirect to the Start article itself (like 鋼印 on 印章).
+    await prefetch("en", "Mid", (async () => ({ ok: true, json: async () => start }) as unknown as Response) as unknown as typeof fetch);
+    const deps = makeDeps();
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    expect(await screen.findByTestId("reader-notice")).toHaveTextContent("That link leads back to this same article");
+    expect(deps.navigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("reader-steps")).toHaveTextContent("0");
+    _resetPrefetch();
+  });
+
+  it("says so when the server finds the link leads back to this article", async () => {
+    _resetPrefetch();
+    const deps = makeDeps();
+    deps.navigate = vi.fn(async () => ({
+      type: "ERROR",
+      payload: { code: "NAV_SAME_PAGE", message: "Navigation rejected (same_page)", currentPageId: 1, steps: 0 },
+    }));
+    render(
+      <MemoryRouter>
+        <Play mode="solo" deps={deps} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: "Start" });
+    fireEvent.click(reader().getByText("Mid"));
+    expect(await screen.findByTestId("reader-notice")).toHaveTextContent("That link leads back to this same article");
+    expect(screen.getByRole("heading", { name: "Start" })).toBeInTheDocument();
+    expect(screen.getByTestId("reader-steps")).toHaveTextContent("0");
+  });
+
   it("says why a move was rejected and stays on the page", async () => {
     const deps = makeDeps();
     deps.navigate = vi.fn(async () => ({

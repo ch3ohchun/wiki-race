@@ -72,6 +72,7 @@ export const pt: Translation = {
     nav: {
       missing: "Esse artigo não existe na Wikipédia. Tente outro link.",
       notAllowed: "Esse link não pode ser seguido a partir desta página. Tente outro.",
+      samePage: "Esse link leva de volta a este mesmo artigo na Wikipédia (é outro nome do artigo ou uma das suas seções), então não conta como passo. Tente outro link.",
       busy: "A Wikipédia não respondeu a tempo. Clique de novo.",
       offline: "Não foi possível falar com o servidor. Verifique sua conexão e clique de novo.",
       failed: "Essa jogada não foi registrada. Clique de novo.",

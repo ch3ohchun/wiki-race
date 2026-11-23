@@ -72,6 +72,7 @@ export const de: Translation = {
     nav: {
       missing: "Diesen Artikel gibt es in Wikipedia nicht. Probiere einen anderen Link.",
       notAllowed: "Diesem Link kann von dieser Seite aus nicht gefolgt werden. Probiere einen anderen.",
+      samePage: "Dieser Link führt auf Wikipedia zu genau diesem Artikel zurück (ein anderer Name dafür oder einer seiner Abschnitte) und zählt daher nicht als Schritt. Versuche einen anderen Link.",
       busy: "Wikipedia hat nicht rechtzeitig geantwortet. Bitte klicke noch einmal.",
       offline: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und klicke noch einmal.",
       failed: "Dieser Zug ist nicht angekommen. Bitte klicke noch einmal.",

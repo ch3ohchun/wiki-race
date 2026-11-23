@@ -78,6 +78,7 @@ export const fr: Translation = {
     nav: {
       missing: "Cet article n’existe pas sur Wikipédia. Essayez un autre lien.",
       notAllowed: "Ce lien ne peut pas être suivi depuis cette page. Essayez-en un autre.",
+      samePage: "Ce lien ramène à ce même article sur Wikipédia (c’est un autre nom de l’article ou l’une de ses sections), donc il ne compte pas comme un pas. Essayez un autre lien.",
       busy: "Wikipédia n’a pas répondu à temps. Cliquez à nouveau.",
       offline: "Impossible de joindre le serveur. Vérifiez votre connexion et cliquez à nouveau.",
       failed: "Ce coup n’a pas été pris en compte. Cliquez à nouveau.",

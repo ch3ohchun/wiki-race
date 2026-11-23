@@ -84,6 +84,15 @@ describe("applyMove — step counting", () => {
 });
 
 describe("applyMove — rejection and duplicate handling", () => {
+  it("rejects a link that leads back to the same page, without a step", () => {
+    // On Wikipedia, "Steel stamp" can redirect to the "Seal" article it's linked from.
+    const loops = new LinkSnapshot([{ pageId: 1, linkedPageIds: [1, 2] }]);
+    const result = applyMove(initialProgress(1), { actionId: "a1", fromPageId: 1, toPageId: 1, serverTime: 0 }, loops, 9);
+    expect(result).toMatchObject({ accepted: false, rejection: "same_page", finished: false });
+    expect(result.progress.steps).toBe(0);
+    expect(result.progress.appliedActionIds).toEqual([]);
+  });
+
   it("rejects an illegal (non-linked) move", () => {
     const r = applyMove(
       initialProgress(1),

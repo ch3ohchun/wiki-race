@@ -72,6 +72,7 @@ export const id: Translation = {
     nav: {
       missing: "Artikel itu tidak ada di Wikipedia. Coba tautan lain.",
       notAllowed: "Tautan itu tidak bisa diikuti dari halaman ini. Coba yang lain.",
+      samePage: "Tautan ini di Wikipedia mengarah kembali ke artikel ini sendiri (nama lain artikel ini atau salah satu bagiannya), jadi tidak dihitung sebagai langkah. Coba tautan lain.",
       busy: "Wikipedia tidak menjawab tepat waktu. Silakan klik lagi.",
       offline: "Server tidak bisa dihubungi. Periksa koneksimu lalu klik lagi.",
       failed: "Langkah itu tidak tercatat. Silakan klik lagi.",

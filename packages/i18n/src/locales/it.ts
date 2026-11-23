@@ -75,6 +75,7 @@ export const it: Translation = {
     nav: {
       missing: "Questa voce non esiste su Wikipedia. Prova un altro link.",
       notAllowed: "Questo link non si può seguire da questa pagina. Provane un altro.",
+      samePage: "Questo link riporta allo stesso articolo su Wikipedia (è un altro nome dell’articolo o una sua sezione), quindi non conta come passo. Prova un altro link.",
       busy: "Wikipedia non ha risposto in tempo. Clicca di nuovo.",
       offline: "Impossibile raggiungere il server. Controlla la connessione e clicca di nuovo.",
       failed: "Questa mossa non è andata a buon fine. Clicca di nuovo.",

@@ -9,6 +9,9 @@ export function navErrorKey(code: string | undefined): string {
     case "NAV_ILLEGAL":
     case "NAV_ILLEGAL_LINK":
       return "play.nav.notAllowed";
+    // A redirect back to the page the player is on (another name for it, or a section).
+    case "NAV_SAME_PAGE":
+      return "play.nav.samePage";
     case "UPSTREAM_ERROR":
       return "play.nav.busy";
     default:

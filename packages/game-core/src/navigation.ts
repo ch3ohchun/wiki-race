@@ -32,7 +32,10 @@ export type MoveRejection =
   | "duplicate" // actionId already applied — idempotent, not an error
   | "already_finished"
   | "out_of_sync" // fromPageId does not match current page
-  | "illegal_link";
+  | "illegal_link"
+  // The link leads back to the page the player is on — on Wikipedia, a redirect
+  // to this article (another name for it, or one of its sections). Not a move.
+  | "same_page";
 
 export interface MoveResult {
   readonly accepted: boolean;
@@ -68,6 +71,9 @@ export function applyMove(
   }
   if (!snapshot.isLegalMove(command.fromPageId, command.toPageId)) {
     return { accepted: false, rejection: "illegal_link", progress, finished: false };
+  }
+  if (command.toPageId === command.fromPageId) {
+    return { accepted: false, rejection: "same_page", progress, finished: false };
   }
 
   const finished = command.toPageId === targetPageId;

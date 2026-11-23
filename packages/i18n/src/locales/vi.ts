@@ -75,6 +75,7 @@ export const vi: Translation = {
     nav: {
       missing: "Bài viết này không có trên Wikipedia. Hãy thử liên kết khác.",
       notAllowed: "Không thể đi theo liên kết này từ trang này. Hãy thử liên kết khác.",
+      samePage: "Liên kết này trên Wikipedia dẫn ngược về chính bài này (là tên gọi khác của bài hoặc một mục trong bài), nên không tính là một bước. Hãy thử liên kết khác.",
       busy: "Wikipedia không phản hồi kịp. Hãy bấm lại.",
       offline: "Không kết nối được máy chủ. Hãy kiểm tra mạng rồi bấm lại.",
       failed: "Nước đi này chưa được ghi nhận. Hãy bấm lại.",

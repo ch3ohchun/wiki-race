@@ -77,6 +77,7 @@ export const en = {
     nav: {
       missing: "That article doesn't exist on Wikipedia. Try another link.",
       notAllowed: "That link can't be followed from this page. Try another one.",
+      samePage: "That link leads back to this same article on Wikipedia (it's another name for it, or one of its sections), so it doesn't count as a move. Try another link.",
       busy: "Wikipedia didn't answer in time. Please click again.",
       offline: "Couldn't reach the server. Check your connection and click again.",
       failed: "That move didn't go through. Please click again.",

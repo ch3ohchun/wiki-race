@@ -368,3 +368,29 @@ describe("live match lazy link engine", () => {
     });
   });
 });
+
+describe("a link that leads back to the same page", () => {
+  it("is turned away without a step (e.g. 鋼印 redirects to 印章, the page it's on)", async () => {
+    await seedUser("loop-u");
+    await runInDurableObject(stubFor("loop-room"), async (instance) => {
+      const room = instance as unknown as RoomDO;
+      room.setTitlesLoader(async (pageId) => (pageId === 1 ? ["鋼印", "Next"] : []));
+      // "鋼印" is a redirect to this very article; "Next" is a real move.
+      room.setTitleResolver(async (t) => (t === "鋼印" ? 1 : t === "Next" ? 2 : null));
+      await room.ensurePlayer("loop-u", "L");
+      await room.startLiveMatch({ startPageId: 1, targetPageId: 9, rulesetVersion: "v1", wikiLanguage: "zh-tw" });
+
+      const loop = await room.handleNavigate("loop-u", { actionId: "l1", fromPageId: 1, toTitle: "鋼印", serverTime: Date.now() });
+      expect(loop.type).toBe("ERROR");
+      if (loop.type === "ERROR") {
+        expect(loop.payload.code).toBe("NAV_SAME_PAGE");
+        expect(loop.payload).toMatchObject({ currentPageId: 1, steps: 0 });
+      }
+      // Clicking it again changes nothing either; a real link still counts as the first step.
+      await room.handleNavigate("loop-u", { actionId: "l2", fromPageId: 1, toTitle: "鋼印", serverTime: Date.now() });
+      const next = await room.handleNavigate("loop-u", { actionId: "n1", fromPageId: 1, toTitle: "Next", serverTime: Date.now() });
+      expect(next.type).toBe("NAVIGATION_ACK");
+      if (next.type === "NAVIGATION_ACK") expect(next.payload).toMatchObject({ steps: 1, currentPageId: 2 });
+    });
+  });
+});
