@@ -16,7 +16,7 @@ export const pt: Translation = {
   modes: {
     daily: { title: "Desafio diário", description: "O mesmo início e destino para todo mundo, todos os dias" },
     quick: { title: "Partida rápida", description: "Dispute em tempo real com um adversário aleatório" },
-    solo: { title: "Desafio solo", description: "Corrida entre dois artigos reais aleatórios" },
+    solo: { title: "Desafio solo", description: "Escolha o início e o destino, role o dado ou ajude um barco a chegar ao porto" },
     politics: { title: "Todas as correntes levam ao Estado", description: "Destino fixo “Política”, início livre" },
     custom: { title: "Virada diária", description: "Um início diário compartilhado, todos os caminhos levam à Política" },
   },
@@ -31,6 +31,46 @@ export const pt: Translation = {
     win: "Você venceu!",
     lose: "Você perdeu",
     draw: "Empate",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Escolha um início e um destino, ou role o dado para uma corrida aleatória.",
+    start: "Início",
+    target: "Destino",
+    placeholder: "Digite o título de um artigo",
+    searching: "Pesquisando…",
+    noResults: "Nenhum artigo com esse nome.",
+    searchFailed: "A pesquisa não está funcionando agora. Tente novamente mais tarde.",
+    rollStart: "Sortear um início",
+    rollTarget: "Sortear um destino",
+    rollBoth: "Sortear os dois",
+    go: "Zarpar",
+    preparing: "Preparando uma corrida…",
+    chooseFromList: "Escolha um artigo entre as sugestões.",
+    samePage: "O início e o destino precisam ser artigos diferentes.",
+    drawFailed: "O dado não rolou. Tente novamente.",
+    raceNew: "Ninguém fez esta corrida ainda: você seria a primeira pessoa.",
+    raceTried: "{{tried}} jogadores partiram nesta corrida; ninguém chegou ao destino ainda.",
+    raceStats: "{{tried}} jogadores partiram nesta corrida e {{finished}} chegaram ao destino, o melhor em {{best}} passos.",
+    showBoard: "Ver o top 10",
+    hideBoard: "Esconder o top 10",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Barcos no mar",
+      intro: "Estes barcos ainda não chegaram ao porto. Cada um atraca quando {{needed}} jogadores diferentes chegam ao destino. Ajude a trazê-los!",
+      progress: "{{docked}}/{{needed}} no porto",
+      tried: "{{tried}} partiram",
+      best: "melhor: {{steps}} passos",
+      youDocked: "Você chegou ao porto",
+      youTried: "Você tentou",
+      picked: "Escolhido",
+      tough: "Difícil",
+      empty: "Nenhum barco no mar agora.",
+    },
+    harbor: {
+      title: "Atracados recentemente",
+      crew: "Trazido ao porto por {{names}}",
+    },
   },
   play: {
     loading: "Preparando sua corrida…",
@@ -64,6 +104,18 @@ export const pt: Translation = {
     raceRank: "Posição nesta corrida: {{rank}} de {{total}}",
     raceRankBestRun: "Conta a sua melhor partida nesta corrida",
     raceBoardTitle: "Top 10 desta corrida",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Repetir esta corrida",
+    otherRace: "Outra corrida",
+    // A boat's race: how far it is from docking.
+    boatProgress: "Este barco: {{docked}}/{{needed}} jogadores chegaram ao porto.",
+    boatDocked: "Este barco atracou — obrigado por ajudar!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "Esta corrida não abre: o link está incompleto ou errado.",
+      missing: "Esta corrida não abre: uma das páginas não existe na Wikipédia ou não é um artigo.",
+      unavailable: "A Wikipédia não está respondendo agora. Tente novamente em instantes.",
+    },
     challenge: {
       button: "Desafiar alguém",
       copied: "Link copiado — mande para quem você quer desafiar!",
@@ -72,7 +124,6 @@ export const pt: Translation = {
       open: "WikiRace: de “{{start}}” até “{{target}}”, desta vez não cheguei. Quer tentar?",
       dailyDone: "Desafio diário do WikiRace de hoje: de “{{start}}” até “{{target}}”, meu resultado: {{result}}. E você?",
       dailyOpen: "Desafio diário do WikiRace de hoje: de “{{start}}” até “{{target}}”. Bora jogar?",
-      invalid: "Não foi possível abrir este desafio: o link pode estar incompleto ou a Wikipédia não está respondendo agora. Tente de novo mais tarde.",
     },
     giveUp: "Desistir",
     giveUpConfirm: "Tem certeza?",

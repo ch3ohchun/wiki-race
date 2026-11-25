@@ -16,7 +16,7 @@ export const ko: Translation = {
   modes: {
     daily: { title: "데일리 챌린지", description: "매일 전 세계가 같은 출발점과 목표로 도전" },
     quick: { title: "빠른 대전", description: "무작위 상대와 실시간 대결" },
-    solo: { title: "솔로 챌린지", description: "무작위로 고른 실제 문서 두 개 사이를 달리기" },
+    solo: { title: "솔로 챌린지", description: "출발과 목표를 직접 고르거나, 주사위를 굴리거나, 배의 입항을 도와주세요" },
     politics: { title: "모든 물결은 국가로 통한다", description: "목표는 ‘정치’로 고정, 출발은 자유" },
     custom: { title: "데일리 트위스트", description: "매일 공유되는 출발점, 모든 길은 정치로" },
   },
@@ -31,6 +31,46 @@ export const ko: Translation = {
     win: "승리!",
     lose: "패배",
     draw: "무승부",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "출발과 목표를 고르거나, 주사위를 굴려 무작위 코스를 정하세요.",
+    start: "출발",
+    target: "목표",
+    placeholder: "문서 제목 입력",
+    searching: "검색 중…",
+    noResults: "그런 이름의 문서가 없어요.",
+    searchFailed: "지금은 검색할 수 없어요. 잠시 후 다시 시도해 주세요.",
+    rollStart: "출발 무작위로 고르기",
+    rollTarget: "목표 무작위로 고르기",
+    rollBoth: "둘 다 바꾸기",
+    go: "출항",
+    preparing: "코스를 준비하는 중…",
+    chooseFromList: "추천 목록에서 문서를 골라 주세요.",
+    samePage: "출발과 목표는 서로 다른 문서여야 해요.",
+    drawFailed: "주사위를 굴리지 못했어요. 다시 시도해 주세요.",
+    raceNew: "아직 아무도 이 코스를 달리지 않았어요. 당신이 처음이에요.",
+    raceTried: "이 코스에 {{tried}}명이 도전했고, 아직 아무도 목표에 도착하지 못했어요.",
+    raceStats: "이 코스에 {{tried}}명이 도전해 {{finished}}명이 목표에 도착했어요. 최소 {{best}}걸음.",
+    showBoard: "톱 10 보기",
+    hideBoard: "톱 10 닫기",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "바다 위의 배",
+      intro: "이 배들은 아직 입항하지 못했어요. 서로 다른 {{needed}}명이 목표에 도착하면 입항해요. 도와주세요!",
+      progress: "{{docked}}/{{needed}}명 입항",
+      tried: "{{tried}}명 출항",
+      best: "최소 {{steps}}걸음",
+      youDocked: "입항 완료",
+      youTried: "도전함",
+      picked: "선택됨",
+      tough: "난제",
+      empty: "지금은 바다에 배가 없어요.",
+    },
+    harbor: {
+      title: "최근 입항",
+      crew: "{{names}} 님이 입항시켰어요",
+    },
   },
   play: {
     loading: "레이스를 시작하는 중…",
@@ -64,6 +104,18 @@ export const ko: Translation = {
     raceRank: "이 코스 순위: {{total}}명 중 {{rank}}위",
     raceRankBestRun: "이 코스에서 낸 최고 기록으로 순위를 매겨요",
     raceBoardTitle: "이 코스의 톱 10",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "같은 코스 다시 하기",
+    otherRace: "다른 코스",
+    // A boat's race: how far it is from docking.
+    boatProgress: "이 배는 지금 {{docked}}/{{needed}}명이 입항했어요.",
+    boatDocked: "이 배가 입항했어요. 도와줘서 고마워요!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "이 코스를 열 수 없어요: 링크가 불완전하거나 잘못되었어요.",
+      missing: "이 코스를 열 수 없어요: 문서 중 하나가 위키백과에 없거나 일반 문서가 아니에요.",
+      unavailable: "위키백과가 지금 응답하지 않아요. 잠시 후 다시 시도해 주세요.",
+    },
     challenge: {
       button: "친구에게 도전",
       copied: "도전 링크를 복사했어요. 친구에게 보내 보세요!",
@@ -72,7 +124,6 @@ export const ko: Translation = {
       open: "WikiRace: ‘{{start}}’에서 ‘{{target}}’까지, 이번엔 도착하지 못했어. 너도 해 볼래?",
       dailyDone: "WikiRace 오늘의 데일리 챌린지: ‘{{start}}’에서 ‘{{target}}’까지, 내 기록은 {{result}}. 너는?",
       dailyOpen: "WikiRace 오늘의 데일리 챌린지: ‘{{start}}’에서 ‘{{target}}’까지. 같이 해 볼래?",
-      invalid: "이 도전을 열 수 없어요. 링크가 불완전하거나 위키백과가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.",
     },
     giveUp: "포기",
     giveUpConfirm: "정말 포기할까요?",

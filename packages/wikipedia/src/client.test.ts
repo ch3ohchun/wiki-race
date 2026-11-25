@@ -293,3 +293,79 @@ describe("User-Agent (Wikimedia API policy)", () => {
     expect(resolveCall?.init?.headers?.["Api-User-Agent"]).toBe(custom);
   });
 });
+
+describe("what a page id is (pageKinds)", () => {
+  it("tells articles from other pages and from ids that don't exist", async () => {
+    const client = new WikipediaClient({
+      language: "en",
+      fetch: createMockFetch([
+        { id: 1, revisionId: 1, title: "Steel" },
+        { id: 2, revisionId: 1, title: "User:Someone", ns: 2 },
+        { id: 3, revisionId: 1, title: "Draft:Seal", ns: 118 },
+      ]),
+    });
+    const kinds = await client.pageKinds([1, 2, 3, 4]);
+    expect(Object.fromEntries(kinds)).toEqual({ 1: "article", 2: "other", 3: "other", 4: "missing" });
+  });
+});
+
+describe("title suggestions (searchArticles)", () => {
+  const pages = [
+    { id: 10, revisionId: 1, title: "Seal (emblem)" },
+    { id: 11, revisionId: 1, title: "Seal" , disambiguation: true },
+    { id: 12, revisionId: 1, title: "Sealing wax" },
+    { id: 13, revisionId: 1, title: "Seal script", redirectTo: "Chinese seal script" },
+    { id: 14, revisionId: 1, title: "Chinese seal script" },
+    { id: 15, revisionId: 1, title: "Sealand", ns: 2 },
+  ];
+
+  it("offers the articles that start like the query, in search order: no disambiguation pages, redirects followed", async () => {
+    const client = new WikipediaClient({ language: "en", fetch: createMockFetch(pages) });
+    expect(await client.searchArticles("seal")).toEqual([
+      { pageId: 10, title: "Seal (emblem)" },
+      { pageId: 12, title: "Sealing wax" },
+      { pageId: 14, title: "Chinese seal script" },
+    ]);
+  });
+
+  it("falls back to a full-text search when no title starts that way", async () => {
+    const client = new WikipediaClient({ language: "en", fetch: createMockFetch(pages) });
+    expect(await client.searchArticles("wax")).toEqual([{ pageId: 12, title: "Sealing wax" }]);
+    expect(await client.searchArticles("nothing like it")).toEqual([]);
+  });
+
+  it("shows a Chinese title in the reader's script", async () => {
+    const fetch = async () => ({
+      status: 200,
+      ok: true,
+      text: async () => "",
+      json: async () => ({
+        query: {
+          pages: [
+            { pageid: 7, ns: 0, title: "钢印", index: 1, varianttitles: { "zh-tw": "鋼印", "zh-cn": "钢印" } },
+          ],
+        },
+      }),
+    });
+    const client = new WikipediaClient({ language: "zh", variant: "zh-tw", fetch });
+    expect(await client.searchArticles("鋼")).toEqual([{ pageId: 7, title: "鋼印" }]);
+  });
+
+  it("asks Wikipedia for articles only, in one request when the prefix search has results", async () => {
+    const { fetch, calls } = spyFetch();
+    const client = new WikipediaClient({ language: "en", fetch });
+    await client.searchArticles("Phil");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toContain("generator=prefixsearch");
+    expect(calls[0]!.url).toContain("gpsnamespace=0");
+    expect(calls[0]!.url).toContain("gpssearch=Phil");
+  });
+
+  it("fails loudly when Wikipedia doesn't answer, so the caller can say so", async () => {
+    const client = new WikipediaClient({
+      language: "en",
+      fetch: async () => ({ status: 503, ok: false, text: async () => "", json: async () => ({}) }),
+    });
+    await expect(client.searchArticles("seal")).rejects.toThrow();
+  });
+});

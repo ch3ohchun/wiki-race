@@ -19,6 +19,7 @@ import {
   customKeyMatches,
   ensureCustomDaily,
   ensureDailyChallenge,
+  makeLiveClient,
 } from "./live";
 import type { Env } from "./env";
 import { findGhost } from "./ghost";
@@ -43,6 +44,17 @@ import {
   resolveSession,
 } from "./session";
 import type { NavHints } from "./room-do";
+import { type BoatRace, type Launcher, fleet, raceKey } from "./boats";
+import {
+  type RacePair,
+  type SoloRace,
+  type UpstreamDeps,
+  drawPoolPages,
+  loadNamedRace,
+  modeForVia,
+  searchQuery,
+  searchTitles,
+} from "./solo-race";
 import { peekTitleCached, resolvePairCached, resolveTitleCached } from "./title-cache";
 import { warmSoloSlice } from "./warm";
 
@@ -476,18 +488,8 @@ async function handleSoloStart(request: Request, env: Env): Promise<Response> {
   return Response.json({ roomId, ...data });
 }
 
-/** The two pages of a Solo race, loaded before its clock starts. */
-interface SoloRace {
-  startPageId: number;
-  targetPageId: number;
-  startTitle: string;
-  targetTitle: string;
-  startArticle: ArticleResponseBody | null;
-  targetArticle: ArticleResponseBody | null;
-}
-
-/** A challenge link's race (`?from&to`, two page ids), "invalid", or null when there is none. */
-function linkedPair(url: URL): { startPageId: number; targetPageId: number } | "invalid" | null {
+/** A race named by its two pages (`?from&to`, two page ids), "invalid", or null when there is none. */
+function linkedPair(url: URL): RacePair | "invalid" | null {
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
   if (from === null && to === null) return null;
@@ -512,43 +514,33 @@ async function randomRace(env: Env, language: string): Promise<SoloRace | Respon
 }
 
 /**
- * The race a friend sent in a challenge link: the same two articles. Any page id
- * can be asked for, so — as for /api/article — the Wikipedia fetches one client
- * causes are capped. Both must be articles, and two different ones once
- * redirects are followed; the race is between the articles themselves.
+ * What a request may make the server ask Wikipedia: the live fetch and client,
+ * capped by the client's upstream budget (cache misses only — see rate-limit.ts).
  */
-async function linkedRace(
-  env: Env,
-  request: Request,
-  language: string,
-  pair: { startPageId: number; targetPageId: number },
-): Promise<SoloRace | Response> {
-  const options: ArticleOptions = { beforeUpstream: () => allowRequest(env, request, "upstream", "miss") };
-  const [startArticle, targetArticle] = await Promise.all([
-    articleOrNull(env, language, pair.startPageId, options),
-    articleOrNull(env, language, pair.targetPageId, options),
-  ]);
-  if (startArticle === null || targetArticle === null) {
-    return Response.json({ error: "challenge_unavailable", language }, { status: 404 });
-  }
-  if (startArticle.pageId === targetArticle.pageId) {
-    return Response.json({ error: "bad_challenge" }, { status: 400 });
-  }
+function upstreamFor(env: Env, request: Request, language: string): UpstreamDeps {
   return {
-    startPageId: startArticle.pageId,
-    targetPageId: targetArticle.pageId,
-    startTitle: startArticle.title,
-    targetTitle: targetArticle.title,
-    startArticle,
-    targetArticle,
+    upstream: (u, init) => fetch(u, init),
+    client: makeLiveClient(language),
+    allowUpstream: () => allowRequest(env, request, "upstream", "miss"),
   };
 }
 
 /**
- * POST /api/solo/live?lang[&from&to] — start a single-player live match: on two
- * random real articles, or on the two of a challenge link (page ids), so a
- * friend can race the very race the player shared. A challenge link's game is
- * recorded as mode "challenge", so the owner's stats can tell how links fare.
+ * The race a player named by its two pages — picked on the Solo page, a boat,
+ * or a friend's challenge link: the same two articles (see solo-race.ts).
+ */
+async function namedRace(env: Env, request: Request, language: string, pair: RacePair): Promise<SoloRace | Response> {
+  const race = await loadNamedRace(env, language, pair, upstreamFor(env, request, language));
+  if ("error" in race) return Response.json({ error: race.error, language }, { status: race.status });
+  return race;
+}
+
+/**
+ * POST /api/solo/live?lang[&from&to&via] — start a single-player live match: on
+ * two random real articles, or on the two pages the request names (page ids),
+ * so a friend can race the very race the player shared. `via` says how they
+ * were chosen on the Solo page (dice / pick / boat; none: a challenge link),
+ * which is the mode the game is recorded under, for the owner's stats.
  */
 async function handleSoloLiveStart(request: Request, env: Env): Promise<Response> {
   const user = await resolveSession(env, request, Date.now());
@@ -565,9 +557,9 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
 
   // Load what the player will see first, then start the room: its clock is the
   // official time, so it must not run while the server is still loading pages.
-  const race = linked === null ? await randomRace(env, language) : await linkedRace(env, request, language, linked);
+  const race = linked === null ? await randomRace(env, language) : await namedRace(env, request, language, linked);
   if (race instanceof Response) return race;
-  const mode = linked === null ? "solo" : "challenge";
+  const mode = linked === null ? "solo" : modeForVia(url.searchParams.get("via"));
   const roomId = crypto.randomUUID();
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   const res = await stub.fetch(
@@ -597,6 +589,69 @@ async function handleSoloLiveStart(request: Request, env: Env): Promise<Response
     startArticle: race.startArticle,
     targetSummary: summaryOf(race.targetArticle),
   });
+}
+
+/** GET /api/solo/draw?lang&n=1|2[&not] — the Solo page's dice: pages of the curated pool (see drawPoolPages). */
+async function handleSoloDraw(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const language = langParam(url);
+  if (language === null) return unsupportedLanguage();
+  const count = url.searchParams.get("n") === "1" ? 1 : 2;
+  const not = Number(url.searchParams.get("not"));
+  const pages = await drawPoolPages(env, language, count, isPageId(not) ? not : null, {
+    rand: Math.random,
+    allowUpstream: () => allowRequest(env, request, "upstream", "miss"),
+  });
+  if (pages === null) return Response.json({ error: "draw_unavailable", language }, { status: 503 });
+  return Response.json({ pages });
+}
+
+/** GET /api/solo/search?lang&q — title suggestions for the Solo page's fields: articles only. */
+async function handleSoloSearch(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const language = langParam(url);
+  if (language === null) return unsupportedLanguage();
+  const query = searchQuery(url.searchParams.get("q"));
+  if (query === null) return Response.json({ error: "bad_query" }, { status: 400 });
+  const found = await searchTitles(env, language, query, upstreamFor(env, request, language));
+  if (found === "busy") return rateLimited();
+  if (found === "failed") return Response.json({ error: "search_unavailable" }, { status: 503 });
+  return Response.json({ results: found });
+}
+
+/** New boats for a language's sea: races of the curated pool, drawn like the dice. */
+function poolLauncher(env: Env, request: Request): Launcher {
+  return async (language, count, used) => {
+    const races: BoatRace[] = [];
+    const taken = new Set(used);
+    for (let tries = 0; races.length < count && tries < count * 3; tries += 1) {
+      const pages = await drawPoolPages(env, language, 2, null, {
+        rand: Math.random,
+        allowUpstream: () => allowRequest(env, request, "upstream", "miss"),
+      });
+      if (pages === null) break;
+      const [start, target] = pages;
+      if (start === undefined || target === undefined) break;
+      const key = raceKey(start.pageId, target.pageId);
+      if (taken.has(key)) continue;
+      taken.add(key);
+      races.push({
+        startPageId: start.pageId,
+        targetPageId: target.pageId,
+        startTitle: start.title,
+        targetTitle: target.title,
+      });
+    }
+    return races;
+  };
+}
+
+/** GET /api/solo/boats?lang — the Solo page's sea and harbor (see boats.ts), your own voyages marked; no user ids. */
+async function handleSoloBoats(request: Request, env: Env): Promise<Response> {
+  const language = langParam(new URL(request.url));
+  if (language === null) return unsupportedLanguage();
+  const user = await resolveSession(env, request, Date.now());
+  return Response.json(await fleet(env, language, user?.id ?? null, Date.now(), poolLauncher(env, request)));
 }
 
 /**
@@ -884,6 +939,19 @@ const handler = {
     // who raced a shared challenge link can be compared (see standings.ts).
     if (request.method === "GET" && url.pathname === "/api/solo/standing") {
       return handlePairStanding(request, env);
+    }
+
+    // The Solo page: its sea of boats, the dice, and title suggestions for its fields.
+    if (request.method === "GET" && url.pathname === "/api/solo/boats") {
+      return handleSoloBoats(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/solo/draw") {
+      return handleSoloDraw(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/solo/search") {
+      return handleSoloSearch(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/rooms") {

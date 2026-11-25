@@ -16,7 +16,7 @@ export const id: Translation = {
   modes: {
     daily: { title: "Tantangan Harian", description: "Titik awal dan tujuan yang sama untuk semua orang setiap hari" },
     quick: { title: "Laga Cepat", description: "Balapan langsung melawan lawan acak" },
-    solo: { title: "Tantangan Solo", description: "Balapan di antara dua artikel nyata acak" },
+    solo: { title: "Tantangan Solo", description: "Pilih titik mulai dan tujuan, lempar dadu, atau bantu kapal berlabuh" },
     politics: { title: "Semua Arus Menuju Negara", description: "Tujuan tetap “Politik”, titik awal bebas" },
     custom: { title: "Kejutan Harian", description: "Satu titik awal bersama tiap hari, semua jalan menuju Politik" },
   },
@@ -31,6 +31,46 @@ export const id: Translation = {
     win: "Kamu menang!",
     lose: "Kamu kalah",
     draw: "Seri",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Pilih titik mulai dan tujuan, atau lempar dadu untuk rute acak.",
+    start: "Mulai",
+    target: "Tujuan",
+    placeholder: "Ketik judul artikel",
+    searching: "Mencari…",
+    noResults: "Tidak ada artikel dengan nama itu.",
+    searchFailed: "Pencarian sedang tidak berfungsi. Coba lagi nanti.",
+    rollStart: "Lempar titik mulai acak",
+    rollTarget: "Lempar tujuan acak",
+    rollBoth: "Lempar keduanya",
+    go: "Berlayar",
+    preparing: "Menyiapkan rute…",
+    chooseFromList: "Pilih artikel dari saran.",
+    samePage: "Titik mulai dan tujuan harus artikel yang berbeda.",
+    drawFailed: "Dadu gagal dilempar. Coba lagi.",
+    raceNew: "Belum ada yang memainkan rute ini — kamu akan jadi yang pertama.",
+    raceTried: "{{tried}} pemain sudah berlayar di rute ini; belum ada yang mencapai tujuan.",
+    raceStats: "{{tried}} pemain sudah berlayar di rute ini, {{finished}} mencapai tujuan, terbaik {{best}} langkah.",
+    showBoard: "Lihat 10 besar",
+    hideBoard: "Tutup 10 besar",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Kapal di laut",
+      intro: "Kapal-kapal ini belum berlabuh. Setiap kapal berlabuh setelah {{needed}} pemain berbeda mencapai tujuannya — bantu mereka!",
+      progress: "{{docked}}/{{needed}} berlabuh",
+      tried: "{{tried}} berlayar",
+      best: "terbaik {{steps}} langkah",
+      youDocked: "Kamu sudah berlabuh",
+      youTried: "Kamu sudah mencoba",
+      picked: "Dipilih",
+      tough: "Sulit",
+      empty: "Belum ada kapal di laut saat ini.",
+    },
+    harbor: {
+      title: "Baru berlabuh",
+      crew: "Dibawa berlabuh oleh {{names}}",
+    },
   },
   play: {
     loading: "Memulai balapanmu…",
@@ -64,6 +104,18 @@ export const id: Translation = {
     raceRank: "Peringkat di rute ini: {{rank}} dari {{total}}",
     raceRankBestRun: "Yang diperingkat adalah permainan terbaikmu di rute ini",
     raceBoardTitle: "10 besar rute ini",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Main rute ini lagi",
+    otherRace: "Rute lain",
+    // A boat's race: how far it is from docking.
+    boatProgress: "Kapal ini: {{docked}}/{{needed}} pemain sudah berlabuh.",
+    boatDocked: "Kapal ini sudah berlabuh — terima kasih sudah membantu!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "Rute ini tidak bisa dibuka: tautannya tidak lengkap atau salah.",
+      missing: "Rute ini tidak bisa dibuka: salah satu halamannya tidak ada di Wikipedia atau bukan artikel.",
+      unavailable: "Wikipedia sedang tidak merespons. Coba lagi sebentar lagi.",
+    },
     challenge: {
       button: "Tantang teman",
       copied: "Tautan tantangan disalin, kirim ke temanmu!",
@@ -72,7 +124,6 @@ export const id: Translation = {
       open: "WikiRace: dari “{{start}}” ke “{{target}}”, kali ini aku belum sampai. Mau coba?",
       dailyDone: "Tantangan Harian WikiRace hari ini: dari “{{start}}” ke “{{target}}”, hasilku: {{result}}. Kalau kamu?",
       dailyOpen: "Tantangan Harian WikiRace hari ini: dari “{{start}}” ke “{{target}}”. Main bareng?",
-      invalid: "Tantangan ini tidak bisa dibuka: tautannya mungkin tidak lengkap, atau Wikipedia sedang tidak merespons. Coba lagi nanti.",
     },
     giveUp: "Menyerah",
     giveUpConfirm: "Yakin?",

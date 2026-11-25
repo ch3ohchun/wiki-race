@@ -16,7 +16,7 @@ export const en = {
     quick: { title: "Quick Match", description: "Race a random opponent in real time" },
     solo: {
       title: "Solo Challenge",
-      description: "Race between two random real articles",
+      description: "Pick a start and a target, roll the dice, or help a boat reach port",
     },
     politics: {
       title: "All Currents Lead to State",
@@ -35,6 +35,46 @@ export const en = {
     win: "You won!",
     lose: "You lost",
     draw: "Draw",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Pick a start and a target, or roll the dice for a random race.",
+    start: "Start",
+    target: "Target",
+    placeholder: "Type an article title",
+    searching: "Searching…",
+    noResults: "No article by that name.",
+    searchFailed: "Search isn't working right now. Please try again later.",
+    rollStart: "Roll a random start",
+    rollTarget: "Roll a random target",
+    rollBoth: "Roll both",
+    go: "Set sail",
+    preparing: "Getting a race ready…",
+    chooseFromList: "Pick an article from the suggestions.",
+    samePage: "The start and the target must be different articles.",
+    drawFailed: "The dice didn't roll. Please try again.",
+    raceNew: "Nobody has raced this one yet — you'd be the first.",
+    raceTried: "{{tried}} players have set out on this race; nobody has reached the target yet.",
+    raceStats: "{{tried}} players have set out on this race and {{finished}} reached the target, the best in {{best}} steps.",
+    showBoard: "See the top 10",
+    hideBoard: "Hide the top 10",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Boats at sea",
+      intro: "These boats haven't made port yet. Each one docks once {{needed}} different players reach its target — help bring them in!",
+      progress: "{{docked}}/{{needed}} in port",
+      tried: "{{tried}} set out",
+      best: "best: {{steps}} steps",
+      youDocked: "You made port",
+      youTried: "You tried",
+      picked: "Chosen",
+      tough: "Tough one",
+      empty: "No boats at sea right now.",
+    },
+    harbor: {
+      title: "Recently docked",
+      crew: "Brought in by {{names}}",
+    },
   },
   play: {
     loading: "Starting your race…",
@@ -70,6 +110,18 @@ export const en = {
     raceRank: "Rank on this race: #{{rank}} of {{total}}",
     raceRankBestRun: "Your best run of this race is the one that's ranked",
     raceBoardTitle: "Top 10 on this race",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Race this again",
+    otherRace: "Another race",
+    // A boat's race: how far it is from docking.
+    boatProgress: "This boat: {{docked}}/{{needed}} players have made port.",
+    boatDocked: "This boat has docked — thanks for helping bring it in!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "This race won't open: its link is incomplete or wrong.",
+      missing: "This race won't open: one of its pages doesn't exist on Wikipedia, or isn't an article.",
+      unavailable: "Wikipedia isn't answering right now. Please try again in a moment.",
+    },
     // "Challenge a friend": a link to the same race, and a line about this run to send with it.
     challenge: {
       button: "Challenge a friend",
@@ -79,7 +131,6 @@ export const en = {
       open: "WikiRace: from «{{start}}» to «{{target}}» — I didn't make it this time. Your turn?",
       dailyDone: "Today's WikiRace Daily Challenge: from «{{start}}» to «{{target}}» — my result: {{result}}. How about you?",
       dailyOpen: "Today's WikiRace Daily Challenge: from «{{start}}» to «{{target}}». Want to play?",
-      invalid: "This challenge won't open: the link may be incomplete, or Wikipedia isn't answering right now. Please try again later.",
     },
     giveUp: "Give up",
     giveUpConfirm: "Confirm?",

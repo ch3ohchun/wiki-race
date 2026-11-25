@@ -14,6 +14,10 @@ export interface MockPage {
   html?: string;
   /** If set, this page is a redirect to the given canonical title. */
   redirectTo?: string;
+  /** Its namespace (default 0, an article): e.g. 2 for a user page, 118 for a draft. */
+  ns?: number;
+  /** A disambiguation page (never offered as a title suggestion). */
+  disambiguation?: boolean;
 }
 
 /**
@@ -138,6 +142,34 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
       });
     }
 
+    // Title search (Action API generator=prefixsearch / generator=search): titles
+    // that start with the query, or (full text) contain it; redirects followed.
+    const searchMatch = url.match(/[?&](gpssearch|gsrsearch)=([^&]*)/);
+    if (searchMatch) {
+      const query = lookupKey(decodeURIComponent(searchMatch[2]!));
+      const prefix = searchMatch[1] === "gpssearch";
+      const hits = pages.filter((p) => {
+        const key = lookupKey(p.title);
+        return (p.ns ?? 0) === 0 && (prefix ? key.startsWith(query) : key.includes(query));
+      });
+      const redirects: Array<{ from: string; to: string; index: number }> = [];
+      const found = new Map<number, { page: MockPage; index: number }>();
+      hits.forEach((hit, i) => {
+        const target = hit.redirectTo !== undefined ? byTitle.get(lookupKey(hit.redirectTo)) : hit;
+        if (target === undefined) return;
+        if (hit.redirectTo !== undefined) redirects.push({ from: hit.title, to: target.title, index: i + 1 });
+        if (!found.has(target.id)) found.set(target.id, { page: target, index: i + 1 });
+      });
+      const out = [...found.values()].map(({ page: p, index }) => ({
+        pageid: p.id,
+        ns: p.ns ?? 0,
+        title: p.title,
+        index,
+        ...(p.disambiguation === true ? { pageprops: { disambiguation: "" } } : {}),
+      }));
+      return httpResponse(200, out.length === 0 ? { batchcomplete: true } : { query: { pages: out, redirects } });
+    }
+
     // Title → page id resolution (Action API query).
     const resolveMatch = url.match(/\/w\/api\.php\?.*[?&]titles=([^&]+)/);
     if (resolveMatch) {
@@ -157,7 +189,7 @@ export function createMockFetch(pages: MockPage[] = DEFAULT_FIXTURES): FetchLike
       const ids = decodeURIComponent(idsMatch[1]!).split("|").map(Number);
       const pages = ids.map((id) => {
         const found = byId.get(id);
-        return found ? { pageid: found.id, title: found.title } : { pageid: id, missing: true };
+        return found ? { pageid: found.id, ns: found.ns ?? 0, title: found.title } : { pageid: id, missing: true };
       });
       return httpResponse(200, { query: { pages } });
     }

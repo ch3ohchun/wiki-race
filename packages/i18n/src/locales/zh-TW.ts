@@ -15,7 +15,7 @@ export const zhTW: Translation = {
   modes: {
     daily: { title: "每日挑戰", description: "全球共同的每日起點與終點" },
     quick: { title: "快速配對", description: "即時與隨機對手競賽" },
-    solo: { title: "單人挑戰", description: "在兩篇隨機真實文章之間競賽" },
+    solo: { title: "單人挑戰", description: "自己選起點和終點、擲骰子，或幫海上的船靠岸" },
     politics: { title: "眾潮所向", description: "固定終點「政治」，自由起點" },
     custom: { title: "每日客製", description: "每天一個共同起點，條條大路通政治" },
   },
@@ -30,6 +30,46 @@ export const zhTW: Translation = {
     win: "你贏了！",
     lose: "你輸了",
     draw: "平手",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "選好起點和終點，或擲骰子隨機出題。",
+    start: "起點",
+    target: "終點",
+    placeholder: "輸入條目名稱",
+    searching: "搜尋中…",
+    noResults: "找不到這個條目。",
+    searchFailed: "現在沒辦法搜尋，請稍後再試。",
+    rollStart: "隨機換一個起點",
+    rollTarget: "隨機換一個終點",
+    rollBoth: "兩個都換",
+    go: "開始",
+    preparing: "正在準備題目…",
+    chooseFromList: "請從建議裡選一個條目。",
+    samePage: "起點和終點不能是同一個條目。",
+    drawFailed: "骰子沒擲成功，請再試一次。",
+    raceNew: "還沒有人玩過這一題，你會是第一個。",
+    raceTried: "這一題 {{tried}} 人玩過，還沒有人走到終點。",
+    raceStats: "這一題 {{tried}} 人玩過，{{finished}} 人走到終點，最少 {{best}} 步。",
+    showBoard: "看前 10 名",
+    hideBoard: "收起前 10 名",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "海上的船",
+      intro: "這些船還沒靠岸。每艘要有 {{needed}} 個人走到終點才算靠岸，來幫忙吧！",
+      progress: "{{docked}}/{{needed}} 人靠岸",
+      tried: "{{tried}} 人出航",
+      best: "最少 {{steps}} 步",
+      youDocked: "你已靠岸",
+      youTried: "你試過",
+      picked: "已選",
+      tough: "難題",
+      empty: "海上暫時沒有船。",
+    },
+    harbor: {
+      title: "最近靠岸",
+      crew: "{{names}} 幫忙靠岸",
+    },
   },
   play: {
     loading: "正在開始你的競賽…",
@@ -63,6 +103,18 @@ export const zhTW: Translation = {
     raceRank: "這一題排名：第 {{rank}} 名／共 {{total}} 人",
     raceRankBestRun: "排名以你在這一題的最佳紀錄計算",
     raceBoardTitle: "這一題的前 10 名",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "再玩同一題",
+    otherRace: "換一題",
+    // A boat's race: how far it is from docking.
+    boatProgress: "這艘船目前 {{docked}}/{{needed}} 人靠岸。",
+    boatDocked: "這艘船靠岸了，謝謝你幫忙！",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "這一題打不開：連結不完整或有錯。",
+      missing: "這一題打不開：其中一個頁面在維基百科上不存在，或不是一般條目。",
+      unavailable: "維基百科暫時沒有回應，請稍後再試。",
+    },
     challenge: {
       button: "挑戰朋友",
       copied: "已複製挑戰連結，貼給朋友吧！",
@@ -71,7 +123,6 @@ export const zhTW: Translation = {
       open: "WikiRace：從「{{start}}」到「{{target}}」，我這次沒走到。換你試試？",
       dailyDone: "WikiRace 今天的每日挑戰：從「{{start}}」到「{{target}}」，我的成績是 {{result}}。你呢？",
       dailyOpen: "WikiRace 今天的每日挑戰：從「{{start}}」到「{{target}}」。一起來玩？",
-      invalid: "這個挑戰打不開：連結可能不完整，或維基百科暫時沒有回應。請稍後再試。",
     },
     giveUp: "放棄",
     giveUpConfirm: "確定放棄？",

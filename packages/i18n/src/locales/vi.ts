@@ -16,7 +16,7 @@ export const vi: Translation = {
   modes: {
     daily: { title: "Thử thách hằng ngày", description: "Mỗi ngày một điểm xuất phát và đích chung cho mọi người" },
     quick: { title: "Đấu nhanh", description: "Đua thời gian thực với một đối thủ ngẫu nhiên" },
-    solo: { title: "Thử thách đơn", description: "Đua giữa hai bài viết thật ngẫu nhiên" },
+    solo: { title: "Thử thách đơn", description: "Tự chọn điểm xuất phát và đích, tung xúc xắc, hoặc giúp một con thuyền cập bến" },
     politics: {
       title: "Mọi dòng chảy đều đổ về nhà nước",
       description: "Đích cố định “Chính trị”, xuất phát tự do",
@@ -34,6 +34,46 @@ export const vi: Translation = {
     win: "Bạn thắng!",
     lose: "Bạn thua",
     draw: "Hòa",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Chọn điểm xuất phát và đích, hoặc tung xúc xắc để có chặng ngẫu nhiên.",
+    start: "Xuất phát",
+    target: "Đích",
+    placeholder: "Nhập tên bài viết",
+    searching: "Đang tìm…",
+    noResults: "Không có bài viết nào có tên này.",
+    searchFailed: "Hiện không thể tìm kiếm. Vui lòng thử lại sau.",
+    rollStart: "Tung điểm xuất phát ngẫu nhiên",
+    rollTarget: "Tung đích ngẫu nhiên",
+    rollBoth: "Tung cả hai",
+    go: "Ra khơi",
+    preparing: "Đang chuẩn bị chặng đua…",
+    chooseFromList: "Hãy chọn một bài viết trong danh sách gợi ý.",
+    samePage: "Điểm xuất phát và đích phải là hai bài viết khác nhau.",
+    drawFailed: "Tung xúc xắc không thành công. Vui lòng thử lại.",
+    raceNew: "Chưa ai chơi chặng này, bạn sẽ là người đầu tiên.",
+    raceTried: "{{tried}} người đã ra khơi ở chặng này; chưa ai tới đích.",
+    raceStats: "{{tried}} người đã ra khơi ở chặng này, {{finished}} người tới đích, ít nhất {{best}} bước.",
+    showBoard: "Xem top 10",
+    hideBoard: "Ẩn top 10",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Thuyền trên biển",
+      intro: "Những con thuyền này chưa cập bến. Mỗi thuyền cập bến khi có {{needed}} người khác nhau tới đích — hãy giúp một tay!",
+      progress: "{{docked}}/{{needed}} người cập bến",
+      tried: "{{tried}} người ra khơi",
+      best: "ít nhất {{steps}} bước",
+      youDocked: "Bạn đã cập bến",
+      youTried: "Bạn đã thử",
+      picked: "Đã chọn",
+      tough: "Khó nhằn",
+      empty: "Hiện không có thuyền nào trên biển.",
+    },
+    harbor: {
+      title: "Vừa cập bến",
+      crew: "{{names}} đã giúp cập bến",
+    },
   },
   play: {
     loading: "Đang bắt đầu cuộc đua…",
@@ -67,6 +107,18 @@ export const vi: Translation = {
     raceRank: "Hạng ở chặng này: {{rank}}/{{total}}",
     raceRankBestRun: "Xếp hạng theo lượt chơi tốt nhất của bạn ở chặng này",
     raceBoardTitle: "Top 10 của chặng này",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Chơi lại chặng này",
+    otherRace: "Chặng khác",
+    // A boat's race: how far it is from docking.
+    boatProgress: "Thuyền này: {{docked}}/{{needed}} người đã cập bến.",
+    boatDocked: "Thuyền này đã cập bến — cảm ơn bạn đã giúp!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "Không mở được chặng này: liên kết không đầy đủ hoặc bị sai.",
+      missing: "Không mở được chặng này: một trong các trang không tồn tại trên Wikipedia hoặc không phải là bài viết.",
+      unavailable: "Wikipedia hiện không phản hồi. Vui lòng thử lại sau giây lát.",
+    },
     challenge: {
       button: "Thách đấu bạn bè",
       copied: "Đã sao chép liên kết thách đấu, gửi cho bạn bè nhé!",
@@ -75,7 +127,6 @@ export const vi: Translation = {
       open: "WikiRace: từ “{{start}}” đến “{{target}}”, lần này mình chưa tới được. Bạn thử xem?",
       dailyDone: "Thử thách hằng ngày của WikiRace hôm nay: từ “{{start}}” đến “{{target}}”, kết quả của mình: {{result}}. Còn bạn?",
       dailyOpen: "Thử thách hằng ngày của WikiRace hôm nay: từ “{{start}}” đến “{{target}}”. Chơi cùng không?",
-      invalid: "Không mở được thử thách này: liên kết có thể chưa đầy đủ, hoặc Wikipedia tạm thời không phản hồi. Vui lòng thử lại sau.",
     },
     giveUp: "Bỏ cuộc",
     giveUpConfirm: "Chắc chưa?",

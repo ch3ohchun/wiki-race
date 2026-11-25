@@ -15,7 +15,7 @@ export const zhCN: Translation = {
   modes: {
     daily: { title: "每日挑战", description: "全球共同的每日起点与终点" },
     quick: { title: "快速配对", description: "即时与随机对手竞赛" },
-    solo: { title: "单人挑战", description: "在两篇随机真实文章之间竞赛" },
+    solo: { title: "单人挑战", description: "自己选起点和终点、掷骰子，或帮海上的船靠岸" },
     politics: { title: "众潮所向", description: "固定终点「政治」，自由起点" },
     custom: { title: "每日定制", description: "每天一个共同起点，条条大路通政治" },
   },
@@ -30,6 +30,46 @@ export const zhCN: Translation = {
     win: "你赢了！",
     lose: "你输了",
     draw: "平手",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "选好起点和终点，或掷骰子随机出题。",
+    start: "起点",
+    target: "终点",
+    placeholder: "输入条目名称",
+    searching: "搜索中…",
+    noResults: "找不到这个条目。",
+    searchFailed: "现在无法搜索，请稍后再试。",
+    rollStart: "随机换一个起点",
+    rollTarget: "随机换一个终点",
+    rollBoth: "两个都换",
+    go: "开始",
+    preparing: "正在准备题目…",
+    chooseFromList: "请从建议中选一个条目。",
+    samePage: "起点和终点不能是同一个条目。",
+    drawFailed: "骰子没掷成功，请再试一次。",
+    raceNew: "还没有人玩过这一题，你会是第一个。",
+    raceTried: "这一题 {{tried}} 人玩过，还没有人走到终点。",
+    raceStats: "这一题 {{tried}} 人玩过，{{finished}} 人走到终点，最少 {{best}} 步。",
+    showBoard: "看前 10 名",
+    hideBoard: "收起前 10 名",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "海上的船",
+      intro: "这些船还没靠岸。每艘要有 {{needed}} 个人走到终点才算靠岸，来帮忙吧！",
+      progress: "{{docked}}/{{needed}} 人靠岸",
+      tried: "{{tried}} 人出航",
+      best: "最少 {{steps}} 步",
+      youDocked: "你已靠岸",
+      youTried: "你试过",
+      picked: "已选",
+      tough: "难题",
+      empty: "海上暂时没有船。",
+    },
+    harbor: {
+      title: "最近靠岸",
+      crew: "{{names}} 帮忙靠岸",
+    },
   },
   play: {
     loading: "正在开始你的比赛…",
@@ -63,6 +103,18 @@ export const zhCN: Translation = {
     raceRank: "这一题排名：第 {{rank}} 名／共 {{total}} 人",
     raceRankBestRun: "排名以你在这一题的最佳记录计算",
     raceBoardTitle: "这一题的前 10 名",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "再玩同一题",
+    otherRace: "换一题",
+    // A boat's race: how far it is from docking.
+    boatProgress: "这艘船目前 {{docked}}/{{needed}} 人靠岸。",
+    boatDocked: "这艘船靠岸了，谢谢你帮忙！",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "这一题打不开：链接不完整或有误。",
+      missing: "这一题打不开：其中一个页面在维基百科上不存在，或不是普通条目。",
+      unavailable: "维基百科暂时没有响应，请稍后再试。",
+    },
     challenge: {
       button: "挑战朋友",
       copied: "已复制挑战链接，发给朋友吧！",
@@ -71,7 +123,6 @@ export const zhCN: Translation = {
       open: "WikiRace：从「{{start}}」到「{{target}}」，我这次没走到。换你试试？",
       dailyDone: "WikiRace 今天的每日挑战：从「{{start}}」到「{{target}}」，我的成绩是 {{result}}。你呢？",
       dailyOpen: "WikiRace 今天的每日挑战：从「{{start}}」到「{{target}}」。一起来玩？",
-      invalid: "这个挑战打不开：链接可能不完整，或维基百科暂时没有响应。请稍后再试。",
     },
     giveUp: "放弃",
     giveUpConfirm: "确定放弃？",

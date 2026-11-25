@@ -206,8 +206,15 @@ export async function handleDailyPercentile(
   });
 }
 
-/** The modes whose races are just their two pages: Solo, a challenge link's game (raced like Solo), and Politics. */
-const PAIR_MODES = ["solo", "challenge", "politics"] as const;
+/**
+ * The modes whose races are just their two pages: Solo — drawn with the dice
+ * ("solo"), typed in ("pick") or a boat on the Solo page's sea ("boat") — a
+ * challenge link's game (raced like Solo), and Politics.
+ */
+export const PAIR_MODES = ["solo", "pick", "boat", "challenge", "politics"] as const;
+
+/** PAIR_MODES as an SQL list, for `m.mode IN (…)`. */
+export const PAIR_MODES_SQL = PAIR_MODES.map((mode) => `'${mode}'`).join(", ");
 
 /** At most this many finishes of one race are read: far more than any race gets. */
 const PAIR_RUNS_READ = 5000;
@@ -229,6 +236,11 @@ interface PairRun {
  * then fastest, then first), with which of their finishes it was; a finish at
  * an inhuman pace doesn't count. `thisRun`: your best is your latest finish.
  */
+/** A race's board, and how many different players have set out on it (finished or not). */
+export interface PairStanding extends DailyStanding {
+  tried: number;
+}
+
 export async function pairStanding(
   env: Env,
   language: string,
@@ -236,20 +248,30 @@ export async function pairStanding(
   targetPageId: number,
   userId: string | null,
   limit = 10,
-): Promise<DailyStanding> {
-  const { results } = await env.DB.prepare(
-    `SELECT mp.user_id, u.display_name, mp.steps, mp.elapsed_ms, mp.finished_at
-       FROM matches m
-       JOIN match_players mp ON mp.match_id = m.id
-       JOIN users u ON u.id = mp.user_id
-      WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
-        AND m.mode IN (${PAIR_MODES.map((mode) => `'${mode}'`).join(", ")})
-        AND mp.finished_at IS NOT NULL AND mp.elapsed_ms IS NOT NULL
-      ORDER BY mp.finished_at
-      LIMIT ${PAIR_RUNS_READ}`,
-  )
-    .bind(language, startPageId, targetPageId)
-    .all<{ user_id: string; display_name: string; steps: number; elapsed_ms: number; finished_at: number }>();
+): Promise<PairStanding> {
+  const [{ results }, triedRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT mp.user_id, u.display_name, mp.steps, mp.elapsed_ms, mp.finished_at
+         FROM matches m
+         JOIN match_players mp ON mp.match_id = m.id
+         JOIN users u ON u.id = mp.user_id
+        WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
+          AND m.mode IN (${PAIR_MODES_SQL})
+          AND mp.finished_at IS NOT NULL AND mp.elapsed_ms IS NOT NULL
+        ORDER BY mp.finished_at
+        LIMIT ${PAIR_RUNS_READ}`,
+    )
+      .bind(language, startPageId, targetPageId)
+      .all<{ user_id: string; display_name: string; steps: number; elapsed_ms: number; finished_at: number }>(),
+    env.DB.prepare(
+      `SELECT COUNT(DISTINCT mp.user_id) AS tried
+         FROM matches m JOIN match_players mp ON mp.match_id = m.id
+        WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
+          AND m.mode IN (${PAIR_MODES_SQL})`,
+    )
+      .bind(language, startPageId, targetPageId)
+      .first<{ tried: number }>(),
+  ]);
 
   const finishes = new Map<string, number>();
   const best = new Map<string, PairRun>();
@@ -280,6 +302,7 @@ export async function pairStanding(
   const mine = userId === null ? -1 : ranked.findIndex((run) => run.userId === userId);
   const me = ranked[mine];
   return {
+    tried: triedRow?.tried ?? 0,
     total: ranked.length,
     you:
       me === undefined

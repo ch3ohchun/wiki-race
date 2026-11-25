@@ -19,7 +19,7 @@ export const ru: Translation = {
   modes: {
     daily: { title: "Задание дня", description: "Каждый день общий старт и финиш для всех" },
     quick: { title: "Быстрый матч", description: "Гонка в реальном времени со случайным соперником" },
-    solo: { title: "Одиночная игра", description: "Гонка между двумя случайными реальными статьями" },
+    solo: { title: "Одиночная игра", description: "Выберите старт и финиш, бросьте кубик или помогите кораблю дойти до порта" },
     politics: { title: "Все течения ведут к государству", description: "Финиш всегда «Политика», старт любой" },
     custom: { title: "Ежедневный поворот", description: "Общий старт каждый день — все дороги ведут к политике" },
   },
@@ -34,6 +34,46 @@ export const ru: Translation = {
     win: "Вы победили!",
     lose: "Вы проиграли",
     draw: "Ничья",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Выберите старт и финиш или бросьте кубик, чтобы получить случайную трассу.",
+    start: "Старт",
+    target: "Финиш",
+    placeholder: "Название статьи",
+    searching: "Ищем…",
+    noResults: "Статьи с таким названием нет.",
+    searchFailed: "Поиск сейчас не работает. Попробуйте позже.",
+    rollStart: "Случайный старт",
+    rollTarget: "Случайный финиш",
+    rollBoth: "Сменить оба",
+    go: "В путь",
+    preparing: "Готовим трассу…",
+    chooseFromList: "Выберите статью из подсказок.",
+    samePage: "Старт и финиш должны быть разными статьями.",
+    drawFailed: "Не удалось бросить кубик. Попробуйте ещё раз.",
+    raceNew: "Эту трассу ещё никто не проходил.",
+    raceTried: "Игроков на этой трассе: {{tried}}. До финиша пока никто не дошёл.",
+    raceStats: "Игроков на этой трассе: {{tried}}, дошли до финиша: {{finished}}, лучший результат — шагов: {{best}}.",
+    showBoard: "Показать топ-10",
+    hideBoard: "Скрыть топ-10",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Корабли в море",
+      intro: "Эти корабли ещё не вошли в порт. Корабль входит в порт, когда до его финиша доходят разные игроки (нужно: {{needed}}). Помогите им!",
+      progress: "в порту: {{docked}}/{{needed}}",
+      tried: "отплыли: {{tried}}",
+      best: "минимум шагов: {{steps}}",
+      youDocked: "Вы в порту",
+      youTried: "Вы пробовали",
+      picked: "Выбран",
+      tough: "Крепкий орешек",
+      empty: "Сейчас в море нет кораблей.",
+    },
+    harbor: {
+      title: "Недавно вошли в порт",
+      crew: "Привели в порт: {{names}}",
+    },
   },
   play: {
     loading: "Запускаем вашу гонку…",
@@ -67,6 +107,18 @@ export const ru: Translation = {
     raceRank: "Место на этой трассе: {{rank}} из {{total}}",
     raceRankBestRun: "В зачёт идёт ваш лучший забег на этой трассе",
     raceBoardTitle: "Топ-10 этой трассы",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Пройти эту трассу ещё раз",
+    otherRace: "Другая трасса",
+    // A boat's race: how far it is from docking.
+    boatProgress: "Этот корабль: в порту {{docked}} из {{needed}}.",
+    boatDocked: "Этот корабль вошёл в порт — спасибо за помощь!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "Эту трассу не открыть: ссылка неполная или неверная.",
+      missing: "Эту трассу не открыть: одной из её страниц нет в Википедии, или это не статья.",
+      unavailable: "Википедия сейчас не отвечает. Попробуйте чуть позже.",
+    },
     challenge: {
       button: "Бросить вызов",
       copied: "Ссылка скопирована — отправьте её тому, кому бросаете вызов!",
@@ -75,7 +127,6 @@ export const ru: Translation = {
       open: "WikiRace: от «{{start}}» до «{{target}}», в этот раз дойти не получилось. Попробуете?",
       dailyDone: "Задание дня WikiRace: от «{{start}}» до «{{target}}», мой результат: {{result}}. А у вас?",
       dailyOpen: "Задание дня WikiRace: от «{{start}}» до «{{target}}». Сыграем?",
-      invalid: "Не удаётся открыть этот вызов: ссылка может быть неполной, или Википедия сейчас не отвечает. Попробуйте позже.",
     },
     giveUp: "Сдаться",
     giveUpConfirm: "Точно?",

@@ -16,7 +16,7 @@ export const ja: Translation = {
   modes: {
     daily: { title: "デイリーチャレンジ", description: "毎日、世界共通のスタートとゴール" },
     quick: { title: "クイックマッチ", description: "ランダムな相手とリアルタイムで対戦" },
-    solo: { title: "ソロチャレンジ", description: "ランダムな2つの実在記事の間でレース" },
+    solo: { title: "ソロチャレンジ", description: "スタートとゴールを選ぶ、サイコロを振る、または船の入港を手伝う" },
     politics: { title: "すべての潮流は国家に通ず", description: "ゴールは「政治」固定、スタートは自由" },
     custom: { title: "デイリーひねり", description: "毎日みんな同じスタート、すべての道は政治へ" },
   },
@@ -31,6 +31,46 @@ export const ja: Translation = {
     win: "勝利！",
     lose: "敗北",
     draw: "引き分け",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "スタートとゴールを選ぶか、サイコロを振ってランダムなコースにしよう。",
+    start: "スタート",
+    target: "ゴール",
+    placeholder: "記事名を入力",
+    searching: "検索中…",
+    noResults: "その名前の記事は見つかりません。",
+    searchFailed: "今は検索できません。しばらくしてからお試しください。",
+    rollStart: "スタートをランダムに選ぶ",
+    rollTarget: "ゴールをランダムに選ぶ",
+    rollBoth: "両方振り直す",
+    go: "出航",
+    preparing: "コースを準備しています…",
+    chooseFromList: "候補から記事を選んでください。",
+    samePage: "スタートとゴールは別の記事にしてください。",
+    drawFailed: "サイコロを振れませんでした。もう一度お試しください。",
+    raceNew: "このコースはまだ誰も走っていません。あなたが最初です。",
+    raceTried: "このコースには {{tried}} 人が挑戦し、まだ誰もゴールしていません。",
+    raceStats: "このコースには {{tried}} 人が挑戦し、{{finished}} 人がゴール。最少 {{best}} ステップです。",
+    showBoard: "トップ10を見る",
+    hideBoard: "トップ10を閉じる",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "海の上の船",
+      intro: "これらの船はまだ入港していません。{{needed}} 人がゴールすると入港します。手伝ってあげよう！",
+      progress: "{{docked}}/{{needed}} 人が入港",
+      tried: "{{tried}} 人が出航",
+      best: "最少 {{steps}} ステップ",
+      youDocked: "入港済み",
+      youTried: "挑戦済み",
+      picked: "選択中",
+      tough: "難問",
+      empty: "今は海に船がいません。",
+    },
+    harbor: {
+      title: "最近入港した船",
+      crew: "{{names}} が入港させました",
+    },
   },
   play: {
     loading: "レースを準備しています…",
@@ -64,6 +104,18 @@ export const ja: Translation = {
     raceRank: "このコースの順位：{{total}} 人中 {{rank}} 位",
     raceRankBestRun: "このコースでのあなたのベスト記録で順位がつきます",
     raceBoardTitle: "このコースのトップ10",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "同じコースをもう一度",
+    otherRace: "別のコース",
+    // A boat's race: how far it is from docking.
+    boatProgress: "この船は {{docked}}/{{needed}} 人が入港しています。",
+    boatDocked: "この船が入港しました。手伝ってくれてありがとう！",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "このコースは開けません：リンクが不完全か間違っています。",
+      missing: "このコースは開けません：ページのどれかがウィキペディアに存在しないか、記事ではありません。",
+      unavailable: "ウィキペディアが応答していません。しばらくしてからお試しください。",
+    },
     challenge: {
       button: "友だちに挑戦",
       copied: "挑戦リンクをコピーしました。友だちに送ってみよう！",
@@ -72,7 +124,6 @@ export const ja: Translation = {
       open: "WikiRace：「{{start}}」から「{{target}}」へ、今回はたどり着けませんでした。あなたも挑戦してみて！",
       dailyDone: "WikiRace 今日のデイリーチャレンジ：「{{start}}」から「{{target}}」へ、私の記録は {{result}}。あなたは？",
       dailyOpen: "WikiRace 今日のデイリーチャレンジ：「{{start}}」から「{{target}}」へ。一緒にやろう！",
-      invalid: "この挑戦を開けませんでした。リンクが不完全か、ウィキペディアが応答していない可能性があります。しばらくしてからもう一度お試しください。",
     },
     giveUp: "ギブアップ",
     giveUpConfirm: "本当に？",

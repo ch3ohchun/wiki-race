@@ -205,6 +205,34 @@ function OpponentShip() {
   );
 }
 
+/** Hull colours for the other boats on the Solo page's sea (the player's own ship is orange). */
+export const BOAT_HULLS = ["#4F6D8F", "#3F7F6E", "#7A5C8F", "#8F5A4F", "#5F7A3F", "#2F6F8F"] as const;
+
+/** A boat's hull colour, the same every time for the same race (`seed`: e.g. its start page id). */
+export function boatHull(seed: number): string {
+  return BOAT_HULLS[Math.abs(Math.trunc(seed)) % BOAT_HULLS.length] ?? BOAT_HULLS[0];
+}
+
+/**
+ * Another player's boat, for the Solo page's sea: a small sloop with cream sails
+ * and a coloured hull, gently bobbing. `flag` raises a gold pennant (arrived).
+ */
+export function LittleBoat({ hull = BOAT_HULLS[0], flag = false }: { hull?: string; flag?: boolean }) {
+  return (
+    <svg viewBox="0 0 64 52" focusable="false" aria-hidden="true">
+      <g className="sea-bob">
+        <g className="sea-rock" stroke={INK} strokeLinejoin="round" strokeLinecap="round">
+          <path d="M33 4 V38" fill="none" strokeWidth={2.4} />
+          <path d="M30 9 L30 36 L9 36 Z" fill={CREAM} strokeWidth={2} />
+          <path d="M36 12 L36 36 L54 36 Z" fill={CREAM} strokeWidth={2} />
+          {flag && <path className="sea-flag" d="M33 3 L45 6 L33 9 Z" fill={GOLD} strokeWidth={1.4} />}
+          <path d="M4 38 H60 L53 49 H11 Z" fill={hull} strokeWidth={2.4} />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 /** Ripples spreading from the ship while it looks for an opponent (back or front half). */
 function Pings({ half }: { half: "back" | "front" }) {
   const arc = half === "back" ? "M122 40 A28 7 0 0 1 178 40" : "M122 40 A28 7 0 0 0 178 40";

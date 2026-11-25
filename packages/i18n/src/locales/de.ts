@@ -16,7 +16,7 @@ export const de: Translation = {
   modes: {
     daily: { title: "Tägliche Challenge", description: "Jeden Tag derselbe Start und dasselbe Ziel für alle" },
     quick: { title: "Schnelles Match", description: "Tritt in Echtzeit gegen einen zufälligen Gegner an" },
-    solo: { title: "Solo-Challenge", description: "Rennen zwischen zwei zufälligen echten Artikeln" },
+    solo: { title: "Solo-Challenge", description: "Start und Ziel selbst wählen, würfeln oder einem Boot in den Hafen helfen" },
     politics: { title: "Alle Strömungen führen zum Staat", description: "Festes Ziel „Politik“, freier Start" },
     custom: { title: "Täglicher Twist", description: "Ein gemeinsamer täglicher Start, alle Wege führen zur Politik" },
   },
@@ -31,6 +31,46 @@ export const de: Translation = {
     win: "Gewonnen!",
     lose: "Verloren",
     draw: "Unentschieden",
+  },
+  // The Solo page: choose a race (type it, roll the dice) or take a boat from its sea.
+  solo: {
+    intro: "Wähle Start und Ziel – oder würfle eine zufällige Strecke aus.",
+    start: "Start",
+    target: "Ziel",
+    placeholder: "Artikeltitel eingeben",
+    searching: "Suche…",
+    noResults: "Kein Artikel mit diesem Namen.",
+    searchFailed: "Die Suche funktioniert gerade nicht. Bitte versuche es später noch einmal.",
+    rollStart: "Zufälligen Start würfeln",
+    rollTarget: "Zufälliges Ziel würfeln",
+    rollBoth: "Beides würfeln",
+    go: "Leinen los",
+    preparing: "Strecke wird vorbereitet…",
+    chooseFromList: "Wähle einen Artikel aus den Vorschlägen.",
+    samePage: "Start und Ziel müssen verschiedene Artikel sein.",
+    drawFailed: "Das Würfeln hat nicht geklappt. Bitte versuche es noch einmal.",
+    raceNew: "Diese Strecke ist noch niemand gefahren – du wärst die erste Person.",
+    raceTried: "{{tried}} Spieler sind auf dieser Strecke gestartet; noch niemand hat das Ziel erreicht.",
+    raceStats: "{{tried}} Spieler sind auf dieser Strecke gestartet, {{finished}} haben das Ziel erreicht – am besten mit {{best}} Schritten.",
+    showBoard: "Top 10 ansehen",
+    hideBoard: "Top 10 ausblenden",
+    // The boats: races the game puts out for everyone; each docks once enough players arrive.
+    sea: {
+      title: "Boote auf See",
+      intro: "Diese Boote sind noch nicht im Hafen. Jedes legt an, sobald {{needed}} verschiedene Spieler sein Ziel erreichen – hilf mit!",
+      progress: "{{docked}}/{{needed}} im Hafen",
+      tried: "{{tried}} gestartet",
+      best: "beste: {{steps}} Schritte",
+      youDocked: "Du bist im Hafen",
+      youTried: "Versucht",
+      picked: "Gewählt",
+      tough: "Harte Nuss",
+      empty: "Gerade ist kein Boot auf See.",
+    },
+    harbor: {
+      title: "Zuletzt angelegt",
+      crew: "In den Hafen gebracht von {{names}}",
+    },
   },
   play: {
     loading: "Dein Rennen wird gestartet…",
@@ -64,6 +104,18 @@ export const de: Translation = {
     raceRank: "Platz auf dieser Strecke: {{rank}} von {{total}}",
     raceRankBestRun: "Gewertet wird dein bester Lauf auf dieser Strecke",
     raceBoardTitle: "Top 10 auf dieser Strecke",
+    // Solo's result: race the same two pages again, or back to the Solo page for another.
+    againSame: "Diese Strecke nochmal",
+    otherRace: "Andere Strecke",
+    // A boat's race: how far it is from docking.
+    boatProgress: "Dieses Boot: {{docked}}/{{needed}} Spieler sind im Hafen.",
+    boatDocked: "Dieses Boot hat angelegt – danke fürs Mithelfen!",
+    // Why a race named by a link (or the Solo page) won't start.
+    raceError: {
+      bad: "Diese Strecke lässt sich nicht öffnen: Der Link ist unvollständig oder falsch.",
+      missing: "Diese Strecke lässt sich nicht öffnen: Eine ihrer Seiten gibt es auf Wikipedia nicht, oder sie ist kein Artikel.",
+      unavailable: "Wikipedia antwortet gerade nicht. Bitte versuche es gleich noch einmal.",
+    },
     challenge: {
       button: "Freunde herausfordern",
       copied: "Link kopiert – schick ihn jemandem!",
@@ -72,7 +124,6 @@ export const de: Translation = {
       open: "WikiRace: von „{{start}}“ nach „{{target}}“ – diesmal habe ich es nicht geschafft. Versuchst du es?",
       dailyDone: "Die heutige Tägliche Challenge von WikiRace: von „{{start}}“ nach „{{target}}“ – mein Ergebnis: {{result}}. Und du?",
       dailyOpen: "Die heutige Tägliche Challenge von WikiRace: von „{{start}}“ nach „{{target}}“. Spielst du mit?",
-      invalid: "Diese Herausforderung lässt sich nicht öffnen: Der Link ist vielleicht unvollständig, oder Wikipedia antwortet gerade nicht. Bitte versuch es später noch einmal.",
     },
     giveUp: "Aufgeben",
     giveUpConfirm: "Sicher?",

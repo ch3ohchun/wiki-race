@@ -13,6 +13,7 @@ import {
   type BoardStanding,
   type LiveMode,
   type RacePages,
+  type RaceVia,
   type Standing,
   type StartResult,
   ensureSession as apiEnsureSession,
@@ -73,6 +74,22 @@ export function linkedRace(from: string | null, to: string | null): RacePages | 
 /** The link that sends a friend to the very race of this game. */
 export function challengeUrl(origin: string, language: string, race: RacePages): string {
   return `${origin}/solo?wiki=${encodeURIComponent(language)}&from=${race.from}&to=${race.to}`;
+}
+
+/** How the Solo page chose the race (`?via`), if it says so in a way the server knows. */
+function viaParam(value: string | null): RaceVia | undefined {
+  return value === "dice" || value === "pick" || value === "boat" ? value : undefined;
+}
+
+/** Players a boat needs to dock — the server's DOCK_CREW (apps/api/src/boats.ts). */
+const BOAT_CREW = 3;
+
+/** What to say when a race won't start: which kind of trouble its link is in. */
+function startErrorKey(code: string): string {
+  if (code === "bad_challenge") return "play.raceError.bad";
+  if (code === "race_page_missing") return "play.raceError.missing";
+  if (code === "race_unavailable" || code === "challenge_unavailable") return "play.raceError.unavailable";
+  return "play.error";
 }
 
 /** A Solo race's board is worth showing once someone else has raced it too. */
@@ -138,6 +155,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const toParam = searchParams.get("to");
   const linkGiven = mode === "solo" && (fromParam !== null || toParam !== null);
   const race = linkGiven ? linkedRace(fromParam, toParam) : null;
+  const via = mode === "solo" ? viaParam(searchParams.get("via")) : undefined;
   const replayHref =
     mode === "custom" && customKey
       ? `/custom/${encodeURIComponent(customKey)}?wiki=${wikiLanguage}`
@@ -158,6 +176,8 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [newBest, setNewBest] = useState(false);
   const [percentile, setPercentile] = useState<number | null>(null);
   const [standing, setStanding] = useState<Standing | null>(null);
+  // A Solo race's players who reached its target (a boat docks at BOAT_CREW), once known.
+  const [arrived, setArrived] = useState<number | null>(null);
   // Whether the standing has been asked for and answered (it may answer null).
   const [standingDone, setStandingDone] = useState(false);
   const [ghost, setGhost] = useState<GhostRun | null>(null);
@@ -187,7 +207,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
           mode === "custom"
             ? await deps.startMatch(mode, wikiLanguage, undefined, customKey ? { key: customKey } : {})
             : linked !== null
-              ? await deps.startMatch(mode, wikiLanguage, undefined, { race: linked })
+              ? await deps.startMatch(mode, wikiLanguage, undefined, { race: linked, ...(via ? { via } : {}) })
               : await deps.startMatch(mode, wikiLanguage);
         // The server bundles the start article (and the target's title), so a
         // game normally starts after this one request; fall back to fetching.
@@ -228,7 +248,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     return () => {
       cancelled = true;
     };
-  }, [mode, wikiLanguage, fromParam, toParam, deps]);
+  }, [mode, wikiLanguage, fromParam, toParam, via, deps]);
 
   // The game ends when it runs out of time — the server settles it then, and
   // would reject every later click — so end it here too, and say why.
@@ -290,7 +310,10 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         ? (deps.getPairStanding ?? apiGetPairStanding)(match.wikiLanguage, {
             from: match.startPageId,
             to: match.targetPageId,
-          }).then(withOthers)
+          }).then((board) => {
+            if (live) setArrived(board?.total ?? null);
+            return withOthers(board);
+          })
         : (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps);
     void asked.then((s) => {
       if (!live) return;
@@ -518,17 +541,60 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   }
 
   if (phase === "error") {
-    const brokenLink = errorCode === "bad_challenge" || errorCode === "challenge_unavailable";
     return (
       <Centered>
-        <p className="mb-4">{t(brokenLink ? "play.challenge.invalid" : "play.error")}</p>
-        <Link className="text-blue-600 underline" to="/">
-          {t("play.home")}
-        </Link>
+        <p className="mb-4">{t(startErrorKey(errorCode))}</p>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          {/* A Solo race that won't open: the Solo page has others (and the dice). */}
+          {mode === "solo" && (
+            <Link className="text-blue-600 underline" to={`/solo?wiki=${encodeURIComponent(wikiLanguage)}`} reloadDocument>
+              {t("play.otherRace")}
+            </Link>
+          )}
+          <Link className="text-blue-600 underline" to="/">
+            {t("play.home")}
+          </Link>
+        </div>
         <p className="mt-2 text-xs text-gray-400">{errorCode}</p>
       </Centered>
     );
   }
+
+  // Solo: race the same two pages again, or back to the Solo page for another race.
+  const sameRaceHref =
+    mode === "solo" && match !== null
+      ? `${challengeUrl("", wikiLanguage, { from: match.startPageId, to: match.targetPageId })}${via ? `&via=${via}` : ""}`
+      : replayHref;
+  const againLinks =
+    mode === "solo" ? (
+      <>
+        <Link to={sameRaceHref} reloadDocument className={seaButton.primary}>
+          {t("play.againSame")}
+        </Link>
+        <Link to={`/solo?wiki=${encodeURIComponent(wikiLanguage)}`} reloadDocument className={seaButton.secondary}>
+          {t("play.otherRace")}
+        </Link>
+        <Link to="/" className={seaButton.secondary}>
+          {t("play.home")}
+        </Link>
+      </>
+    ) : (
+      <>
+        <Link to={replayHref} reloadDocument className={seaButton.primary}>
+          {t("play.again")}
+        </Link>
+        <Link to="/" className={seaButton.secondary}>
+          {t("play.home")}
+        </Link>
+      </>
+    );
+  // A boat's race: how far it is from docking (or that it has docked).
+  const boatNote =
+    via === "boat" && arrived !== null
+      ? arrived >= BOAT_CREW
+        ? t("play.boatDocked")
+        : t("play.boatProgress", { docked: arrived, needed: BOAT_CREW })
+      : undefined;
 
   if (phase === "gaveup" || phase === "timeup") {
     const board = cardBoard(standing, t, false);
@@ -569,13 +635,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         standing={standing}
         cardFormat={cardFormatFor(board)}
         challenge={challengeFor(false)}
+        note={boatNote}
       >
-        <Link to={replayHref} reloadDocument className={seaButton.primary}>
-          {t("play.again")}
-        </Link>
-        <Link to="/" className={seaButton.secondary}>
-          {t("play.home")}
-        </Link>
+        {againLinks}
       </ResultScreen>
     );
   }
@@ -616,13 +678,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         standing={standing}
         cardFormat={cardFormatFor(board)}
         challenge={challengeFor(true)}
+        note={boatNote}
       >
-        <Link to={replayHref} reloadDocument className={seaButton.primary}>
-          {t("play.again")}
-        </Link>
-        <Link to="/" className={seaButton.secondary}>
-          {t("play.home")}
-        </Link>
+        {againLinks}
       </ResultScreen>
     );
   }

@@ -94,30 +94,81 @@ describe("challenge links", () => {
     );
   });
 
-  it("a friend's link starts that very race, and playing again keeps it", async () => {
+  it("a friend's link starts that very race; racing it again keeps it, or the Solo page has another", async () => {
     const deps = makeDeps();
     show("solo", deps, "/solo?wiki=en&from=1&to=9");
     await finishShown();
     expect(deps.startMatch).toHaveBeenCalledWith("solo", "en", undefined, { race: { from: 1, to: 9 } });
-    expect(screen.getByRole("link", { name: "Play again" })).toHaveAttribute("href", "/solo?wiki=en&from=1&to=9");
+    expect(screen.getByRole("link", { name: "Race this again" })).toHaveAttribute("href", "/solo?wiki=en&from=1&to=9");
+    expect(screen.getByRole("link", { name: "Another race" })).toHaveAttribute("href", "/solo?wiki=en");
   });
 
   it("a link that doesn't name two pages says so instead of starting another race", async () => {
     const deps = makeDeps();
     show("solo", deps, "/solo?wiki=en&from=1&to=abc");
-    expect(await screen.findByText(/This challenge won't open/)).toBeInTheDocument();
+    expect(await screen.findByText(/its link is incomplete or wrong/)).toBeInTheDocument();
     expect(deps.startMatch).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Another race" })).toHaveAttribute("href", "/solo?wiki=en");
   });
 
-  it("a link the server can't open says so too", async () => {
+  it("says which kind of trouble a link the server can't open is in", async () => {
     const { ApiError } = await import("../api/client");
-    const deps = makeDeps({
-      startMatch: vi.fn(async () => {
-        throw new ApiError(404, "challenge_unavailable");
-      }),
-    });
-    show("solo", deps, "/solo?wiki=en&from=1&to=9");
-    expect(await screen.findByText(/This challenge won't open/)).toBeInTheDocument();
+    for (const [code, text] of [
+      ["race_page_missing", /one of its pages doesn't exist on Wikipedia, or isn't an article/],
+      ["race_unavailable", /Wikipedia isn't answering right now/],
+    ] as const) {
+      const deps = makeDeps({
+        startMatch: vi.fn(async () => {
+          throw new ApiError(code === "race_unavailable" ? 503 : 404, code);
+        }),
+      });
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/solo?wiki=en&from=1&to=9"]}>
+          <Play mode="solo" deps={deps} />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("starts a race the Solo page chose the way it chose it, and a boat's result says how far it is from docking", async () => {
+    const getPairStanding = vi.fn(async () =>
+      board([{ rank: 1, name: "Mei", steps: 2, elapsedMs: 50_000, attempt: 1, you: false }]),
+    );
+    const deps = makeDeps({ getPairStanding });
+    show("solo", deps, "/solo?wiki=en&from=1&to=9&via=boat");
+    await finishShown();
+    expect(deps.startMatch).toHaveBeenCalledWith("solo", "en", undefined, { race: { from: 1, to: 9 }, via: "boat" });
+    expect(screen.getByRole("link", { name: "Race this again" })).toHaveAttribute(
+      "href",
+      "/solo?wiki=en&from=1&to=9&via=boat",
+    );
+    expect(await screen.findByTestId("result-note")).toHaveTextContent("This boat: 1/3 players have made port.");
+  });
+
+  it("a boat's third arrival is told it docked", async () => {
+    const rows = ["Mei", "Ice", "Racer"].map((name, i) => ({
+      rank: i + 1,
+      name,
+      steps: 2,
+      elapsedMs: 50_000 + i,
+      attempt: 1,
+      you: name === "Racer",
+    }));
+    const deps = makeDeps({ getPairStanding: vi.fn(async () => board(rows)) });
+    show("solo", deps, "/solo?wiki=en&from=1&to=9&via=boat");
+    await finishShown();
+    expect(await screen.findByTestId("result-note")).toHaveTextContent("This boat has docked");
+  });
+
+  it("a race that isn't a boat says nothing about docking", async () => {
+    const deps = makeDeps({ getPairStanding: vi.fn(async () => board([])) });
+    show("solo", deps, "/solo?wiki=en&from=1&to=9&via=pick");
+    await finishShown();
+    expect(deps.startMatch).toHaveBeenCalledWith("solo", "en", undefined, { race: { from: 1, to: 9 }, via: "pick" });
+    await vi.waitFor(() => expect(deps.getPairStanding).toHaveBeenCalled());
+    expect(screen.queryByTestId("result-note")).toBeNull();
   });
 
   it("challenge a friend: shares a link to this race with a line about the run", async () => {

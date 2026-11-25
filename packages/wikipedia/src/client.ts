@@ -51,6 +51,15 @@ export type FetchResult =
   | { kind: "redirect"; from: string; to: string }
   | { kind: "not_found"; title: string };
 
+/** What a page id is on Wikipedia: an article (main namespace), another kind of page, or nothing. */
+export type PageKind = "article" | "other" | "missing";
+
+/** One title suggestion while a player types: an article, with the title it is displayed under. */
+export interface TitleSuggestion {
+  pageId: number;
+  title: string;
+}
+
 export interface WikipediaClientOptions {
   language: string;
   fetch: FetchLike;
@@ -164,6 +173,107 @@ export class WikipediaClient {
       }
     }
     return map;
+  }
+
+  /**
+   * What each page id is: "article" (the main namespace), "other" (a user page,
+   * talk page, draft, category, …) or "missing". A redirect id is reported as
+   * the redirect page itself, so ask about the article a fetch landed on.
+   */
+  async pageKinds(ids: number[]): Promise<Map<number, PageKind>> {
+    const map = new Map<number, PageKind>();
+    for (const chunk of chunked(ids, MAX_TITLES_PER_QUERY)) {
+      const response = await this.options.fetch(this.resolveIdsUrl(chunk), this.requestInit());
+      if (!response.ok) {
+        throw new WikipediaError(`Page id lookup failed (${response.status})`);
+      }
+      const data = (await response.json()) as {
+        query?: { pages?: Array<{ pageid?: number; ns?: number; missing?: boolean }> };
+      };
+      for (const page of data.query?.pages ?? []) {
+        if (page.pageid === undefined) continue;
+        map.set(page.pageid, page.missing === true ? "missing" : (page.ns ?? 0) === 0 ? "article" : "other");
+      }
+    }
+    for (const id of ids) {
+      if (!map.has(id)) map.set(id, "missing");
+    }
+    return map;
+  }
+
+  private searchUrl(query: string, limit: number, how: "prefix" | "text"): string {
+    const q = encodeURIComponent(query);
+    const base =
+      `https://${this.options.language}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2` +
+      "&redirects=1&prop=pageprops%7Cinfo&ppprop=disambiguation&inprop=varianttitles";
+    return how === "prefix"
+      ? `${base}&generator=prefixsearch&gpssearch=${q}&gpsnamespace=0&gpslimit=${limit}`
+      : `${base}&generator=search&gsrsearch=${q}&gsrnamespace=0&gsrlimit=${limit}`;
+  }
+
+  /**
+   * Articles for what a player is typing, in Wikipedia's own search order: the
+   * titles that start that way, else (nothing does — a typo, the other Chinese
+   * script) a full-text title search. Articles only, never a disambiguation
+   * page, each under its display-variant title (e.g. traditional for zh-tw).
+   */
+  async searchArticles(query: string, limit = 8): Promise<TitleSuggestion[]> {
+    const prefix = await this.runSearch(this.searchUrl(query, limit, "prefix"));
+    if (prefix.length > 0) return prefix;
+    return this.runSearch(this.searchUrl(query, limit, "text"));
+  }
+
+  private async runSearch(url: string): Promise<TitleSuggestion[]> {
+    const response = await this.options.fetch(url, this.requestInit());
+    if (!response.ok) {
+      throw new WikipediaError(`Title search failed (${response.status})`);
+    }
+    const data = (await response.json()) as {
+      query?: {
+        pages?: Array<{
+          pageid?: number;
+          ns?: number;
+          title: string;
+          index?: number;
+          missing?: boolean;
+          pageprops?: Record<string, unknown>;
+          varianttitles?: Record<string, string>;
+        }>;
+        redirects?: Array<{ from: string; to: string; index?: number }>;
+      };
+      error?: { code?: string };
+    };
+    if (data.error !== undefined) {
+      throw new WikipediaError(`Title search error (${data.error.code ?? ""})`);
+    }
+    // A match through a redirect ("臺灣" → 台灣) ranks where the redirect matched.
+    const viaRedirect = new Map<string, number>();
+    for (const r of data.query?.redirects ?? []) {
+      if (r.index === undefined) continue;
+      const to = normalizeTitle(r.to);
+      viaRedirect.set(to, Math.min(viaRedirect.get(to) ?? Number.POSITIVE_INFINITY, r.index));
+    }
+    const variant = this.options.variant;
+    const seen = new Set<number>();
+    return (data.query?.pages ?? [])
+      .filter(
+        (p) =>
+          p.pageid !== undefined &&
+          p.missing !== true &&
+          (p.ns ?? 0) === 0 &&
+          p.pageprops?.disambiguation === undefined,
+      )
+      .map((p) => ({
+        pageId: p.pageid!,
+        title: normalizeTitle((variant !== undefined ? p.varianttitles?.[variant] : undefined) ?? p.title),
+        order: Math.min(
+          p.index ?? Number.POSITIVE_INFINITY,
+          viaRedirect.get(normalizeTitle(p.title)) ?? Number.POSITIVE_INFINITY,
+        ),
+      }))
+      .sort((a, b) => a.order - b.order)
+      .filter((s) => (seen.has(s.pageId) ? false : (seen.add(s.pageId), true)))
+      .map(({ pageId, title }) => ({ pageId, title }));
   }
 
   private async fetchUrl(url: string, label: string): Promise<FetchResult> {

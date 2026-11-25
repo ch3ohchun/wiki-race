@@ -1,6 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { articleCacheKey } from "../src/article-proxy";
+import { articleKindKey } from "../src/solo-race";
 
 const BASE = "https://wikirace.test";
 const LANG = "pt"; // no other test races these page ids in this language
@@ -26,6 +27,8 @@ async function cacheArticle(key: number, article: { pageId: number; title: strin
       redirectedFrom: key === article.pageId ? null : key,
     }),
   );
+  // Known to be an article, so the race needn't ask Wikipedia what the page is.
+  await env.CACHE.put(articleKindKey(LANG, article.pageId), "article");
 }
 
 function start(cookie: string, query: string): Promise<Response> {
@@ -146,6 +149,8 @@ describe("a Solo race's board", () => {
       [4, "RC", 5, 40_000, 1, false],
     ]);
     expect(body.total).toBe(4);
+    // Everyone who set out on the race, finished or not: RA–RE (RD too fast, RE gave up) and you.
+    expect((body as { tried?: number }).tried).toBe(6);
     // Your best isn't your latest finish (a slower replay): the screen says the best counts.
     expect(body.you).toEqual({ rank: 2, steps: 3, elapsedMs: 70_000, attempt: 1, thisRun: false });
   });

@@ -5,11 +5,13 @@ import "./i18n";
 import { movedTo } from "./lib/home-origin";
 import { Home } from "./pages/Home";
 import { Play } from "./pages/Play";
+import { SoloRoute } from "./pages/SoloLobby";
 import "./index.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Home /> },
-  { path: "/solo", element: <Play mode="solo" /> },
+  // The Solo page (choose a race, or take a boat); with ?from&to, that race itself.
+  { path: "/solo", element: <SoloRoute /> },
   { path: "/daily", element: <Play mode="daily" /> },
   // Custom Daily ("每日客製") is unlisted: reached only via the owner's secret
   // link /custom/<key>. The random-looking key is opaque to outsiders and gates

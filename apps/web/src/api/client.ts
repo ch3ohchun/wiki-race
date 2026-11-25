@@ -164,11 +164,16 @@ export interface RacePages {
   to: number;
 }
 
+/** How a Solo race was chosen on the Solo page (none: a friend's challenge link). */
+export type RaceVia = "dice" | "pick" | "boat";
+
 export interface StartOptions {
   /** The unlisted Custom Daily needs the owner's key; other modes ignore it. */
   key?: string;
-  /** Solo: race these two pages — a friend's challenge link — instead of two random ones. */
+  /** Solo: race these two pages — picked on the Solo page, or a friend's challenge link — instead of two random ones. */
   race?: RacePages;
+  /** How `race` was chosen on the Solo page; the server records the game under it. */
+  via?: RaceVia;
 }
 
 export async function startMatch(
@@ -178,7 +183,9 @@ export async function startMatch(
   options: StartOptions = {},
 ): Promise<StartResult> {
   const keyQuery = options.key ? `&key=${encodeURIComponent(options.key)}` : "";
-  const raceQuery = options.race ? `&from=${options.race.from}&to=${options.race.to}` : "";
+  const raceQuery = options.race
+    ? `&from=${options.race.from}&to=${options.race.to}${options.via ? `&via=${options.via}` : ""}`
+    : "";
   const res = await fetchFn(
     `${API_BASE}${START_PATH[mode]}?lang=${encodeURIComponent(language)}${keyQuery}${raceQuery}`,
     {
@@ -302,6 +309,8 @@ export interface BoardStanding {
   mode: "daily" | "custom" | "pair";
   /** Ranked players. */
   total: number;
+  /** A Solo race's board: different players who set out on it, finished or not. */
+  tried?: number;
   /** Your ranked result: your best run (`thisRun` if it's the one just played). */
   you: { rank: number; steps: number; elapsedMs: number; attempt?: number; thisRun: boolean } | null;
   top: BoardRow[];
@@ -311,6 +320,7 @@ function boardOf(mode: BoardStanding["mode"], data: Record<string, unknown>): Bo
   return {
     mode,
     total: Number(data.total ?? 0),
+    ...(typeof data.tried === "number" ? { tried: data.tried } : {}),
     you: (data.you as BoardStanding["you"]) ?? null,
     top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
   };
@@ -397,5 +407,107 @@ export async function saveDisplayName(name: string, fetchFn: typeof fetch = fetc
     if (res.ok) savedName.set(fetchFn, name);
   } catch {
     // offline or blocked: try again next game
+  }
+}
+
+/** A page as the Solo page shows it: its id, and the title the reader will see. */
+export interface PageChoice {
+  pageId: number;
+  title: string;
+}
+
+/**
+ * Title suggestions for what the player typed (articles only, in Wikipedia's
+ * search order); null when the search can't be done right now.
+ */
+export async function searchArticles(
+  language: string,
+  query: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PageChoice[] | null> {
+  try {
+    const res = await fetchFn(
+      `${API_BASE}/api/solo/search?lang=${encodeURIComponent(language)}&q=${encodeURIComponent(query)}`,
+      { credentials: "same-origin" },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { results?: PageChoice[] };
+    return Array.isArray(data.results) ? data.results : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The dice: one or two random articles of the curated pool (never `not`); null when it can't draw now. */
+export async function drawPages(
+  language: string,
+  count: 1 | 2,
+  not: number | null = null,
+  fetchFn: typeof fetch = fetch,
+): Promise<PageChoice[] | null> {
+  try {
+    const notQuery = not === null ? "" : `&not=${not}`;
+    const res = await fetchFn(
+      `${API_BASE}/api/solo/draw?lang=${encodeURIComponent(language)}&n=${count}${notQuery}`,
+      { credentials: "same-origin" },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { pages?: PageChoice[] };
+    return Array.isArray(data.pages) && data.pages.length === count ? data.pages : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A boat at sea on the Solo page: a race the game put out for everyone to sail. */
+export interface Boat {
+  from: number;
+  to: number;
+  startTitle: string;
+  targetTitle: string;
+  /** Different players who set out on it. */
+  tried: number;
+  /** Different players who reached its target (it docks at `needed`). */
+  docked: number;
+  /** The fewest steps anyone needed, or null if nobody arrived yet. */
+  bestSteps: number | null;
+  /** This player: arrived, set out without arriving, or not yet. */
+  you: "docked" | "tried" | null;
+}
+
+/** A boat that docked, with the first players who brought it in. */
+export interface DockedBoat {
+  from: number;
+  to: number;
+  startTitle: string;
+  targetTitle: string;
+  dockedAt: number;
+  bestSteps: number | null;
+  crew: string[];
+}
+
+export interface Fleet {
+  /** Players a boat needs to dock. */
+  needed: number;
+  boats: Boat[];
+  harbor: DockedBoat[];
+}
+
+/** The Solo page's sea and harbor; null when they can't be had right now. */
+export async function getBoats(language: string, fetchFn: typeof fetch = fetch): Promise<Fleet | null> {
+  try {
+    const res = await fetchFn(`${API_BASE}/api/solo/boats?lang=${encodeURIComponent(language)}`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<Fleet>;
+    if (!Array.isArray(data.boats)) return null;
+    return {
+      needed: typeof data.needed === "number" ? data.needed : 3,
+      boats: data.boats,
+      harbor: Array.isArray(data.harbor) ? data.harbor : [],
+    };
+  } catch {
+    return null;
   }
 }

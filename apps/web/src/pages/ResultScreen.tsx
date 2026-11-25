@@ -38,6 +38,8 @@ export interface ResultScreenProps {
   cardFormat?: CardFormat;
   /** "Challenge a friend": share (or copy) a link to the race. None: no button. */
   challenge?: Challenge | undefined;
+  /** A line about the race itself under the result (e.g. how far its boat is from docking). */
+  note?: string | undefined;
   /** Action buttons (play again / home), styled with `seaButton` since they sit on the sea. */
   children?: ReactNode;
 }
@@ -75,7 +77,7 @@ function BoardLine({ row, badge = true }: { row: BoardRow; badge?: boolean }) {
  * A race's top 10 — today's for a daily, everyone's for a Solo race (the race a
  * challenge link sends friends to) — and your own place under it when you're further down.
  */
-function DailyBoard({ standing }: { standing: BoardStanding }) {
+export function RaceBoard({ standing }: { standing: BoardStanding }) {
   const { t } = useTranslation();
   const you = standing.you;
   const youOnBoard = standing.top.some((row) => row.you);
@@ -133,6 +135,7 @@ export function ResultScreen({
   standing = null,
   cardFormat,
   challenge,
+  note,
   children,
 }: ResultScreenProps) {
   const { t } = useTranslation();
@@ -158,6 +161,11 @@ export function ResultScreen({
           <p className="mt-1.5 text-lg font-semibold text-[#7A5200]">「{shareData.title}」</p>
         )}
         <p className="mt-1 text-[17px]">{t("play.result", { steps, time: formatElapsed(elapsedMs) })}</p>
+        {note !== undefined && (
+          <p data-testid="result-note" className="mt-1 text-sm font-semibold text-[#2C5A68]">
+            {note}
+          </p>
+        )}
         {pct !== null ? (
           <p className="mt-1 text-sm text-[#6B4A2B]">
             {sameStartOnly ? t("play.beatSameStart", { pct }) : t("play.beatPlayers", { pct })}
@@ -219,7 +227,7 @@ export function ResultScreen({
             </div>
           )}
 
-          {daily !== null && daily.top.length > 0 && <DailyBoard standing={daily} />}
+          {daily !== null && daily.top.length > 0 && <RaceBoard standing={daily} />}
 
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button
@@ -271,7 +279,7 @@ export function ResultScreen({
             </p>
           )}
 
-          <div className="mt-3 flex justify-center gap-3">{children}</div>
+          <div className="mt-3 flex flex-wrap justify-center gap-3">{children}</div>
         </div>
       </section>
     </main>
