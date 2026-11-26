@@ -146,6 +146,29 @@ describe("Custom Daily (每日客製)", () => {
     expect(await ensureCustomDaily(env, "2040-04-04", "xx", factory, pickFirst)).toBeNull();
     expect(calls).toEqual([]);
   });
+
+  it("keeps a retired concept's day alive in Chinese (key as the zh title); others sit out", async () => {
+    const date = "2040-07-07";
+    // A day was published with a concept that has since been removed from the pool.
+    await env.DB.prepare(
+      "INSERT INTO challenges (id, challenge_date, start_concept_id, target_concept_id, kind, status, published_at) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), date, "退役詞", "Politics", "custom", "published", 0)
+      .run();
+
+    // Chinese still resolves — the stored key is the zh article title.
+    const target = getPoliticsTarget("zh-tw")!; // 政治
+    const link = `<a href="./${encodeURIComponent(target)}">${target}</a>`;
+    const pages: MockPage[] = [
+      { id: 9001, revisionId: 1, title: "退役詞", html: `<p>${link}</p>` },
+      { id: 9002, revisionId: 1, title: target, html: "<p>The end.</p>" },
+    ];
+    const tw = await ensureCustomDaily(env, date, "zh-tw", recordingClients(pages).factory, pickFirst);
+    expect(tw).toMatchObject({ wikiLanguage: "zh-tw", startPageId: 9001, targetPageId: 9002 });
+
+    // English has no title for a pool-less concept, so it sits the day out.
+    expect(await ensureCustomDaily(env, date, "en", recordingClients([]).factory, pickFirst)).toBeNull();
+  });
 });
 
 describe("Custom Daily secret-link gate", () => {

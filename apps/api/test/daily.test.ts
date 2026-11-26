@@ -132,6 +132,24 @@ describe("daily challenge flow", () => {
     expect(await stored()).toMatchObject({ match_id: "m2", attempts: 5, best_attempt: 2 });
   });
 
+  it("lets a later real run replace a flagged first finish, and then it ranks", async () => {
+    await seedUser("flip");
+    await seedMatch("mf1");
+    await seedMatch("mf2");
+    const submit = (matchId: string, steps: number, elapsedMs: number) =>
+      submitDailyResult(env, { challengeId, wikiLanguage: "en", userId: "flip", matchId, steps, elapsedMs, finished: true });
+    // The first finish is too fast to be real: stored, but not rank-eligible.
+    expect(await submit("mf1", 1, 50)).toEqual({ ranked: false, reason: "anomalous" });
+    // A later human-paced run beats it (rank_eligible 0 → 1) and becomes the ranked one.
+    expect(await submit("mf2", 3, 30_000)).toEqual({ ranked: true, reason: "improved" });
+    const row = await env.DB.prepare(
+      "SELECT steps, rank_eligible, match_id, attempts, best_attempt FROM daily_results WHERE challenge_id = ? AND user_id = 'flip'",
+    )
+      .bind(challengeId)
+      .first();
+    expect(row).toMatchObject({ steps: 3, rank_eligible: 1, match_id: "mf2", attempts: 2, best_attempt: 2 });
+  });
+
   it("does not rank an unfinished submission", async () => {
     const res = await submitDailyResult(env, {
       challengeId,

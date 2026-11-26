@@ -441,3 +441,49 @@ describe("Daily: your rank agrees with the board on a full tie", () => {
     expect(you.rank).toBe(top[listedAt]!.rank);
   });
 });
+
+describe("Daily percentile needs enough others before it places you", () => {
+  const LANG = "pt"; // a language no other test publishes a Daily in today
+  let challengeId = "";
+
+  async function seedDaily(userId: string, steps: number, ms: number): Promise<void> {
+    const matchId = await seedGame(userId, { mode: "daily", lang: LANG, start: 1, steps, ms });
+    await env.DB.prepare(
+      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,1,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, userId, matchId, steps, ms, Date.now())
+      .run();
+  }
+
+  beforeAll(async () => {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), TODAY, "s", "t", "published", 0)
+      .run();
+    const row = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ? AND kind = 'daily'")
+      .bind(TODAY)
+      .first<{ id: string }>();
+    challengeId = row!.id;
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, 1, TARGET, "v1", "active")
+      .run();
+  });
+
+  it("stays null until three OTHER ranked players exist (self excluded)", async () => {
+    const me = await newSession();
+    await seedDaily(me.userId, 3, 50_000); // your own ranked run (also your lastRun)
+    await seedUser("pb1");
+    await seedUser("pb2");
+    await seedUser("pb3");
+    await seedDaily("pb1", 4, 40_000);
+    await seedDaily("pb2", 5, 40_000);
+    // Two others: below MIN_SAMPLE, nothing to place against.
+    expect(await get(`/api/daily/percentile?lang=${LANG}&steps=3`, me.cookie)).toEqual({ percentile: null });
+    // A third other tips it over: you (3 steps) beat all three.
+    await seedDaily("pb3", 6, 40_000);
+    expect(await get(`/api/daily/percentile?lang=${LANG}&steps=3`, me.cookie)).toEqual({ percentile: 100 });
+  });
+});

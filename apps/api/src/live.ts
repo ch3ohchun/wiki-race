@@ -216,8 +216,12 @@ export async function ensureCustomDaily(
   if (!SUPPORTED_CUSTOM_DAILY_LANGUAGES.includes(lang)) return null;
 
   const { id: challengeId, startKey } = await ensureCustomChallengeRow(env, date, pickIndex, Date.now());
-  const concept = customConceptByKey(startKey);
-  if (concept === null) return null; // concept retired from the pool after it was chosen
+  // If the concept was retired from the pool after it was chosen for the day, fall
+  // back to the stored key as its own Chinese title (the key IS the zh title), so
+  // the day stays playable in Chinese. Other languages, whose titles we no longer
+  // have, sit the day out — and any already-published ones keep working (the
+  // getDailyChallenge short-circuit above returns their stored localization).
+  const concept = customConceptByKey(startKey) ?? { key: startKey, titles: { zh: startKey } };
 
   const startTitle = customConceptTitle(concept, lang);
   const targetTitle = getPoliticsTarget(lang);
