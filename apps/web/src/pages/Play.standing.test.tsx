@@ -94,8 +94,8 @@ describe("Play: rankings and the player's name", () => {
       })),
     });
     await finish("daily", deps);
-    expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 2);
     expect(await screen.findByTestId("result-rank")).toHaveTextContent("Today's rank: #4 of 21");
+    expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 2);
     expect(screen.getByTestId("daily-board")).toHaveTextContent("Ana");
   });
 
@@ -112,8 +112,8 @@ describe("Play: rankings and the player's name", () => {
       })),
     });
     await finish("custom", deps);
-    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 2);
     expect(await screen.findByTestId("result-rank")).toHaveTextContent("Today's rank: #2 of 8");
+    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 2);
     expect(screen.getByTestId("daily-board")).toHaveTextContent("Ana");
     const img = screen.getByAltText("share card");
     expect(img).toHaveAttribute("data-format", "portrait");
@@ -217,8 +217,8 @@ describe("Play: rankings and the player's name", () => {
     fireEvent.click(screen.getByTestId("reader-giveup"));
     fireEvent.click(screen.getByTestId("reader-giveup"));
     await screen.findByText(/You gave up/);
-    expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 0);
     expect(await screen.findByTestId("daily-board")).toHaveTextContent("Ana");
+    expect(deps.getStanding).toHaveBeenCalledWith("daily", "en", 0);
     const rank = screen.getByTestId("result-rank");
     expect(rank).toHaveTextContent("Today's rank: #5 of 21");
     expect(rank).toHaveTextContent("Your best run today is the one that's ranked");
@@ -252,8 +252,8 @@ describe("Play: rankings and the player's name", () => {
       </MemoryRouter>,
     );
     await screen.findByRole("heading", { name: /Time's up/ }, { timeout: 3000 });
-    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 0);
     expect(await screen.findByTestId("daily-board")).toHaveTextContent("Kai");
+    expect(deps.getStanding).toHaveBeenCalledWith("custom", "en", 0);
     expect(screen.queryByTestId("result-rank")).toBeNull(); // no finish today, so no rank
   });
 
@@ -278,7 +278,7 @@ describe("Play: rankings and the player's name", () => {
   it("tells the first player from a Politics start so", async () => {
     const deps = makeDeps({ getStanding: vi.fn(async () => ({ mode: "politics" as const, percentile: null, others: 0 })) });
     await finish("politics", deps);
-    expect(deps.getStanding).toHaveBeenCalledWith("politics", "en", 2);
     expect(await screen.findByText("You're the first to set out from this start!")).toBeInTheDocument();
+    expect(deps.getStanding).toHaveBeenCalledWith("politics", "en", 2);
   });
 });
