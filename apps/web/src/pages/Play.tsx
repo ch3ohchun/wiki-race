@@ -314,7 +314,9 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
             if (live) setArrived(board?.total ?? null);
             return withOthers(board);
           })
-        : (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps);
+        : customKey
+          ? (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps, undefined, customKey)
+          : (deps.getStanding ?? apiGetStanding)(mode, match.wikiLanguage, steps);
     void asked.then((s) => {
       if (!live) return;
       setStanding(s);
@@ -323,7 +325,7 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
     return () => {
       live = false;
     };
-  }, [phase, match, mode, steps, deps]);
+  }, [phase, match, mode, steps, deps, customKey]);
 
   /**
    * The player reached the target with `finalSteps`: record it and show the
@@ -345,12 +347,13 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
       setNavigating(false);
       // "Beat X% of players" — only where there's a shared pool (politics/daily/custom).
       if (mode === "politics" || mode === "daily" || mode === "custom") {
-        void deps
-          .getPercentile(mode, match.wikiLanguage, finalSteps)
-          .then((p) => setPercentile(p));
+        const asked = customKey
+          ? deps.getPercentile(mode, match.wikiLanguage, finalSteps, undefined, customKey)
+          : deps.getPercentile(mode, match.wikiLanguage, finalSteps);
+        void asked.then((p) => setPercentile(p));
       }
     },
-    [match, mode, deps],
+    [match, mode, deps, customKey],
   );
 
   const onNavigate = useCallback(

@@ -135,10 +135,13 @@ export async function getPercentile(
   language: string,
   steps: number,
   fetchFn: typeof fetch = fetch,
+  // The unlisted Custom Daily gates every endpoint on the owner's key.
+  key?: string,
 ): Promise<number | null> {
   try {
+    const keyQuery = key ? `&key=${encodeURIComponent(key)}` : "";
     const res = await fetchFn(
-      `${API_BASE}/api/${mode}/percentile?lang=${encodeURIComponent(language)}&steps=${steps}`,
+      `${API_BASE}/api/${mode}/percentile?lang=${encodeURIComponent(language)}&steps=${steps}${keyQuery}`,
       { credentials: "same-origin" },
     );
     if (!res.ok) return null;
@@ -348,13 +351,16 @@ export async function getStanding(
   language: string,
   steps: number,
   fetchFn: typeof fetch = fetch,
+  // The unlisted Custom Daily gates every endpoint on the owner's key.
+  key?: string,
 ): Promise<Standing | null> {
   try {
     const lang = encodeURIComponent(language);
+    const keyQuery = key ? `&key=${encodeURIComponent(key)}` : "";
     const url =
       mode === "politics"
         ? `${API_BASE}/api/politics/percentile?lang=${lang}&steps=${steps}`
-        : `${API_BASE}/api/${mode}/standing?lang=${lang}`;
+        : `${API_BASE}/api/${mode}/standing?lang=${lang}${keyQuery}`;
     const res = await fetchFn(url, { credentials: "same-origin" });
     if (!res.ok) return null;
     const data = (await res.json()) as Record<string, unknown>;

@@ -1,8 +1,12 @@
 import { SELF, env, runInDurableObject } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { customDailyKey } from "../src/live";
 import { cleanDisplayName } from "../src/profile";
 import { routeLimit } from "../src/rate-limit";
 import type { RoomDO } from "../src/room-do";
+
+/** The Custom Daily's secret key (the committed default in tests) — its endpoints are gated by it. */
+const CUSTOM_KEY = customDailyKey(env);
 
 const BASE = "https://wikirace.test";
 const TARGET = 900; // the Politics article
@@ -342,7 +346,7 @@ describe("Custom Daily: the same rank and top 10 as the Daily, for its own race"
     });
     await seedCustom(me.userId, 4, 45_000, Date.now());
 
-    const standing = await get(`/api/custom/standing?lang=${LANG}`, me.cookie);
+    const standing = await get(`/api/custom/standing?lang=${LANG}&key=${CUSTOM_KEY}`, me.cookie);
     // c0 (3 steps) and c1 (4 steps, faster) are ahead of you.
     expect(standing.you).toEqual({ rank: 3, steps: 4, elapsedMs: 45_000, attempt: 1, thisRun: true });
     expect(standing.total).toBe(5);
@@ -351,10 +355,27 @@ describe("Custom Daily: the same rank and top 10 as the Daily, for its own race"
     expect(top[2]).toMatchObject({ rank: 3, you: true });
 
     // The percentile is against the others only, time breaking the tie: you beat c2 and c3.
-    expect(await get(`/api/custom/percentile?lang=${LANG}&steps=4`, me.cookie)).toEqual({ percentile: 50 });
+    expect(await get(`/api/custom/percentile?lang=${LANG}&steps=4&key=${CUSTOM_KEY}`, me.cookie)).toEqual({
+      percentile: 50,
+    });
   });
 
   it("answers an empty board where there's no Custom Daily", async () => {
-    expect(await get("/api/custom/standing?lang=xx")).toEqual({ total: 0, you: null, top: [] });
+    expect(await get(`/api/custom/standing?lang=xx&key=${CUSTOM_KEY}`)).toEqual({ total: 0, you: null, top: [] });
+  });
+
+  it("404s every custom endpoint without the key — the mode stays unlisted", async () => {
+    // Reads are gated too: without the key they must not confirm the mode exists,
+    // and /standing & /percentile must not publish the day's pick (see live.ts).
+    for (const path of [
+      `/api/custom/standing?lang=${LANG}`,
+      `/api/custom/percentile?lang=${LANG}&steps=4`,
+      `/api/custom/leaderboard?lang=${LANG}`,
+      `/api/custom/path?lang=${LANG}&userId=x`,
+      `/api/custom/standing?lang=${LANG}&key=nope`,
+    ]) {
+      const res = await SELF.fetch(`${BASE}${path}`);
+      expect(res.status, path).toBe(404);
+    }
   });
 });

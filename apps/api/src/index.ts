@@ -916,6 +916,14 @@ const handler = {
       return handleDailyPath(request, env);
     }
 
+    // Every Custom Daily endpoint is gated by the owner's secret key. The mode is
+    // unlisted; a request without the key gets a plain 404 — reads included, since
+    // /standing and /percentile would otherwise publish the day's pick and confirm
+    // the mode exists. The owner's /custom/<key> link carries the key through.
+    if (url.pathname.startsWith("/api/custom/") && !customKeyMatches(env, url.searchParams.get("key"))) {
+      return new Response("Not Found", { status: 404 });
+    }
+
     // Custom Daily ("每日客製") — a second daily (random start → Politics) that
     // reuses the Daily's leaderboard/percentile/path plumbing via kind='custom'.
     if (request.method === "GET" && url.pathname === "/api/custom/leaderboard") {
