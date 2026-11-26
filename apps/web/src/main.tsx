@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
 import "./i18n";
 import { movedTo } from "./lib/home-origin";
+import { captureOwnerKey } from "./lib/player";
 import { Home } from "./pages/Home";
 import { Play } from "./pages/Play";
 import { SoloRoute } from "./pages/SoloLobby";
@@ -29,6 +30,14 @@ const moved = movedTo(location.href);
 if (moved !== null) {
   location.replace(moved);
 } else {
+  // A ?ownerkey=… link marks this device as the owner's (see captureOwnerKey),
+  // then the key is dropped from the address bar so it isn't left visible or shared.
+  if (captureOwnerKey(location.search)) {
+    const url = new URL(location.href);
+    url.searchParams.delete("ownerkey");
+    history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
   const rootElement = document.getElementById("root");
   if (!rootElement) {
     throw new Error("Root element #root not found");

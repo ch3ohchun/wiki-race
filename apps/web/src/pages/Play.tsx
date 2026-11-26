@@ -34,7 +34,7 @@ import { withRetry } from "../lib/retry";
 import { type Notice, Reader } from "../game/Reader";
 import type { Article } from "../game/types";
 import { type GhostRun, getGhostRun, ghostKey, saveGhostRun } from "../lib/ghost-store";
-import { type BestRecord, getChosenName, updateBest } from "../lib/player";
+import { type BestRecord, getChosenName, getOwnerKey, updateBest } from "../lib/player";
 import { cardLabels } from "../share/card-labels";
 import { type Challenge, ResultScreen } from "./ResultScreen";
 
@@ -294,9 +294,14 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   useEffect(() => {
     const chosen = getChosenName();
     if (chosen === null) return;
+    const ownerKey = getOwnerKey();
     void deps
       .ensureSession()
-      .then(() => (deps.saveDisplayName ?? apiSaveDisplayName)(chosen))
+      .then(() =>
+        ownerKey
+          ? (deps.saveDisplayName ?? apiSaveDisplayName)(chosen, undefined, ownerKey)
+          : (deps.saveDisplayName ?? apiSaveDisplayName)(chosen),
+      )
       .catch(() => {});
   }, [deps]);
 

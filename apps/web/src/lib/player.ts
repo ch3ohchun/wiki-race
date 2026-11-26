@@ -6,6 +6,8 @@
  */
 
 const KEY = "wikirace:me";
+/** This device's owner key, remembered from a ?ownerkey=… link (see captureOwnerKey). */
+const OWNER_KEY = "wikirace:ownerKey";
 /** Where earlier versions kept the same things, one key each (folded in once). */
 const LEGACY_NAME = "wikirace:name";
 const LEGACY_BEST = "wikirace:best:";
@@ -99,6 +101,38 @@ export function getPlayerName(): string {
 export function getChosenName(): string | null {
   const name = read().name;
   return name === undefined || name === DEFAULT_NAME ? null : name;
+}
+
+/** This device's owner key, if it was marked as the owner's, else null. */
+export function getOwnerKey(): string | null {
+  try {
+    const key = storage()?.getItem(OWNER_KEY) ?? null;
+    return key !== null && key !== "" ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mark this browser as the owner's by remembering the stats key from a
+ * `?ownerkey=…` link (opened once per device, handy on a phone where the console
+ * isn't). The key then rides along when the chosen name is saved, so the owner —
+ * and only the owner — may take a reserved owner name. Returns whether it found one.
+ */
+export function captureOwnerKey(search: string): boolean {
+  let key: string | null = null;
+  try {
+    key = new URLSearchParams(search).get("ownerkey");
+  } catch {
+    return false;
+  }
+  if (key === null || key.trim() === "") return false;
+  try {
+    storage()?.setItem(OWNER_KEY, key.trim());
+  } catch {
+    // storage disabled: the key just isn't remembered
+  }
+  return true;
 }
 
 export function setPlayerName(name: string): void {

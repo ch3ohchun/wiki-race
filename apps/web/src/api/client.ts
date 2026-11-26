@@ -404,10 +404,16 @@ const savedName = new WeakMap<typeof fetch, string>();
  * accounts: the name lives in the browser and is sent along once per visit
  * (or when it changes). Best effort — a failure just keeps the old name.
  */
-export async function saveDisplayName(name: string, fetchFn: typeof fetch = fetch): Promise<void> {
+export async function saveDisplayName(
+  name: string,
+  fetchFn: typeof fetch = fetch,
+  // The owner's stats key, so a reserved owner name may be claimed on this device.
+  key?: string,
+): Promise<void> {
   if (savedName.get(fetchFn) === name) return;
   try {
-    const res = await fetchFn(`${API_BASE}/api/session/name`, {
+    const keyQuery = key ? `?key=${encodeURIComponent(key)}` : "";
+    const res = await fetchFn(`${API_BASE}/api/session/name${keyQuery}`, {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },

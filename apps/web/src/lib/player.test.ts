@@ -1,8 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_NAME, getBest, getChosenName, getPlayerName, setPlayerName, updateBest } from "./player";
+import {
+  DEFAULT_NAME,
+  captureOwnerKey,
+  getBest,
+  getChosenName,
+  getOwnerKey,
+  getPlayerName,
+  setPlayerName,
+  updateBest,
+} from "./player";
 
 describe("the player's record in this browser", () => {
   beforeEach(() => localStorage.clear());
+
+  it("remembers the owner key from a ?ownerkey= link, and otherwise has none", () => {
+    expect(getOwnerKey()).toBeNull();
+    expect(captureOwnerKey("?wiki=en")).toBe(false); // no ownerkey in the query
+    expect(captureOwnerKey("")).toBe(false);
+    expect(getOwnerKey()).toBeNull();
+
+    expect(captureOwnerKey("?ownerkey=abc123&wiki=en")).toBe(true);
+    expect(getOwnerKey()).toBe("abc123");
+    expect(captureOwnerKey("?ownerkey=%20")).toBe(false); // blank key ignored, keeps the old one
+    expect(getOwnerKey()).toBe("abc123");
+  });
 
   it("keeps the name and the bests together in one small entry", () => {
     setPlayerName("  Marco ");

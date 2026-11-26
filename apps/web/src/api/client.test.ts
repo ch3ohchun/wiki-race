@@ -9,6 +9,7 @@ import {
   navigate,
   PrefetchThrottled,
   prefetchArticle,
+  saveDisplayName,
   startMatch,
 } from "./client";
 
@@ -48,6 +49,16 @@ describe("api client", () => {
       status: 404,
       code: "politics_unavailable",
     });
+  });
+
+  it("saveDisplayName sends the owner key only when given one", async () => {
+    const plain = vi.fn(async () => jsonResponse({ name: "Mei" }));
+    await saveDisplayName("Mei", plain as unknown as typeof fetch);
+    expect(plain).toHaveBeenCalledWith("/api/session/name", expect.objectContaining({ method: "POST" }));
+
+    const keyed = vi.fn(async () => jsonResponse({ name: "ch3ohchun" }));
+    await saveDisplayName("ch3ohchun", keyed as unknown as typeof fetch, "s3cret");
+    expect(keyed).toHaveBeenCalledWith("/api/session/name?key=s3cret", expect.objectContaining({ method: "POST" }));
   });
 
   it("getArticle fetches by language + page id", async () => {
