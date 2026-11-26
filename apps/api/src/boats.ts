@@ -1,6 +1,10 @@
 import { MIN_MS_PER_STEP } from "./anti-cheat";
 import type { Env } from "./env";
-import { PAIR_MODES_SQL } from "./standings";
+import { DOCK_CREW, PAIR_MODES_SQL } from "./standings";
+
+// DOCK_CREW lives in standings.ts (the one place the client learns it); re-exported
+// here where it reads naturally, and so existing importers keep working.
+export { DOCK_CREW };
 
 /*
  * The boats on the Solo page's sea. A boat is a race — two pages of the curated
@@ -22,8 +26,6 @@ import { PAIR_MODES_SQL } from "./standings";
 
 /** Boats out at once, per language. */
 export const FLEET_SIZE = 6;
-/** Different players who must reach a boat's target for it to dock. */
-export const DOCK_CREW = 3;
 /** A boat still out after this long is brought back, to make room for another. */
 export const MAX_AT_SEA_MS = 7 * 24 * 60 * 60_000;
 /** The harbor lists this many of the latest arrivals. */

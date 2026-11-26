@@ -70,11 +70,16 @@ function stubShare(share?: (data: unknown) => Promise<void>, writeText?: (text: 
   });
 }
 
-const board = (rows: BoardStanding["top"], you: BoardStanding["you"] = null): BoardStanding => ({
+const board = (
+  rows: BoardStanding["top"],
+  you: BoardStanding["you"] = null,
+  needed?: number,
+): BoardStanding => ({
   mode: "pair",
   total: rows.length,
   you,
   top: rows,
+  ...(needed !== undefined ? { needed } : {}),
 });
 
 describe("challenge links", () => {
@@ -139,7 +144,8 @@ describe("challenge links", () => {
 
   it("starts a race the Solo page chose the way it chose it, and a boat's result says how far it is from docking", async () => {
     const getPairStanding = vi.fn(async () =>
-      board([{ rank: 1, name: "Mei", steps: 2, elapsedMs: 50_000, attempt: 1, you: false }]),
+      // The crew size comes from the server (needed), not a hard-coded 3.
+      board([{ rank: 1, name: "Mei", steps: 2, elapsedMs: 50_000, attempt: 1, you: false }], null, 4),
     );
     const deps = makeDeps({ getPairStanding });
     show("solo", deps, "/solo?wiki=en&from=1&to=9&via=boat");
@@ -149,7 +155,7 @@ describe("challenge links", () => {
       "href",
       "/solo?wiki=en&from=1&to=9&via=boat",
     );
-    expect(await screen.findByTestId("result-note")).toHaveTextContent("This boat: 1/3 players have made port.");
+    expect(await screen.findByTestId("result-note")).toHaveTextContent("This boat: 1/4 players have made port.");
   });
 
   it("a boat's third arrival is told it docked", async () => {

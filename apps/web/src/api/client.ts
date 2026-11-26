@@ -314,6 +314,8 @@ export interface BoardStanding {
   total: number;
   /** A Solo race's board: different players who set out on it, finished or not. */
   tried?: number;
+  /** Players a boat of this race needs to dock (the server's DOCK_CREW); the boat note uses it. */
+  needed?: number;
   /** Your ranked result: your best run (`thisRun` if it's the one just played). */
   you: { rank: number; steps: number; elapsedMs: number; attempt?: number; thisRun: boolean } | null;
   top: BoardRow[];
@@ -324,6 +326,7 @@ function boardOf(mode: BoardStanding["mode"], data: Record<string, unknown>): Bo
     mode,
     total: Number(data.total ?? 0),
     ...(typeof data.tried === "number" ? { tried: data.tried } : {}),
+    ...(typeof data.needed === "number" ? { needed: data.needed } : {}),
     you: (data.you as BoardStanding["you"]) ?? null,
     top: Array.isArray(data.top) ? (data.top as BoardRow[]) : [],
   };

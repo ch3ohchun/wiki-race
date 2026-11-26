@@ -56,6 +56,15 @@ export function routeLimit(method: string, pathname: string): RouteLimit | null 
   if (method === "POST" && pathname === "/api/session/name") return { tier: "normal", group: "name" };
   // The owner's stats page: a few views a minute is plenty, and guessing keys stays slow.
   if (pathname.startsWith("/stats/")) return { tier: "strict", group: "stats" };
+  // The Solo page's sea and dice: /boats writes the boats table (joins, docking,
+  // retiring) and /draw can fetch pages. Both are loaded once per lobby visit, so
+  // they get their own 'normal' budget instead of a 1200/min slice of the shared
+  // 'meta' counter the cheap result-screen reads use.
+  if (method === "GET" && (pathname === "/api/solo/boats" || pathname === "/api/solo/draw")) {
+    return { tier: "normal", group: "solo" };
+  }
+  // Title search is typed and debounced, so it needs more headroom; its own counter.
+  if (method === "GET" && pathname === "/api/solo/search") return { tier: "heavy", group: "search" };
   if (pathname.startsWith("/api/") || pathname.startsWith("/c/")) return { tier: "heavy", group: "meta" };
   return null;
 }

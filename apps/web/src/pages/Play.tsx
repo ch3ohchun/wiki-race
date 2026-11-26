@@ -87,9 +87,6 @@ function viaParam(value: string | null): RaceVia | undefined {
   return value === "dice" || value === "pick" || value === "boat" ? value : undefined;
 }
 
-/** Players a boat needs to dock — the server's DOCK_CREW (apps/api/src/boats.ts). */
-const BOAT_CREW = 3;
-
 /** What to say when a race won't start: which kind of trouble its link is in. */
 function startErrorKey(code: string): string {
   if (code === "bad_challenge") return "play.raceError.bad";
@@ -182,8 +179,10 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
   const [newBest, setNewBest] = useState(false);
   const [percentile, setPercentile] = useState<number | null>(null);
   const [standing, setStanding] = useState<Standing | null>(null);
-  // A Solo race's players who reached its target (a boat docks at BOAT_CREW), once known.
+  // A Solo race's players who reached its target (a boat docks when `boatCrew` have), once known.
   const [arrived, setArrived] = useState<number | null>(null);
+  // How many a boat of this race needs to dock — from the server, not hard-coded.
+  const [boatCrew, setBoatCrew] = useState<number | null>(null);
   // Whether the standing has been asked for and answered (it may answer null).
   const [standingDone, setStandingDone] = useState(false);
   const [ghost, setGhost] = useState<GhostRun | null>(null);
@@ -317,7 +316,10 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
             from: match.startPageId,
             to: match.targetPageId,
           }).then((board) => {
-            if (live) setArrived(board?.total ?? null);
+            if (live) {
+              setArrived(board?.total ?? null);
+              setBoatCrew(board?.needed ?? null);
+            }
             return withOthers(board);
           })
         : customKey
@@ -597,12 +599,15 @@ export function Play({ mode, deps = defaultDeps }: { mode: LiveMode; deps?: Play
         </Link>
       </>
     );
-  // A boat's race: how far it is from docking (or that it has docked).
+  // A boat's race: how far it is from docking (or that it has docked). The crew
+  // size comes from the server (board.needed), falling back only if an older
+  // deploy didn't send it, so this note can't drift from the actual rule.
+  const crew = boatCrew ?? 3;
   const boatNote =
     via === "boat" && arrived !== null
-      ? arrived >= BOAT_CREW
+      ? arrived >= crew
         ? t("play.boatDocked")
-        : t("play.boatProgress", { docked: arrived, needed: BOAT_CREW })
+        : t("play.boatProgress", { docked: arrived, needed: crew })
       : undefined;
 
   if (phase === "gaveup" || phase === "timeup") {

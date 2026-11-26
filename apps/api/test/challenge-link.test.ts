@@ -161,6 +161,9 @@ describe("a Solo race's board", () => {
     expect(body.total).toBe(4);
     // Everyone who set out on the race, finished or not: RA–RE (RD too fast, RE gave up) and you.
     expect((body as { tried?: number }).tried).toBe(6);
+    // The board carries the boat crew size (DOCK_CREW), so the result screen's boat
+    // note takes it from the server instead of hard-coding it.
+    expect((body as { needed?: number }).needed).toBe(3);
     // Your best isn't your latest finish (a slower replay): the screen says the best counts.
     expect(body.you).toEqual({ rank: 2, steps: 3, elapsedMs: 70_000, attempt: 1, thisRun: false });
   });
@@ -174,9 +177,10 @@ describe("a Solo race's board", () => {
     expect(body.top.every((row) => !row.you)).toBe(true);
   });
 
-  it("refuses a race that isn't two page ids", async () => {
+  it("refuses a race that isn't two different page ids", async () => {
     expect((await board(me.cookie, "from=x&to=7202")).status).toBe(400);
     expect((await board(me.cookie, "from=7201")).status).toBe(400);
+    expect((await board(me.cookie, "from=7201&to=7201")).status).toBe(400); // a race to its own start
     // Exotic numeric forms Number() would accept are not page ids.
     for (const q of ["from=1e3&to=7202", "from=0x10&to=7202", "from=0o17&to=7202"]) {
       expect((await board(me.cookie, q)).status, q).toBe(400);

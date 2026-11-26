@@ -235,6 +235,13 @@ export const PAIR_MODES = ["solo", "pick", "boat", "challenge", "politics"] as c
 /** PAIR_MODES as an SQL list, for `m.mode IN (…)`. */
 export const PAIR_MODES_SQL = PAIR_MODES.map((mode) => `'${mode}'`).join(", ");
 
+/**
+ * Different players who must reach a boat's target for it to dock (boats.ts).
+ * It lives here — the one place the client learns it, via a race's `needed` — so
+ * the result screen's boat note never hard-codes a crew size that could drift.
+ */
+export const DOCK_CREW = 3;
+
 /** At most this many finishes of one race are read: far more than any race gets. */
 const PAIR_RUNS_READ = 5000;
 
@@ -258,6 +265,8 @@ interface PairRun {
 /** A race's board, and how many different players have set out on it (finished or not). */
 export interface PairStanding extends DailyStanding {
   tried: number;
+  /** Players a boat of this race needs to dock (DOCK_CREW) — the result screen's boat note uses it. */
+  needed: number;
 }
 
 export async function pairStanding(
@@ -326,6 +335,7 @@ export async function pairStanding(
   const me = ranked[mine];
   return {
     tried: triedRow?.tried ?? 0,
+    needed: DOCK_CREW,
     total: ranked.length,
     you:
       me === undefined
@@ -354,7 +364,9 @@ export async function handlePairStanding(request: Request, env: Env): Promise<Re
   const language = url.searchParams.get("lang") ?? "en";
   const from = pageIdParam(url.searchParams.get("from"));
   const to = pageIdParam(url.searchParams.get("to"));
-  if (from === null || to === null) {
+  // Two distinct page ids, like the start endpoint (index.ts linkedPair) — a race
+  // to its own start is never real, so reject it rather than answer an empty board.
+  if (from === null || to === null || from === to) {
     return Response.json({ error: "bad_race" }, { status: 400 });
   }
   const user = await resolveSession(env, request, Date.now());

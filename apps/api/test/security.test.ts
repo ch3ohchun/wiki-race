@@ -79,6 +79,10 @@ describe("rate limiting", () => {
       routeLimit("GET", "/rooms/0b6a1c1e-1111-4222-8333-444455556666/connect"),
     ).toEqual({ tier: "normal", group: "ws" });
     expect(routeLimit("GET", "/api/daily/percentile")).toEqual({ tier: "heavy", group: "meta" });
+    // The mutating/costly Solo reads get their own budget, apart from the "meta" reads.
+    expect(routeLimit("GET", "/api/solo/boats")).toEqual({ tier: "normal", group: "solo" });
+    expect(routeLimit("GET", "/api/solo/draw")).toEqual({ tier: "normal", group: "solo" });
+    expect(routeLimit("GET", "/api/solo/search")).toEqual({ tier: "heavy", group: "search" });
   });
 });
 
