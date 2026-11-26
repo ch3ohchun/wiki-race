@@ -1,7 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
-import { collectOwnerStats, ownerNames, renderOwnerStats, statsKey } from "../src/owner-stats";
+import { collectOwnerStats, isOwnerName, ownerNames, renderOwnerStats, statsKey } from "../src/owner-stats";
 import { routeLimit } from "../src/rate-limit";
 
 const BASE = "https://wikirace.test";
@@ -133,6 +133,42 @@ describe("the owner's player counts", () => {
     expect(ownerNames({} as Env)).toEqual(["ch3ohchun"]);
     expect(ownerNames({ STATS_OWNER_NAMES: " Alice, BOB ,," } as Env)).toEqual(["alice", "bob"]);
     expect(ownerNames({ STATS_OWNER_NAMES: " , " } as Env)).toEqual(["ch3ohchun"]);
+  });
+
+  it("matches owner names by an ASCII fold, the same one the stats SQL's LOWER() uses", () => {
+    expect(isOwnerName({} as Env, "CH3OHCHUN")).toBe(true);
+    expect(isOwnerName({} as Env, "ch3ohchun")).toBe(true);
+    expect(isOwnerName({} as Env, "someone else")).toBe(false);
+    // A configured non-ASCII name matches its exact-case browser — SQLite can't
+    // fold the É, so JS mustn't either, or the two sides would disagree.
+    expect(isOwnerName({ STATS_OWNER_NAMES: "CAFÉ" } as Env, "CAFÉ")).toBe(true);
+    expect(isOwnerName({ STATS_OWNER_NAMES: "CAFÉ" } as Env, "café")).toBe(false);
+  });
+
+  it("the stats SQL buckets a non-ASCII owner browser (LOWER agrees with the fold)", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?,?,?)")
+      .bind("own-cafe", "CAFÉ", 0)
+      .run();
+    await seedGame("own-cafe", "solo", "en", NOW - 100 * DAY); // far outside every window
+    // Configured as CAFÉ, that browser is the owner's: before the fix JS folded
+    // the É (→ "café") while SQL did not (→ "cafÉ"), so it counted as a stranger.
+    const s = await collectOwnerStats({ ...env, STATS_OWNER_NAMES: "CAFÉ" } as unknown as Env, NOW);
+    expect(s.owner.games).toBeGreaterThanOrEqual(1);
+  });
+
+  it("reserves the owner's names: a stranger is refused, the key-holder is not", async () => {
+    const session = await SELF.fetch(`${BASE}/api/session`);
+    const cookie = (session.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+    const setName = (name: string, query = "") =>
+      SELF.fetch(`${BASE}/api/session/name${query}`, {
+        method: "POST",
+        headers: { Cookie: cookie, "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+    expect((await setName("ch3ohchun")).status).toBe(403); // can't take the owner's name
+    expect((await setName("CH3OHCHUN")).status).toBe(403); // nor a cased variant of it
+    expect((await setName("ch3ohchun", `?key=${statsKey(env)}`)).status).toBe(200); // the owner can, with the key
+    expect((await setName("Someone Else")).status).toBe(200); // any other name is fine
   });
 
   it("opens only with the owner's key; any other key is a plain 404", async () => {

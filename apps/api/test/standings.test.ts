@@ -17,6 +17,9 @@ const RLO = String.fromCodePoint(0x202e); // right-to-left override
 const PDF = String.fromCodePoint(0x202c); // pop directional formatting
 const ZWSP = String.fromCodePoint(0x200b); // zero-width space
 const ZWJ = String.fromCodePoint(0x200d); // zero-width joiner
+const SHY = String.fromCodePoint(0x00ad); // soft hyphen (format control, blank-looking)
+const CGJ = String.fromCodePoint(0x034f); // combining grapheme joiner
+const HFILL = String.fromCodePoint(0x3164); // Hangul filler (renders blank)
 
 async function newSession(): Promise<{ cookie: string; userId: string }> {
   const res = await SELF.fetch(`${BASE}/api/session`);
@@ -214,6 +217,11 @@ describe("the name a player picks in their browser", () => {
     expect(cleanDisplayName(`👩${ZWJ}💻 dev`)).toBe(`👩${ZWJ}💻 dev`); // emoji sequences kept
     expect(cleanDisplayName("x".repeat(40))).toBe("x".repeat(24));
     expect(cleanDisplayName(` ${ZWSP} `)).toBeNull();
+    // Blank-looking characters beyond the zero-width space are stripped too: a
+    // soft hyphen (a format control), the combining grapheme joiner, Hangul fillers.
+    expect(cleanDisplayName(`${SHY}${SHY}${SHY}`)).toBeNull();
+    expect(cleanDisplayName(`${CGJ}${HFILL}`)).toBeNull();
+    expect(cleanDisplayName(`a${SHY}${HFILL}b`)).toBe("ab");
     expect(cleanDisplayName(42)).toBeNull();
   });
 

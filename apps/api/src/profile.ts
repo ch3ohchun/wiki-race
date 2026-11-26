@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { isOwnerName, statsKeyMatches } from "./owner-stats";
 import { resolveSession } from "./session";
 
 /*
@@ -11,22 +12,18 @@ import { resolveSession } from "./session";
 export const MAX_NAME_LENGTH = 24;
 
 /**
- * Characters that can hide or reorder text on a public board: zero-width
- * space, LRM/RLM, bidi embeddings and overrides (U+202A–202E), word joiner and
- * invisible operators (U+2060–2064), bidi isolates (U+2066–2069) and the BOM.
- * ZWJ and ZWNJ stay: emoji sequences and several scripts need them.
+ * Characters that can hide or reorder text on a public board. Every format
+ * control (\p{Cf}) counts — soft hyphen, zero-width space, LRM/RLM, the bidi
+ * embeddings/overrides/isolates, word joiner and invisible operators, the BOM,
+ * the Mongolian vowel separator — plus a few blank-looking code points that
+ * aren't \p{Cf}: the combining grapheme joiner and the Hangul fillers. ZWJ and
+ * ZWNJ are kept: emoji sequences and several scripts need them.
  */
 function isInvisible(char: string): boolean {
   const cp = char.codePointAt(0) ?? 0;
-  return (
-    cp === 0x200b ||
-    cp === 0x200e ||
-    cp === 0x200f ||
-    (cp >= 0x202a && cp <= 0x202e) ||
-    (cp >= 0x2060 && cp <= 0x2064) ||
-    (cp >= 0x2066 && cp <= 0x2069) ||
-    cp === 0xfeff
-  );
+  if (cp === 0x200c || cp === 0x200d) return false; // ZWNJ / ZWJ
+  if (/\p{Cf}/u.test(char)) return true;
+  return cp === 0x034f || cp === 0x115f || cp === 0x1160 || cp === 0x3164 || cp === 0xffa0;
 }
 
 /** A name fit to show on a public ranking, or null if nothing usable is left. */
@@ -56,6 +53,14 @@ export async function handleSetName(request: Request, env: Env): Promise<Respons
   }
   const name = cleanDisplayName((body as { name?: unknown } | null)?.name);
   if (name === null) return Response.json({ error: "invalid_name" }, { status: 400 });
+
+  // The owner's names are reserved: only a request proving ownership (the stats
+  // key, as /api/session/name?key=…) may claim one, so a stranger can't name
+  // their browser after the owner and be counted apart (and pollute) the private
+  // stats. The owner names a device with the key once.
+  if (isOwnerName(env, name) && !statsKeyMatches(env, new URL(request.url).searchParams.get("key") ?? "")) {
+    return Response.json({ error: "reserved_name" }, { status: 403 });
+  }
 
   if (name !== user.displayName) {
     await env.DB.prepare("UPDATE users SET display_name = ? WHERE id = ?").bind(name, user.id).run();

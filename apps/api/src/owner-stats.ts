@@ -34,13 +34,30 @@ export function statsKeyMatches(env: Env, provided: string): boolean {
 /** The name the owner plays under, used when STATS_OWNER_NAMES isn't set. */
 const DEFAULT_OWNER_NAMES = ["ch3ohchun"];
 
-/** Player names (any case) whose browsers are the owner's: STATS_OWNER_NAMES, comma-separated. */
+/**
+ * ASCII-only lowercase — fold A–Z, leave everything else — to MATCH SQLite's
+ * LOWER() used in `ownerIs`. JS `.toLowerCase()` folds full Unicode (É→é), which
+ * SQLite does not, so a non-ASCII owner name folded in JS would never equal the
+ * SQL-folded display name. Folding both the same way keeps them in agreement
+ * (names differing only in a non-ASCII letter's case still can't match — an
+ * inherent SQLite limit the owner avoids by configuring the exact case).
+ */
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+/** Player names whose browsers are the owner's: STATS_OWNER_NAMES, comma-separated (ASCII-case-insensitive). */
 export function ownerNames(env: Env): string[] {
   const configured = (env.STATS_OWNER_NAMES ?? "")
     .split(",")
-    .map((name) => name.trim().toLowerCase())
+    .map((name) => asciiLower(name.trim()))
     .filter((name) => name !== "");
   return configured.length > 0 ? configured : DEFAULT_OWNER_NAMES;
+}
+
+/** Whether a (cleaned) display name is one of the owner's, by the same ASCII fold as the stats SQL. */
+export function isOwnerName(env: Env, name: string): boolean {
+  return ownerNames(env).includes(asciiLower(name));
 }
 
 const DAY_MS = 86_400_000;
