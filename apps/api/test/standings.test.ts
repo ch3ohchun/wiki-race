@@ -184,6 +184,22 @@ describe("Daily: today's rank and top 10", () => {
   it("answers an empty board for a language with no Daily today", async () => {
     expect(await get("/api/daily/standing?lang=xx")).toEqual({ total: 0, you: null, top: [] });
   });
+
+  it("places no percentile for an anomalous run, a mismatched step count, or a stranger", async () => {
+    // A finish flagged for an inhuman pace: no percentile, even with enough others today.
+    const flagged = await newSession();
+    await seedGame(flagged.userId, { mode: "daily", lang: DAILY_LANG, start: 1, steps: 3, ms: 31_000, ranked: false });
+    expect(await get(`/api/daily/percentile?lang=${DAILY_LANG}&steps=3`, flagged.cookie)).toEqual({ percentile: null });
+
+    // A good finisher, but the step count isn't the run the server recorded (stale/forged):
+    // it must not fall back to a self-including, steps-only comparison.
+    const me = await newSession();
+    await seedGame(me.userId, { mode: "daily", lang: DAILY_LANG, start: 1, steps: 3, ms: 31_000 });
+    expect(await get(`/api/daily/percentile?lang=${DAILY_LANG}&steps=7`, me.cookie)).toEqual({ percentile: null });
+
+    // No session: nothing to place.
+    expect(await get(`/api/daily/percentile?lang=${DAILY_LANG}&steps=3`)).toEqual({ percentile: null });
+  });
 });
 
 describe("the name a player picks in their browser", () => {

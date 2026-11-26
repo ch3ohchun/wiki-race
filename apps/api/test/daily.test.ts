@@ -122,6 +122,16 @@ describe("daily challenge flow", () => {
     expect(await stored()).toMatchObject({ attempts: 4, best_attempt: 2 });
   });
 
+  it("does not inflate attempts when a non-best run is re-settled (retry/alarm)", async () => {
+    // A genuinely new finish counts as a try (attempts 4 → 5)...
+    expect(await replay("m5", 2, 95_000)).toEqual({ ranked: false, reason: "kept" });
+    expect(await stored()).toMatchObject({ match_id: "m2", attempts: 5, best_attempt: 2 });
+    // ...but re-settling that very run (settlement re-runs before the room is
+    // marked finished) must be a no-op — not another attempt, not a reshuffled try.
+    expect(await replay("m5", 2, 95_000)).toEqual({ ranked: true, reason: "duplicate" });
+    expect(await stored()).toMatchObject({ match_id: "m2", attempts: 5, best_attempt: 2 });
+  });
+
   it("does not rank an unfinished submission", async () => {
     const res = await submitDailyResult(env, {
       challengeId,

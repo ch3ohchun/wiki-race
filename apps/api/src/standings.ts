@@ -201,8 +201,15 @@ export async function handleDailyPercentile(
   const challenge = await todaysChallenge(env, kind, language);
   if (challenge === null) return Response.json({ percentile: null });
   const run = await lastRun(env, request, kind, language);
+  // Mirror Politics: only the ranked run the client just finished has a
+  // percentile. An anomalous/unranked run, or a step count that isn't that run's
+  // (stale or forged), compares to nothing — and must never let the player into
+  // their own pool (which `as: null` would, by excluding user_id != "").
+  if (run === null || !run.ranked || steps !== run.steps) {
+    return Response.json({ percentile: null });
+  }
   return Response.json({
-    percentile: await dailyPercentile(env, challenge.challengeId, language, steps, run?.steps === steps ? run : null),
+    percentile: await dailyPercentile(env, challenge.challengeId, language, run.steps, run),
   });
 }
 

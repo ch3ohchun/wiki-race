@@ -101,19 +101,25 @@ export async function submitDailyResult(
   const anomalous = isAnomalousResult(submission.steps, submission.elapsedMs);
 
   // All SET expressions read the stored row as it was before this update.
+  // Dedup on BOTH the stored best (`match_id`) and the last run submitted
+  // (`last_match_id`): a repeated settlement of either is a no-op, so a retry
+  // can't inflate `attempts`. A genuinely new replay (a different match) still
+  // differs from both and counts. `last_match_id` always tracks the latest run.
   const row = await env.DB.prepare(
     `INSERT INTO daily_results
-       (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at, attempts, best_attempt)
-       VALUES (?,?,?,?,?,?,?,?,?,1,1)
+       (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at, attempts, best_attempt, last_match_id)
+       VALUES (?,?,?,?,?,?,?,?,?,1,1,?)
      ON CONFLICT (challenge_id, wiki_language, user_id) DO UPDATE SET
        attempts = daily_results.attempts + 1,
        best_attempt = CASE WHEN ${BEATS_STORED} THEN daily_results.attempts + 1 ELSE daily_results.best_attempt END,
+       last_match_id = excluded.match_id,
        ${storedIfBetter("match_id")},
        ${storedIfBetter("steps")},
        ${storedIfBetter("elapsed_ms")},
        ${storedIfBetter("rank_eligible")},
        ${storedIfBetter("submitted_at")}
      WHERE daily_results.match_id != excluded.match_id
+       AND daily_results.last_match_id != excluded.match_id
      RETURNING match_id, attempts`,
   )
     .bind(
@@ -126,6 +132,7 @@ export async function submitDailyResult(
       submission.elapsedMs,
       anomalous ? 0 : 1,
       now,
+      submission.matchId,
     )
     .first<{ match_id: string; attempts: number }>();
 
