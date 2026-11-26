@@ -67,7 +67,17 @@ describe("a challenge link starts the same race", () => {
 
   it("refuses a link that isn't two different pages", async () => {
     const { cookie } = await newSession();
-    for (const query of ["&from=7101&to=7101", "&from=x&to=7102", "&from=7101", "&from=-4&to=7102", "&from=1.5&to=7102"]) {
+    for (const query of [
+      "&from=7101&to=7101",
+      "&from=x&to=7102",
+      "&from=7101",
+      "&from=-4&to=7102",
+      "&from=1.5&to=7102",
+      // Exotic numeric forms Number() would accept are not page ids.
+      "&from=1e3&to=7102",
+      "&from=0x10&to=7102",
+      "&from=0o17&to=7102",
+    ]) {
       const res = await start(cookie, query);
       expect(res.status, query).toBe(400);
       expect(await res.json()).toEqual({ error: "bad_challenge" });
@@ -167,5 +177,9 @@ describe("a Solo race's board", () => {
   it("refuses a race that isn't two page ids", async () => {
     expect((await board(me.cookie, "from=x&to=7202")).status).toBe(400);
     expect((await board(me.cookie, "from=7201")).status).toBe(400);
+    // Exotic numeric forms Number() would accept are not page ids.
+    for (const q of ["from=1e3&to=7202", "from=0x10&to=7202", "from=0o17&to=7202"]) {
+      expect((await board(me.cookie, q)).status, q).toBe(400);
+    }
   });
 });

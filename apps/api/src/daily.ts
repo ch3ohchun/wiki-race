@@ -169,7 +169,7 @@ export async function getDailyLeaderboard(
        FROM daily_results dr
        JOIN users u ON u.id = dr.user_id
       WHERE dr.challenge_id = ? AND dr.wiki_language = ? AND dr.rank_eligible = 1
-      ORDER BY dr.steps ASC, dr.elapsed_ms ASC, dr.submitted_at ASC
+      ORDER BY dr.steps ASC, dr.elapsed_ms ASC, dr.submitted_at ASC, dr.user_id ASC
       LIMIT ?`,
   )
     .bind(challengeId, wikiLanguage, limit)

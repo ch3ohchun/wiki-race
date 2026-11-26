@@ -89,6 +89,11 @@ describe("challenge links", () => {
     expect(linkedRace("12", null)).toBeNull();
     expect(linkedRace("x", "34")).toBeNull();
     expect(linkedRace("-1", "34")).toBeNull();
+    // Exotic numeric forms Number() would accept are not page ids.
+    expect(linkedRace("1e3", "34")).toBeNull();
+    expect(linkedRace("0x10", "34")).toBeNull();
+    expect(linkedRace(" 10 ", "34")).toBeNull();
+    expect(linkedRace("1.5", "34")).toBeNull();
     expect(challengeUrl("https://wikirace.win", "zh-tw", { from: 12, to: 34 })).toBe(
       "https://wikirace.win/solo?wiki=zh-tw&from=12&to=34",
     );

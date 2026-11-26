@@ -387,3 +387,57 @@ describe("Custom Daily: the same rank and top 10 as the Daily, for its own race"
     }
   });
 });
+
+describe("Daily: your rank agrees with the board on a full tie", () => {
+  const LANG = "ru"; // a language no other test publishes a Daily in today
+  let challengeId = "";
+
+  async function seedTied(userId: string, at: number): Promise<void> {
+    const matchId = await seedGame(userId, { mode: "daily", lang: LANG, start: 1, steps: 4, ms: 50_000, at });
+    await env.DB.prepare(
+      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,1,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, userId, matchId, 4, 50_000, at)
+      .run();
+  }
+
+  beforeAll(async () => {
+    // Reuse (or create) today's one 'daily' challenge — a second row for the same
+    // (date, kind) is forbidden — and add a localization in a fresh language.
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), TODAY, "s", "t", "published", 0)
+      .run();
+    const row = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ? AND kind = 'daily'")
+      .bind(TODAY)
+      .first<{ id: string }>();
+    challengeId = row!.id;
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, 1, TARGET, "v1", "active")
+      .run();
+  });
+
+  it("a tie on steps, time and submit time still gives you the exact spot you're listed at", async () => {
+    // Three players identical on every sort key: a stable final key (the user id)
+    // must order the board and your rank the SAME way, or #2 and #3 disagree.
+    const at = Date.now() - 100_000;
+    const me = await newSession();
+    await seedUser("tie-a");
+    await seedUser("tie-b");
+    await seedTied("tie-a", at);
+    await seedTied("tie-b", at);
+    await seedTied(me.userId, at);
+
+    const standing = await get(`/api/daily/standing?lang=${LANG}`, me.cookie);
+    expect(standing.total).toBe(3);
+    const top = standing.top as Array<{ rank: number; you: boolean }>;
+    const listedAt = top.findIndex((r) => r.you);
+    expect(listedAt).toBeGreaterThanOrEqual(0);
+    const you = standing.you as { rank: number };
+    expect(you.rank).toBe(listedAt + 1); // your rank == where the board lists you
+    expect(you.rank).toBe(top[listedAt]!.rank);
+  });
+});

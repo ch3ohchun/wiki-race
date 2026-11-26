@@ -19,6 +19,17 @@ export function isPageId(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+/**
+ * A page id taken from a query parameter: a plain positive decimal integer, or
+ * null for anything else. Number() alone would accept "1e3" (→1000), "0x10"
+ * (→16), " 10 " (→10) and "0o17" (→15); a real page id is only decimal digits.
+ */
+export function pageIdParam(raw: string | null): number | null {
+  if (raw === null || !/^[0-9]+$/.test(raw)) return null;
+  const n = Number(raw);
+  return isPageId(n) ? n : null;
+}
+
 /** The two once-a-day races with a board: the Daily and the Custom Daily ("每日客製"). */
 export type DailyKind = "daily" | "custom";
 
@@ -131,7 +142,8 @@ export async function dailyStanding(
                 WHERE d.challenge_id = ?1 AND d.wiki_language = ?2 AND d.rank_eligible = 1
                   AND (d.steps < me.steps
                        OR (d.steps = me.steps AND (d.elapsed_ms < me.elapsed_ms
-                           OR (d.elapsed_ms = me.elapsed_ms AND d.submitted_at < me.submitted_at))))) AS better
+                           OR (d.elapsed_ms = me.elapsed_ms AND (d.submitted_at < me.submitted_at
+                               OR (d.submitted_at = me.submitted_at AND d.user_id < me.user_id))))))) AS better
          FROM (SELECT 1)
          LEFT JOIN daily_results me
            ON me.challenge_id = ?1 AND me.wiki_language = ?2 AND me.user_id = ?3 AND me.rank_eligible = 1`,
@@ -304,7 +316,11 @@ export async function pairStanding(
   }
 
   const ranked = [...best.values()].sort(
-    (a, b) => a.steps - b.steps || a.elapsedMs - b.elapsedMs || a.finishedAt - b.finishedAt,
+    (a, b) =>
+      a.steps - b.steps ||
+      a.elapsedMs - b.elapsedMs ||
+      a.finishedAt - b.finishedAt ||
+      (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0), // a stable final key
   );
   const mine = userId === null ? -1 : ranked.findIndex((run) => run.userId === userId);
   const me = ranked[mine];
@@ -336,9 +352,9 @@ export async function pairStanding(
 export async function handlePairStanding(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const language = url.searchParams.get("lang") ?? "en";
-  const from = Number(url.searchParams.get("from"));
-  const to = Number(url.searchParams.get("to"));
-  if (!isPageId(from) || !isPageId(to)) {
+  const from = pageIdParam(url.searchParams.get("from"));
+  const to = pageIdParam(url.searchParams.get("to"));
+  if (from === null || to === null) {
     return Response.json({ error: "bad_race" }, { status: 400 });
   }
   const user = await resolveSession(env, request, Date.now());

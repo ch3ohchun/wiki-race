@@ -65,10 +65,16 @@ const defaultDeps: PlayDeps = {
 
 /** A challenge link's race: `?from&to`, two different page ids; null if the link doesn't give one. */
 export function linkedRace(from: string | null, to: string | null): RacePages | null {
-  const start = Number(from);
-  const target = Number(to);
-  const isPageId = (n: number) => Number.isSafeInteger(n) && n > 0;
-  return isPageId(start) && isPageId(target) && start !== target ? { from: start, to: target } : null;
+  // A page id is plain decimal digits: Number() alone would accept "1e3", "0x10"
+  // and " 10 ", so the string is checked before it's parsed (mirrors the server).
+  const pageId = (raw: string | null): number | null => {
+    if (raw === null || !/^[0-9]+$/.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  };
+  const start = pageId(from);
+  const target = pageId(to);
+  return start !== null && target !== null && start !== target ? { from: start, to: target } : null;
 }
 
 /** The link that sends a friend to the very race of this game. */

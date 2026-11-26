@@ -34,7 +34,7 @@ import {
   handleDailyStanding,
   handlePairStanding,
   handlePoliticsPercentile,
-  isPageId,
+  pageIdParam,
 } from "./standings";
 import {
   SESSION_COOKIE,
@@ -313,9 +313,9 @@ async function handlePoliticsStart(request: Request, env: Env): Promise<Response
   // Free start: an explicit ?start page id, else a random real article from the pool.
   // Start + target resolve together (cached), not one live lookup after another.
   const startTitle = poolFor(language)[Math.floor(Math.random() * poolFor(language).length)]!;
-  const explicitStart = Number(url.searchParams.get("start"));
+  const explicitStart = pageIdParam(url.searchParams.get("start"));
   // Only a drawn start is ranked: a chosen one could be a page next to Politics.
-  const chosenStart = Number.isInteger(explicitStart) && explicitStart > 0;
+  const chosenStart = explicitStart !== null;
   const [startPageId, targetPageId] = await Promise.all([
     chosenStart ? Promise.resolve(explicitStart) : resolveTitleCached(env, language, startTitle),
     resolveTitleCached(env, language, targetTitle),
@@ -493,9 +493,9 @@ function linkedPair(url: URL): RacePair | "invalid" | null {
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
   if (from === null && to === null) return null;
-  const startPageId = Number(from);
-  const targetPageId = Number(to);
-  if (!isPageId(startPageId) || !isPageId(targetPageId) || startPageId === targetPageId) return "invalid";
+  const startPageId = pageIdParam(from);
+  const targetPageId = pageIdParam(to);
+  if (startPageId === null || targetPageId === null || startPageId === targetPageId) return "invalid";
   return { startPageId, targetPageId };
 }
 
@@ -597,8 +597,7 @@ async function handleSoloDraw(request: Request, env: Env): Promise<Response> {
   const language = langParam(url);
   if (language === null) return unsupportedLanguage();
   const count = url.searchParams.get("n") === "1" ? 1 : 2;
-  const not = Number(url.searchParams.get("not"));
-  const pages = await drawPoolPages(env, language, count, isPageId(not) ? not : null, {
+  const pages = await drawPoolPages(env, language, count, pageIdParam(url.searchParams.get("not")), {
     rand: Math.random,
     allowUpstream: () => allowRequest(env, request, "upstream", "miss"),
   });
@@ -874,9 +873,9 @@ const handler = {
     }
 
     if (request.method === "GET" && url.pathname === "/api/ghost") {
-      const start = Number(url.searchParams.get("start"));
-      const target = Number(url.searchParams.get("target"));
-      if (!Number.isInteger(start) || !Number.isInteger(target)) {
+      const start = pageIdParam(url.searchParams.get("start"));
+      const target = pageIdParam(url.searchParams.get("target"));
+      if (start === null || target === null) {
         return Response.json({ error: "invalid_query" }, { status: 400 });
       }
       const ghost = await findGhost(env, {
