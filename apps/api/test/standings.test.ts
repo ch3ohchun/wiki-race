@@ -1,6 +1,8 @@
 import { SELF, env, runInDurableObject } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { getDailyLeaderboard } from "../src/daily";
 import { customDailyKey } from "../src/live";
+import { statsKey } from "../src/owner-stats";
 import { cleanDisplayName } from "../src/profile";
 import { routeLimit } from "../src/rate-limit";
 import type { RoomDO } from "../src/room-do";
@@ -485,5 +487,130 @@ describe("Daily percentile needs enough others before it places you", () => {
     // A third other tips it over: you (3 steps) beat all three.
     await seedDaily("pb3", 6, 40_000);
     expect(await get(`/api/daily/percentile?lang=${LANG}&steps=3`, me.cookie)).toEqual({ percentile: 100 });
+  });
+});
+
+describe("the owner's browsers are one player on every board", () => {
+  const LANG = "ow"; // a language code of this block's own
+  let challengeId = "";
+
+  /** Another browser of the owner's: naming it after the owner takes the stats key (see profile.ts). */
+  async function ownerSession(): Promise<{ cookie: string; userId: string }> {
+    const browser = await newSession();
+    const res = await SELF.fetch(`${BASE}/api/session/name?key=${statsKey(env)}`, {
+      method: "POST",
+      headers: { Cookie: browser.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "ch3ohchun" }),
+    });
+    expect(res.status).toBe(200);
+    return browser;
+  }
+
+  async function seedDaily(userId: string, steps: number, ms: number, at: number): Promise<void> {
+    const matchId = await seedGame(userId, { mode: "daily", lang: LANG, start: 1, steps, ms, at });
+    await env.DB.prepare(
+      "INSERT INTO daily_results (id, challenge_id, wiki_language, user_id, match_id, steps, elapsed_ms, rank_eligible, submitted_at) VALUES (?,?,?,?,?,?,?,1,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, userId, matchId, steps, ms, at)
+      .run();
+  }
+
+  beforeAll(async () => {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenges (id, challenge_date, start_concept_id, target_concept_id, status, published_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), TODAY, "s", "t", "published", 0)
+      .run();
+    const row = await env.DB.prepare("SELECT id FROM challenges WHERE challenge_date = ? AND kind = 'daily'")
+      .bind(TODAY)
+      .first<{ id: string }>();
+    challengeId = row!.id;
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO challenge_localizations (id, challenge_id, wiki_language, start_page_id, target_page_id, ruleset_version, status) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), challengeId, LANG, 1, TARGET, "v1", "active")
+      .run();
+    await seedUser("own-a", "ch3ohchun");
+    await seedUser("own-b", "Ch3ohchun"); // the owner on another browser: the name in any case
+    for (const id of ["ox1", "ox2", "ox3"]) await seedUser(id, `Rival ${id}`);
+  });
+
+  it("Daily: only the owner's best run is on the board, in the count and in the percentile", async () => {
+    const t0 = Date.now() - 3_600_000;
+    await seedDaily("own-a", 2, 60_000, t0); // the owner's best
+    await seedDaily("own-b", 3, 30_000, t0 + 1); // the owner's other browser: off the board
+    await seedDaily("ox1", 3, 40_000, t0 + 2);
+    await seedDaily("ox2", 5, 30_000, t0 + 3);
+    const board = await getDailyLeaderboard(env, challengeId, LANG);
+    expect(board.map((e) => e.displayName)).toEqual(["ch3ohchun", "Rival ox1", "Rival ox2"]);
+
+    // A player the owner's second browser would have pushed down a place.
+    const me = await newSession();
+    await seedDaily(me.userId, 3, 45_000, Date.now() - 60_000);
+    const standing = await get(`/api/daily/standing?lang=${LANG}`, me.cookie);
+    expect(standing.total).toBe(4);
+    expect(standing.you).toMatchObject({ rank: 3, steps: 3, elapsedMs: 45_000 });
+    // The others' best runs: ch3ohchun 2 steps, ox1 3 steps faster, ox2 5 steps → you beat ox2 only.
+    expect(await get(`/api/daily/percentile?lang=${LANG}&steps=3`, me.cookie)).toEqual({ percentile: 33 });
+  });
+
+  it("Daily: each of the owner's browsers takes the owner's best as its own, and is never compared with it", async () => {
+    const owner = await ownerSession();
+    await seedDaily(owner.userId, 4, 20_000, Date.now() - 30_000); // a third browser, its run worse than own-a's
+    const standing = await get(`/api/daily/standing?lang=${LANG}`, owner.cookie);
+    expect(standing.total).toBe(4);
+    expect(standing.you).toEqual({ rank: 1, steps: 2, elapsedMs: 60_000, attempt: 1, thisRun: false });
+    const top = standing.top as Array<{ name: string; you: boolean }>;
+    expect(top.filter((r) => r.you)).toEqual([expect.objectContaining({ name: "ch3ohchun" })]);
+    // Compared with everyone else: ox1 (3), the player above (3), ox2 (5) → this 4-step run beats ox2.
+    expect(await get(`/api/daily/percentile?lang=${LANG}&steps=4`, owner.cookie)).toEqual({ percentile: 33 });
+  });
+
+  it("a Solo race: the owner's browsers set out, arrive and rank as one", async () => {
+    const race = { mode: "solo", lang: LANG, start: 801 };
+    const t0 = Date.now() - 3_600_000;
+    await seedGame("own-a", { ...race, steps: 5, ms: 60_000, at: t0 });
+    await seedGame("own-b", { ...race, steps: 4, ms: 80_000, at: t0 + 1000 }); // the owner's best, their 2nd finish
+    await seedGame("ox1", { ...race, steps: 4, ms: 70_000, at: t0 + 2000 });
+    const path = `/api/solo/standing?lang=${LANG}&from=801&to=${TARGET}`;
+
+    const stranger = await get(path);
+    expect(stranger).toMatchObject({ tried: 2, total: 2, you: null });
+    expect((stranger.top as Array<{ name: string }>).map((r) => r.name)).toEqual(["Rival ox1", "Ch3ohchun"]);
+
+    const owner = await ownerSession(); // a browser of the owner's that never raced it
+    const mine = await get(path, owner.cookie);
+    expect(mine.you).toMatchObject({ rank: 2, steps: 4, elapsedMs: 80_000, attempt: 2 });
+    expect((mine.top as Array<{ you: boolean }>).map((r) => r.you)).toEqual([false, true]);
+  });
+
+  it("Politics: the owner counts once among the others, and never against their own runs", async () => {
+    const START = 503;
+    const pol = (steps: number, ms: number, at = Date.now() - 3_600_000) => ({
+      mode: "politics",
+      lang: LANG,
+      start: START,
+      steps,
+      ms,
+      at,
+    });
+    await seedGame("own-a", pol(3, 50_000));
+    await seedGame("own-b", pol(5, 20_000));
+    await seedGame("ox1", pol(4, 70_000));
+    await seedGame("ox2", pol(3, 40_000));
+    await seedGame("ox3", pol(6, 30_000));
+
+    const me = await newSession();
+    await seedGame(me.userId, pol(3, 60_000, Date.now()));
+    // The owner's best (3/50s), ox1 4/70s, ox2 3/40s, ox3 6/30s → you (3/60s) beat ox1 and ox3.
+    expect(await get(`/api/politics/percentile?lang=${LANG}&steps=3`, me.cookie)).toEqual({ percentile: 50, others: 4 });
+
+    const owner = await ownerSession();
+    await seedGame(owner.userId, pol(4, 10_000, Date.now()));
+    // ox1, ox2, ox3 and the player above — none of the owner's browsers → 4/10s beats ox1 and ox3.
+    expect(await get(`/api/politics/percentile?lang=${LANG}&steps=4`, owner.cookie)).toEqual({
+      percentile: 50,
+      others: 4,
+    });
   });
 });

@@ -1,7 +1,8 @@
 import { isAnomalousResult } from "./anti-cheat";
-import { type DailyChallenge, getDailyLeaderboard } from "./daily";
+import { type DailyChallenge, dailyBoardSql, getDailyLeaderboard } from "./daily";
 import type { Env } from "./env";
 import { ensureCustomDaily, ensureDailyChallenge } from "./live";
+import { ownerNamesParam, playerOf, playerSql } from "./owner";
 import { resolveSession } from "./session";
 import { type CompareAs, dailyPercentile, politicsPercentile } from "./stats";
 
@@ -11,7 +12,8 @@ import { type CompareAs, dailyPercentile, politicsPercentile } from "./stats";
  * and language): the Daily and the Custom Daily are one race each per day; in
  * Politics each start page is its own race; a Solo race is its two pages, which
  * a challenge link lets friends race too. The run being placed is read from
- * the database, as the server recorded it, not taken from the client.
+ * the database, as the server recorded it, not taken from the client. A player
+ * is a browser, except that all the owner's browsers are one (see owner.ts).
  */
 
 /** A Wikipedia page id as a query parameter may carry one: a positive integer. */
@@ -61,7 +63,7 @@ export async function lastRun(
     .first<{ match_id: string; start_page_id: number; steps: number; elapsed_ms: number; is_ranked: number }>();
   if (row === null) return null;
   return {
-    userId: user.id,
+    player: playerOf(env, user),
     matchId: row.match_id,
     startPageId: row.start_page_id,
     steps: row.steps,
@@ -124,33 +126,36 @@ export interface DailyStanding {
   top: BoardRow[];
 }
 
-/** Today's board around one player: their best run's rank among everyone, and the top `limit`. */
+/**
+ * Today's board around one player (see owner.ts playerOf): their best run's rank
+ * among everyone's best runs, and the top `limit`.
+ */
 export async function dailyStanding(
   env: Env,
   challengeId: string,
   language: string,
-  userId: string | null,
+  player: string | null,
   lastMatchId: string | null,
   limit = 10,
 ): Promise<DailyStanding> {
   const [mine, board] = await Promise.all([
     env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM daily_results
-                WHERE challenge_id = ?1 AND wiki_language = ?2 AND rank_eligible = 1) AS total,
-              me.steps AS steps, me.elapsed_ms AS elapsed_ms, me.match_id AS match_id, me.best_attempt AS attempt,
-              (SELECT COUNT(*) FROM daily_results d
-                WHERE d.challenge_id = ?1 AND d.wiki_language = ?2 AND d.rank_eligible = 1
-                  AND (d.steps < me.steps
-                       OR (d.steps = me.steps AND (d.elapsed_ms < me.elapsed_ms
-                           OR (d.elapsed_ms = me.elapsed_ms AND (d.submitted_at < me.submitted_at
-                               OR (d.submitted_at = me.submitted_at AND d.user_id < me.user_id))))))) AS better
+      `WITH board AS (${dailyBoardSql(4)})
+       SELECT (SELECT COUNT(*) FROM board) AS total,
+              me.user_id AS user_id, me.steps AS steps, me.elapsed_ms AS elapsed_ms, me.match_id AS match_id,
+              me.best_attempt AS attempt,
+              (SELECT COUNT(*) FROM board d
+                WHERE d.steps < me.steps
+                   OR (d.steps = me.steps AND (d.elapsed_ms < me.elapsed_ms
+                       OR (d.elapsed_ms = me.elapsed_ms AND (d.submitted_at < me.submitted_at
+                           OR (d.submitted_at = me.submitted_at AND d.user_id < me.user_id)))))) AS better
          FROM (SELECT 1)
-         LEFT JOIN daily_results me
-           ON me.challenge_id = ?1 AND me.wiki_language = ?2 AND me.user_id = ?3 AND me.rank_eligible = 1`,
+         LEFT JOIN board me ON me.player = ?3`,
     )
-      .bind(challengeId, language, userId ?? "")
+      .bind(challengeId, language, player ?? "", ownerNamesParam(env))
       .first<{
         total: number;
+        user_id: string | null;
         steps: number | null;
         elapsed_ms: number | null;
         match_id: string | null;
@@ -159,6 +164,8 @@ export async function dailyStanding(
       }>(),
     getDailyLeaderboard(env, challengeId, language, limit),
   ]);
+  // The board row that is the player's best (for the owner: their best browser's).
+  const mineOnBoard = mine?.user_id ?? null;
   const you =
     mine === null || mine.steps === null || mine.elapsed_ms === null
       ? null
@@ -178,7 +185,7 @@ export async function dailyStanding(
       steps: e.steps,
       elapsedMs: e.elapsedMs,
       attempt: e.attempt,
-      you: userId !== null && e.userId === userId,
+      you: mineOnBoard !== null && e.userId === mineOnBoard,
     })),
   };
 }
@@ -194,7 +201,7 @@ export async function handleDailyStanding(
   if (challenge === null) return Response.json({ total: 0, you: null, top: [] } satisfies DailyStanding);
   const run = await lastRun(env, request, kind, language);
   return Response.json(
-    await dailyStanding(env, challenge.challengeId, language, run?.userId ?? null, run?.matchId ?? null),
+    await dailyStanding(env, challenge.challengeId, language, run?.player ?? null, run?.matchId ?? null),
   );
 }
 
@@ -246,7 +253,8 @@ export const DOCK_CREW = 3;
 const PAIR_RUNS_READ = 5000;
 
 interface PairRun {
-  userId: string;
+  /** Who ran it (see owner.ts playerOf). */
+  player: string;
   name: string;
   steps: number;
   elapsedMs: number;
@@ -274,12 +282,13 @@ export async function pairStanding(
   language: string,
   startPageId: number,
   targetPageId: number,
-  userId: string | null,
+  player: string | null,
   limit = 10,
 ): Promise<PairStanding> {
+  const owners = ownerNamesParam(env);
   const [{ results }, triedRow] = await Promise.all([
     env.DB.prepare(
-      `SELECT mp.user_id, u.display_name, mp.steps, mp.elapsed_ms, mp.finished_at
+      `SELECT ${playerSql("mp.user_id", 4)} AS player, u.display_name, mp.steps, mp.elapsed_ms, mp.finished_at
          FROM matches m
          JOIN match_players mp ON mp.match_id = m.id
          JOIN users u ON u.id = mp.user_id
@@ -289,32 +298,34 @@ export async function pairStanding(
         ORDER BY mp.finished_at
         LIMIT ${PAIR_RUNS_READ}`,
     )
-      .bind(language, startPageId, targetPageId)
-      .all<{ user_id: string; display_name: string; steps: number; elapsed_ms: number; finished_at: number }>(),
+      .bind(language, startPageId, targetPageId, owners)
+      .all<{ player: string; display_name: string; steps: number; elapsed_ms: number; finished_at: number }>(),
     env.DB.prepare(
-      `SELECT COUNT(DISTINCT mp.user_id) AS tried
-         FROM matches m JOIN match_players mp ON mp.match_id = m.id
+      `SELECT COUNT(DISTINCT ${playerSql("mp.user_id", 4)}) AS tried
+         FROM matches m
+         JOIN match_players mp ON mp.match_id = m.id
+         JOIN users u ON u.id = mp.user_id
         WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
           AND m.mode IN (${PAIR_MODES_SQL})`,
     )
-      .bind(language, startPageId, targetPageId)
+      .bind(language, startPageId, targetPageId, owners)
       .first<{ tried: number }>(),
   ]);
 
   const finishes = new Map<string, number>();
   const best = new Map<string, PairRun>();
   for (const row of results) {
-    const attempt = (finishes.get(row.user_id) ?? 0) + 1;
-    finishes.set(row.user_id, attempt);
+    const attempt = (finishes.get(row.player) ?? 0) + 1;
+    finishes.set(row.player, attempt);
     if (isAnomalousResult(row.steps, row.elapsed_ms)) continue;
-    const kept = best.get(row.user_id);
+    const kept = best.get(row.player);
     if (
       kept === undefined ||
       row.steps < kept.steps ||
       (row.steps === kept.steps && row.elapsed_ms < kept.elapsedMs)
     ) {
-      best.set(row.user_id, {
-        userId: row.user_id,
+      best.set(row.player, {
+        player: row.player,
         name: row.display_name,
         steps: row.steps,
         elapsedMs: row.elapsed_ms,
@@ -329,9 +340,9 @@ export async function pairStanding(
       a.steps - b.steps ||
       a.elapsedMs - b.elapsedMs ||
       a.finishedAt - b.finishedAt ||
-      (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0), // a stable final key
+      (a.player < b.player ? -1 : a.player > b.player ? 1 : 0), // a stable final key
   );
-  const mine = userId === null ? -1 : ranked.findIndex((run) => run.userId === userId);
+  const mine = player === null ? -1 : ranked.findIndex((run) => run.player === player);
   const me = ranked[mine];
   return {
     tried: triedRow?.tried ?? 0,
@@ -345,7 +356,7 @@ export async function pairStanding(
             steps: me.steps,
             elapsedMs: me.elapsedMs,
             attempt: me.attempt,
-            thisRun: me.attempt === finishes.get(me.userId),
+            thisRun: me.attempt === finishes.get(me.player),
           },
     top: ranked.slice(0, limit).map((run, i) => ({
       rank: i + 1,
@@ -353,7 +364,7 @@ export async function pairStanding(
       steps: run.steps,
       elapsedMs: run.elapsedMs,
       attempt: run.attempt,
-      you: run.userId === userId,
+      you: run.player === player,
     })),
   };
 }
@@ -370,5 +381,5 @@ export async function handlePairStanding(request: Request, env: Env): Promise<Re
     return Response.json({ error: "bad_race" }, { status: 400 });
   }
   const user = await resolveSession(env, request, Date.now());
-  return Response.json(await pairStanding(env, language, from, to, user?.id ?? null));
+  return Response.json(await pairStanding(env, language, from, to, user === null ? null : playerOf(env, user)));
 }

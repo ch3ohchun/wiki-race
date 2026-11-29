@@ -27,6 +27,7 @@ import { POLITICS_RULESET_VERSION, getPoliticsTarget } from "./politics";
 import { getPuzzle } from "./puzzles";
 import { allowRequest, rateLimited, routeLimit } from "./rate-limit";
 import { ROOM_TTL_MS, createRoom, resolveRoomByInvite } from "./rooms";
+import { playerOf } from "./owner";
 import { handleOwnerStats } from "./owner-stats";
 import { handleSetName } from "./profile";
 import {
@@ -650,7 +651,8 @@ async function handleSoloBoats(request: Request, env: Env): Promise<Response> {
   const language = langParam(new URL(request.url));
   if (language === null) return unsupportedLanguage();
   const user = await resolveSession(env, request, Date.now());
-  return Response.json(await fleet(env, language, user?.id ?? null, Date.now(), poolLauncher(env, request)));
+  const player = user === null ? null : playerOf(env, user);
+  return Response.json(await fleet(env, language, player, Date.now(), poolLauncher(env, request)));
 }
 
 /**

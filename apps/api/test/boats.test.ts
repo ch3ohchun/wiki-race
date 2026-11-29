@@ -1,6 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type BoatRace, DOCK_CREW, FLEET_SIZE, type Launcher, MAX_AT_SEA_MS, fleet, raceKey } from "../src/boats";
+import { statsKey } from "../src/owner-stats";
 
 const NOW = Date.UTC(2026, 10, 24, 12, 0, 0);
 
@@ -42,8 +43,22 @@ async function seedGame(
   ]);
 }
 
+/** A full sea of FLEET_SIZE boats (from `first`, s → s+1), so a request through the Worker puts nothing out. */
+async function fullSea(lang: string, first: number): Promise<void> {
+  for (let i = 0; i < FLEET_SIZE; i += 1) {
+    await env.DB.prepare(
+      "INSERT INTO boats (id, wiki_language, start_page_id, target_page_id, start_title, target_title, launched_at) VALUES (?,?,?,?,?,?,?)",
+    )
+      .bind(crypto.randomUUID(), lang, first + 2 * i, first + 1 + 2 * i, `S${i}`, `T${i}`, Date.now() - 1000)
+      .run();
+  }
+}
+
 beforeAll(async () => {
   for (const id of ["ua", "ub", "uc", "ud", "ue", "uf"]) await seedUser(id, `Name-${id}`);
+  // The owner on two browsers (their reserved name, in any case): one player.
+  await seedUser("own-a", "ch3ohchun");
+  await seedUser("own-b", "CH3OHCHUN");
 });
 
 // D1 is shared by the tests of a file: each test sails in its own language code.
@@ -150,15 +165,50 @@ describe("the Solo page's sea", () => {
     expect((await fleet(env, "b5", null, NOW, launch)).boats.every((b) => b.you === null)).toBe(true);
   });
 
+  it("counts the owner's browsers as one sailor: a boat still needs three different people", async () => {
+    const { launch } = launcherFrom(7000);
+    await fleet(env, "b6", null, NOW, launch);
+    const race = { lang: "b6", from: 7000, to: 7001 };
+    await seedGame("own-a", { ...race, steps: 4, ms: 60_000, at: NOW - 4000 });
+    await seedGame("ua", { ...race, steps: 5, ms: 70_000, at: NOW - 3000 });
+    await seedGame("own-b", { ...race, steps: 3, ms: 50_000, at: NOW - 2000 });
+    const sea = await fleet(env, "b6", null, NOW, launch);
+    expect(sea.boats.find((b) => b.from === 7000)).toMatchObject({ tried: 2, docked: 2, bestSteps: 3 });
+    expect(sea.harbor).toEqual([]);
+
+    await seedGame("ub", { ...race, steps: 6, ms: 90_000, at: NOW - 1000 });
+    const docked = await fleet(env, "b6", null, NOW + 1, launch);
+    expect(docked.boats.some((b) => b.from === 7000)).toBe(false);
+    expect(docked.harbor[0]).toMatchObject({ from: 7000, bestSteps: 3 });
+    // The owner once, as the first to arrive (on either browser), then the others.
+    expect(docked.harbor[0]!.crew).toEqual([expect.stringMatching(/^ch3ohchun$/i), "Name-ua", "Name-ub"]);
+  });
+
+  it("shows any of the owner's browsers the owner's voyages", async () => {
+    await fullSea("ko", 8000);
+    await seedGame("own-a", { lang: "ko", from: 8000, to: 8001, steps: 4, ms: 60_000, at: Date.now() - 600 });
+    await seedGame("own-b", { lang: "ko", from: 8002, to: 8003, steps: 9, ms: null, at: Date.now() - 500 });
+    // A third browser, named after the owner with the stats key (see profile.ts).
+    const session = await SELF.fetch("https://wikirace.test/api/session");
+    const cookie = (session.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+    const named = await SELF.fetch(`https://wikirace.test/api/session/name?key=${statsKey(env)}`, {
+      method: "POST",
+      headers: { Cookie: cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "ch3ohchun" }),
+    });
+    expect(named.status).toBe(200);
+
+    const res = await SELF.fetch("https://wikirace.test/api/solo/boats?lang=ko", { headers: { Cookie: cookie } });
+    const body = (await res.json()) as { boats: Array<{ from: number; you: string | null }> };
+    const you = Object.fromEntries(body.boats.map((b) => [b.from, b.you]));
+    expect(you[8000]).toBe("docked");
+    expect(you[8002]).toBe("tried");
+    expect(you[8004]).toBeNull();
+  });
+
   it("serves the sea without user ids", async () => {
     // A full sea already: the request puts out nothing (no Wikipedia in tests).
-    for (let i = 0; i < FLEET_SIZE; i += 1) {
-      await env.DB.prepare(
-        "INSERT INTO boats (id, wiki_language, start_page_id, target_page_id, start_title, target_title, launched_at) VALUES (?,?,?,?,?,?,?)",
-      )
-        .bind(crypto.randomUUID(), "vi", 6000 + 2 * i, 6001 + 2 * i, `S${i}`, `T${i}`, Date.now() - 1000)
-        .run();
-    }
+    await fullSea("vi", 6000);
     await seedGame("ua", { lang: "vi", from: 6000, to: 6001, steps: 4, ms: 60_000, at: Date.now() - 500 });
     const res = await SELF.fetch("https://wikirace.test/api/solo/boats?lang=vi");
     expect(res.status).toBe(200);

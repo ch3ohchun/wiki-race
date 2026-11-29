@@ -1,5 +1,6 @@
 import { MIN_MS_PER_STEP } from "./anti-cheat";
 import type { Env } from "./env";
+import { ownerNamesParam, playerSql } from "./owner";
 import { DOCK_CREW, PAIR_MODES_SQL } from "./standings";
 
 // DOCK_CREW lives in standings.ts (the one place the client learns it); re-exported
@@ -15,10 +16,11 @@ export { DOCK_CREW };
  * same few races.
  *
  * A boat docks once DOCK_CREW different players have reached its target at a
- * human pace; one still out after MAX_AT_SEA_MS is brought back. Either way a new
- * one is put out, so FLEET_SIZE are always at sea, and the race's board stays.
- * Who set out and who arrived is read from the games themselves (any mode whose
- * race is just its two pages), never stored twice.
+ * human pace (all the owner's browsers are one player: see owner.ts); one still
+ * out after MAX_AT_SEA_MS is brought back. Either way a new one is put out, so
+ * FLEET_SIZE are always at sea, and the race's board stays. Who set out and who
+ * arrived is read from the games themselves (any mode whose race is just its
+ * two pages), never stored twice.
  *
  * Boats come only from the curated pool, chosen by the game: the sea is shown to
  * everyone, so it never shows a page a player typed in.
@@ -95,7 +97,8 @@ interface BoatRow {
 }
 
 interface Sailor {
-  userId: string;
+  /** Who (see owner.ts playerOf): a browser, or all the owner's browsers together. */
+  player: string;
   name: string;
   /** Fewest steps of their human-paced finishes; null if they never arrived. */
   bestSteps: number | null;
@@ -116,8 +119,9 @@ async function sailors(
   if (races.length === 0) return out;
   // One statement per race (in one round trip): each is a lookup on the
   // (language, start, target) index whatever the planner knows about the table.
+  // The owner's browsers group as one sailor, under one of their names.
   const query = env.DB.prepare(
-    `SELECT mp.user_id AS u, u.display_name AS name,
+    `SELECT ${playerSql("mp.user_id", 4)} AS player, MIN(u.display_name) AS name,
             MIN(CASE WHEN ${REACHED} THEN mp.steps END) AS best_steps,
             MIN(CASE WHEN ${REACHED} THEN mp.finished_at END) AS reached_at
        FROM matches m
@@ -125,16 +129,20 @@ async function sailors(
        JOIN users u ON u.id = mp.user_id
       WHERE m.wiki_language = ?1 AND m.start_page_id = ?2 AND m.target_page_id = ?3
         AND m.mode IN (${PAIR_MODES_SQL})
-      GROUP BY mp.user_id`,
+      GROUP BY player`,
   );
-  const answers = await env.DB.batch<{ u: string; name: string; best_steps: number | null; reached_at: number | null }>(
-    races.map((r) => query.bind(language, r.start, r.target)),
-  );
+  const owners = ownerNamesParam(env);
+  const answers = await env.DB.batch<{
+    player: string;
+    name: string;
+    best_steps: number | null;
+    reached_at: number | null;
+  }>(races.map((r) => query.bind(language, r.start, r.target, owners)));
   races.forEach((race, i) => {
     out.set(
       raceKey(race.start, race.target),
       (answers[i]?.results ?? []).map((row) => ({
-        userId: row.u,
+        player: row.player,
         name: row.name,
         bestSteps: row.best_steps,
         reachedAt: row.reached_at,
@@ -145,12 +153,12 @@ async function sailors(
 }
 
 /** How a race has gone: who tried, who arrived (first first), its best, and where the asking player is. */
-function voyage(list: Sailor[] | undefined, userId: string | null) {
+function voyage(list: Sailor[] | undefined, player: string | null) {
   const all = list ?? [];
   const crew = all
     .filter((s) => s.bestSteps !== null)
     .sort((a, b) => (a.reachedAt ?? 0) - (b.reachedAt ?? 0));
-  const mine = userId === null ? undefined : all.find((s) => s.userId === userId);
+  const mine = player === null ? undefined : all.find((s) => s.player === player);
   return {
     tried: all.length,
     crew,
@@ -282,12 +290,13 @@ async function harbor(env: Env, language: string): Promise<HarborView[]> {
 /**
  * The sea of one language for the Solo page (kept full first: see keepSea), the
  * boats closest to docking first, and the harbor's latest arrivals. `you` on
- * each boat is the asking player's own voyage on it (none without a session).
+ * each boat is the asking player's own voyage on it (`player`: see owner.ts
+ * playerOf; none without a session).
  */
 export async function fleet(
   env: Env,
   language: string,
-  userId: string | null,
+  player: string | null,
   now: number,
   launch: Launcher,
 ): Promise<Fleet> {
@@ -296,7 +305,7 @@ export async function fleet(
   const arrivals = await harbor(env, language);
   const boats = out
     .map((b) => {
-      const v = voyage(voyages.get(raceKey(b.start_page_id, b.target_page_id)), userId);
+      const v = voyage(voyages.get(raceKey(b.start_page_id, b.target_page_id)), player);
       return {
         view: {
           from: b.start_page_id,

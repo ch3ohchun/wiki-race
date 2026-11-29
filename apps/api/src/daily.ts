@@ -1,5 +1,6 @@
 import { isAnomalousResult } from "./anti-cheat";
 import type { Env } from "./env";
+import { ownerNamesParam, playerSql } from "./owner";
 
 export interface DailyChallenge {
   challengeId: string;
@@ -155,8 +156,29 @@ export interface LeaderboardEntry {
 }
 
 /**
- * Per-language leaderboard for a challenge: each player's best run, sorted by
- * steps↑, elapsed↑, then server submit time↑ (PRD §3.1). Never includes paths.
+ * SQL: the ranked rows of one board, a challenge (?1) in a language (?2), one
+ * per player. daily_results already holds one row per browser; the owner's
+ * browsers (ownerNamesParam at ?`owners`, see owner.ts) are one player, so only
+ * their best row stays, picked the way the board orders everyone: steps↑,
+ * elapsed↑, submit time↑, then user id. Each row is a daily_results row with
+ * the player's `display_name` and `player`. Meant for `WITH board AS (…)`.
+ */
+export function dailyBoardSql(owners: number): string {
+  const player = playerSql("dr.user_id", owners);
+  return `SELECT * FROM (
+            SELECT dr.*, u.display_name, ${player} AS player,
+                   ROW_NUMBER() OVER (PARTITION BY ${player}
+                                      ORDER BY dr.steps, dr.elapsed_ms, dr.submitted_at, dr.user_id) AS nth
+              FROM daily_results dr
+              JOIN users u ON u.id = dr.user_id
+             WHERE dr.challenge_id = ?1 AND dr.wiki_language = ?2 AND dr.rank_eligible = 1
+          ) WHERE nth = 1`;
+}
+
+/**
+ * Per-language leaderboard for a challenge: each player's best run (see
+ * dailyBoardSql), sorted by steps↑, elapsed↑, then server submit time↑ (PRD §3.1).
+ * Never includes paths.
  */
 export async function getDailyLeaderboard(
   env: Env,
@@ -165,14 +187,13 @@ export async function getDailyLeaderboard(
   limit = 100,
 ): Promise<LeaderboardEntry[]> {
   const { results } = await env.DB.prepare(
-    `SELECT dr.user_id, u.display_name, dr.steps, dr.elapsed_ms, dr.submitted_at, dr.best_attempt
-       FROM daily_results dr
-       JOIN users u ON u.id = dr.user_id
-      WHERE dr.challenge_id = ? AND dr.wiki_language = ? AND dr.rank_eligible = 1
-      ORDER BY dr.steps ASC, dr.elapsed_ms ASC, dr.submitted_at ASC, dr.user_id ASC
-      LIMIT ?`,
+    `WITH board AS (${dailyBoardSql(4)})
+     SELECT user_id, display_name, steps, elapsed_ms, submitted_at, best_attempt
+       FROM board
+      ORDER BY steps ASC, elapsed_ms ASC, submitted_at ASC, user_id ASC
+      LIMIT ?3`,
   )
-    .bind(challengeId, wikiLanguage, limit)
+    .bind(challengeId, wikiLanguage, limit, ownerNamesParam(env))
     .all<{
       user_id: string;
       display_name: string;

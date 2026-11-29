@@ -1,9 +1,10 @@
 import type { Env } from "./env";
+import { ownerIs, ownerNames } from "./owner";
 
 /*
  * The owner's private player counts, at /stats/<key>: how many people played
  * and how many games, by day, mode and language. The owner's own browsers —
- * those named one of the owner's names (see ownerNames) — are counted apart,
+ * those named one of the owner's names (see owner.ts) — are counted apart,
  * so the main numbers are other people's. Besides totals, the page lists the
  * most active browsers by their public display name (never an id), so the
  * owner can spot their own devices that never got the name. A wrong key gets
@@ -29,35 +30,6 @@ export function statsKeyMatches(env: Env, provided: string): boolean {
   let diff = 0;
   for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ provided.charCodeAt(i);
   return diff === 0;
-}
-
-/** The name the owner plays under, used when STATS_OWNER_NAMES isn't set. */
-const DEFAULT_OWNER_NAMES = ["ch3ohchun"];
-
-/**
- * ASCII-only lowercase — fold A–Z, leave everything else — to MATCH SQLite's
- * LOWER() used in `ownerIs`. JS `.toLowerCase()` folds full Unicode (É→é), which
- * SQLite does not, so a non-ASCII owner name folded in JS would never equal the
- * SQL-folded display name. Folding both the same way keeps them in agreement
- * (names differing only in a non-ASCII letter's case still can't match — an
- * inherent SQLite limit the owner avoids by configuring the exact case).
- */
-function asciiLower(value: string): string {
-  return value.replace(/[A-Z]/g, (c) => c.toLowerCase());
-}
-
-/** Player names whose browsers are the owner's: STATS_OWNER_NAMES, comma-separated (ASCII-case-insensitive). */
-export function ownerNames(env: Env): string[] {
-  const configured = (env.STATS_OWNER_NAMES ?? "")
-    .split(",")
-    .map((name) => asciiLower(name.trim()))
-    .filter((name) => name !== "");
-  return configured.length > 0 ? configured : DEFAULT_OWNER_NAMES;
-}
-
-/** Whether a (cleaned) display name is one of the owner's, by the same ASCII fold as the stats SQL. */
-export function isOwnerName(env: Env, name: string): boolean {
-  return ownerNames(env).includes(asciiLower(name));
 }
 
 const DAY_MS = 86_400_000;
@@ -115,11 +87,6 @@ const COUNTS = `COUNT(DISTINCT mp.user_id) AS players,
        COUNT(DISTINCT CASE WHEN mp.steps > 0 THEN mp.user_id END) AS movers,
        COUNT(*) AS games,
        COALESCE(SUM(CASE WHEN mp.result != 'dnf' THEN 1 ELSE 0 END), 0) AS finished`;
-
-/** SQL: the row's player is (or isn't) the owner — their names bound as a JSON array at ?`param`. */
-function ownerIs(yes: boolean, param: number): string {
-  return `LOWER(u.display_name) ${yes ? "IN" : "NOT IN"} (SELECT value FROM json_each(?${param}))`;
-}
 
 /** SQL: the same counts as COUNTS, over games started since ?`param`, named with `suffix`. */
 function windowCounts(param: number, suffix: string): string {

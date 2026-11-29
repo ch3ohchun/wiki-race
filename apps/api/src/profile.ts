@@ -1,5 +1,6 @@
 import type { Env } from "./env";
-import { isOwnerName, statsKeyMatches } from "./owner-stats";
+import { isOwnerName } from "./owner";
+import { statsKeyMatches } from "./owner-stats";
 import { resolveSession } from "./session";
 
 /*

@@ -1,7 +1,8 @@
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
-import { collectOwnerStats, isOwnerName, ownerNames, renderOwnerStats, statsKey } from "../src/owner-stats";
+import { OWNER_PLAYER, isOwnerName, ownerNames, playerOf } from "../src/owner";
+import { collectOwnerStats, renderOwnerStats, statsKey } from "../src/owner-stats";
 import { routeLimit } from "../src/rate-limit";
 
 const BASE = "https://wikirace.test";
@@ -143,6 +144,12 @@ describe("the owner's player counts", () => {
     // fold the É, so JS mustn't either, or the two sides would disagree.
     expect(isOwnerName({ STATS_OWNER_NAMES: "CAFÉ" } as Env, "CAFÉ")).toBe(true);
     expect(isOwnerName({ STATS_OWNER_NAMES: "CAFÉ" } as Env, "café")).toBe(false);
+  });
+
+  it("makes every browser of the owner's one player, and anyone else's browser its own", () => {
+    expect(playerOf({} as Env, { id: "browser-1", displayName: "ch3ohchun" })).toBe(OWNER_PLAYER);
+    expect(playerOf({} as Env, { id: "browser-2", displayName: "CH3OHCHUN" })).toBe(OWNER_PLAYER);
+    expect(playerOf({} as Env, { id: "browser-3", displayName: "Guest1234" })).toBe("browser-3");
   });
 
   it("the stats SQL buckets a non-ASCII owner browser (LOWER agrees with the fold)", async () => {
