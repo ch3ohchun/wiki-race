@@ -18,7 +18,10 @@ const router = createBrowserRouter([
   // link /custom/<key>. The random-looking key is opaque to outsiders and gates
   // the mode server-side. Bare /custom (no key) has no route → falls through home.
   { path: "/custom/:customKey", element: <Play mode="custom" /> },
-  { path: "/politics", element: <Play mode="politics" /> },
+  // Politics ("眾潮所向") is off the menu in every language: old links and shares
+  // go home. To bring it back, route this to <Play mode="politics" /> and re-add
+  // it on the Home menu.
+  { path: "/politics", element: <Navigate to="/" replace /> },
   // Quick Match is hidden for now (players couldn't connect): old links go home.
   // To bring it back, route this to <QuickMatch /> and re-add it on the Home menu.
   { path: "/quick", element: <Navigate to="/" replace /> },

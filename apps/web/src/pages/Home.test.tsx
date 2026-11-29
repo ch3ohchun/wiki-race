@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { SUPPORTED_LOCALES } from "@wikirace/i18n";
+import { SUPPORTED_LOCALES, resources } from "@wikirace/i18n";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { Home } from "./Home";
@@ -12,13 +12,32 @@ function renderHome() {
   );
 }
 
+/** Where the mode cards lead, without their ?wiki=. */
+function modeLinks(): string[] {
+  return Array.from(document.querySelectorAll('a[href*="?wiki="]'), (a) => a.getAttribute("href")!.split("?")[0]!);
+}
+
 describe("Home", () => {
-  it("renders the three modes (default English), afloat below the ship's horizon", () => {
+  it("renders the two modes (default English), afloat below the ship's horizon", () => {
     renderHome();
-    for (const label of ["Daily Challenge", "Solo Challenge", "All Currents Lead to State"]) {
+    for (const label of ["Daily Challenge", "Solo Challenge"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(modeLinks()).toEqual(["/daily", "/solo"]);
     expect(screen.getByTestId("home-sea")).toBeInTheDocument();
+  });
+
+  it("offers no Politics (眾潮所向) in any language", async () => {
+    renderHome();
+    for (const locale of SUPPORTED_LOCALES) {
+      const { modes } = resources[locale].translation;
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: locale } });
+      await screen.findByText(modes.solo.title);
+      expect(screen.queryByText(modes.politics.title), locale).toBeNull();
+      expect(modeLinks(), locale).toEqual(["/daily", "/solo"]);
+    }
+    expect(document.querySelector('a[href^="/politics"]')).toBeNull();
+    localStorage.removeItem("wikirace:locale");
   });
 
   it("does not list the unlisted Custom Daily (每日客製) — it's reached only by secret link", () => {
@@ -47,10 +66,7 @@ describe("Home", () => {
 
   it("defaults mode links to English Wikipedia", () => {
     renderHome();
-    expect(screen.getByText("All Currents Lead to State").closest("a")).toHaveAttribute(
-      "href",
-      "/politics?wiki=en",
-    );
+    expect(screen.getByText("Daily Challenge").closest("a")).toHaveAttribute("href", "/daily?wiki=en");
   });
 
   it("lists every language in its own script in one menu", () => {
